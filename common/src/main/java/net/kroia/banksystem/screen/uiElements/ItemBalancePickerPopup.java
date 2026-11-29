@@ -107,7 +107,7 @@ public class ItemBalancePickerPopup extends BankSystemGuiScreen {
                             short itemShort = entry.itemShort();
                             ItemStack stack = ItemIDManager.getItemStack(new ItemID(itemShort));
                             String name = stack.isEmpty() ? ("#" + itemShort)
-                                    : stack.getHoverName().getString();
+                                    : net.kroia.banksystem.util.ItemDisplayName.of(stack);
                             // Bug A fix — scaled amount (fixpoint /100) instead of raw.
                             String text = "     " + name + "  x"
                                     + net.kroia.banksystem.util.MoneyFormat.format(entry.balance());
