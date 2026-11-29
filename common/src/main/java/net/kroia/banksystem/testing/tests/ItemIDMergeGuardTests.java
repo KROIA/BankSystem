@@ -513,6 +513,28 @@ public class ItemIDMergeGuardTests extends TestSuite {
      * operation queued by {@code consolidatePendingMerges()} (including our fire-and-forget
      * {@link BalanceHistoryManager#deleteAllRowsForItemIDs deleteAllRowsForItemIDs}).
      */
+    /** BS-314: waits up to 10 s on a DB job; on timeout names the step, the queue length and the db-worker stack. */
+    private static <T> T dbAwait(String step, java.util.concurrent.Future<T> future, DatabaseManager db) throws Exception {
+        try {
+            return future.get(10, TimeUnit.SECONDS);
+        } catch (java.util.concurrent.TimeoutException e) {
+            throw new IllegalStateException("DB step '" + step + "' timed out after 10 s, "
+                    + db.getQueuedJobCount() + " jobs still queued" + dbWorkerStack(), e);
+        }
+    }
+
+    /** Where the db-worker thread is right now, or empty if it is not found. */
+    private static String dbWorkerStack() {
+        for (Map.Entry<Thread, StackTraceElement[]> t : Thread.getAllStackTraces().entrySet()) {
+            if (!"banksystem-db-worker".equals(t.getKey().getName())) continue;
+            StringBuilder sb = new StringBuilder("; db-worker " + t.getKey().getState() + ":");
+            StackTraceElement[] st = t.getValue();
+            for (int i = 0; i < Math.min(8, st.length); i++) sb.append(" at ").append(st[i]);
+            return sb.toString();
+        }
+        return "";
+    }
+
     private TestResult testConfirmedMergePurgesAliasBalanceHistory() {
         List<String> realSet = VolatileItemComponents.getEffectiveComponentIds();
         if (realSet.contains("minecraft:repair_cost"))
@@ -523,6 +545,17 @@ public class ItemIDMergeGuardTests extends TestSuite {
         DatabaseManager dbManager = BankSystemModBackend.getDatabaseManager();
         if (historyManager == null || dbManager == null)
             return pass("skipped: no balance-history DB present (slave server or DB not initialized)");
+
+        // BS-314: let earlier suites' queued DB writes finish first, so the 10 s waits below time only this test.
+        long drainStart = System.currentTimeMillis();
+        int queuedAtStart = dbManager.getQueuedJobCount();
+        try {
+            dbManager.getDatabaseThread().submit(() -> {}).get(60, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            return fail("db-worker did not drain within 60 s (" + queuedAtStart + " jobs queued at start, "
+                    + dbManager.getQueuedJobCount() + " now)" + dbWorkerStack());
+        }
+        String drainInfo = queuedAtStart + " queued jobs drained in " + (System.currentTimeMillis() - drainStart) + " ms";
 
         ItemID[] pair = registerRepairCostPair();
         if (!pair[0].isValid() || !pair[1].isValid() || pair[0].equals(pair[1]))
@@ -546,16 +579,16 @@ public class ItemIDMergeGuardTests extends TestSuite {
                     new BalanceHistoryRecord(syntheticAccount, alias.getShort(), 200L, 0L, now),
                     new BalanceHistoryRecord(syntheticAccount, alias.getShort(), 250L, 0L, now + 1000L)
             );
-            historyManager.save(seed).get(10, TimeUnit.SECONDS);
+            dbAwait("save seed", historyManager.save(seed), dbManager);
 
-            int canonicalBefore = historyManager.getRecordCount(
+            int canonicalBefore = dbAwait("count canonicalBefore", historyManager.getRecordCount(
                     Optional.empty(), Optional.empty(),
                     Optional.of(new EqualityFilter(canonical.getShort()))
-            ).get(10, TimeUnit.SECONDS);
-            int aliasBefore = historyManager.getRecordCount(
+            ), dbManager);
+            int aliasBefore = dbAwait("count aliasBefore", historyManager.getRecordCount(
                     Optional.empty(), Optional.empty(),
                     Optional.of(new EqualityFilter(alias.getShort()))
-            ).get(10, TimeUnit.SECONDS);
+            ), dbManager);
             TestResult r = assertTrue("seeded canonical rows exist", canonicalBefore >= 2);
             if (!r.passed()) return r;
             r = assertTrue("seeded alias rows exist", aliasBefore >= 2);
@@ -568,24 +601,24 @@ public class ItemIDMergeGuardTests extends TestSuite {
 
             // Flush the DB executor: submitting an empty runnable and awaiting it guarantees
             // every earlier async DB op (including the queued delete) has completed.
-            dbManager.getDatabaseThread().submit(() -> {}).get(10, TimeUnit.SECONDS);
+            dbAwait("flush after merge", dbManager.getDatabaseThread().submit(() -> {}), dbManager);
 
-            int aliasAfter = historyManager.getRecordCount(
+            int aliasAfter = dbAwait("count aliasAfter", historyManager.getRecordCount(
                     Optional.empty(), Optional.empty(),
                     Optional.of(new EqualityFilter(alias.getShort()))
-            ).get(10, TimeUnit.SECONDS);
+            ), dbManager);
             r = assertEquals("alias-keyed history rows are purged after merge", 0, aliasAfter);
             if (!r.passed()) return r;
 
-            int canonicalAfter = historyManager.getRecordCount(
+            int canonicalAfter = dbAwait("count canonicalAfter", historyManager.getRecordCount(
                     Optional.empty(), Optional.empty(),
                     Optional.of(new EqualityFilter(canonical.getShort()))
-            ).get(10, TimeUnit.SECONDS);
+            ), dbManager);
             r = assertEquals("canonical-keyed history rows are untouched by the merge",
                     canonicalBefore, canonicalAfter);
             if (!r.passed()) return r;
 
-            return pass("applied merge purges alias balance-history rows and preserves canonical rows");
+            return pass("applied merge purges alias balance-history rows and preserves canonical rows (" + drainInfo + ")");
         } catch (Exception e) {
             // BS-277: one run failed with a message-less exception; keep class, first frame and the full stack
             BankSystemModBackend.Instances instances = BankSystemModBackend.getInstances_forTesting();
