@@ -2496,7 +2496,14 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
                 // was merged into a canonical ID (possibly in an earlier session). The Set
                 // dedupes collapsing entries automatically. This also heals worlds merged
                 // before consolidation existed.
-                allowedItemIDs.add(ItemIDManager.resolveAlias(itemID));
+                ItemID canonical = ItemIDManager.resolveAlias(itemID);
+                // BS-311: an ID removed by the missing-mod recovery no longer resolves; drop it
+                // like ServerBank.load() drops its balance (it showed up as "Air" otherwise).
+                if (!canonical.isValid()) {
+                    warn("load: dropped allowed item #" + canonical.getShort() + " (its item no longer exists).");
+                    continue;
+                }
+                allowedItemIDs.add(canonical);
             }
             // An empty restored allowed set normally comes from a degenerate save — e.g. the
             // unreadable-ItemIDs.nbt recovery pass, where every default registration was
@@ -2531,6 +2538,8 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
                 if (itemID.getShort() == ItemID.INVALID_ID.getShort())
                     continue;
                 ItemID canonical = ItemIDManager.resolveAlias(itemID);
+                if (!canonical.isValid()) // BS-311: removed item
+                    continue;
                 blacklistedItemIDs.add(canonical);
                 allowedItemIDs.remove(canonical);
             }
