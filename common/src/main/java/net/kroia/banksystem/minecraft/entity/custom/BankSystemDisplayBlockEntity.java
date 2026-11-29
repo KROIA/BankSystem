@@ -25,16 +25,11 @@ import net.kroia.modutilities.gui.elements.Label;
 import net.kroia.modutilities.gui.elements.base.GuiElement;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.alchemy.PotionContents;
-import net.minecraft.world.item.enchantment.Enchantment;
-import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -459,46 +454,7 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity {
     private static String getItemDisplayName(short itemId) {
         ItemID id = new ItemID(itemId);
         ItemStack stack = id.getStack();
-        String baseName = stack.isEmpty() ? id.getName() : stack.getHoverName().getString();
-        if (baseName == null) baseName = "Item#" + itemId;
-        String comp = getComponentDescription(stack);
-        if (comp != null) baseName += " (" + comp + ")";
-        return baseName;
-    }
-
-    private static String getComponentDescription(ItemStack stack) {
-        if (stack == null || stack.isEmpty()) return null;
-
-        ItemEnchantments stored = stack.get(DataComponents.STORED_ENCHANTMENTS);
-        if (stored != null && !stored.isEmpty()) {
-            return formatEnchantments(stored);
-        }
-
-        ItemEnchantments enchants = stack.get(DataComponents.ENCHANTMENTS);
-        if (enchants != null && !enchants.isEmpty()) {
-            return formatEnchantments(enchants);
-        }
-
-        PotionContents contents = stack.get(DataComponents.POTION_CONTENTS);
-        if (contents != null) {
-            StringBuilder sb = new StringBuilder();
-            for (MobEffectInstance effect : contents.getAllEffects()) {
-                if (!sb.isEmpty()) sb.append(", ");
-                sb.append(effect.getEffect().value().getDisplayName().getString());
-            }
-            if (!sb.isEmpty()) return sb.toString();
-        }
-
-        return null;
-    }
-
-    private static String formatEnchantments(ItemEnchantments enchantments) {
-        StringBuilder sb = new StringBuilder();
-        for (var entry : enchantments.entrySet()) {
-            if (!sb.isEmpty()) sb.append(", ");
-            sb.append(Enchantment.getFullname(entry.getKey(), entry.getIntValue()).getString());
-        }
-        return sb.toString();
+        return stack.isEmpty() ? id.getName() : net.kroia.banksystem.util.ItemDisplayName.of(stack);
     }
 
     // =========================================================================
@@ -638,7 +594,7 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity {
                 }
             }
             if (i < overviewCompLabels.size()) {
-                String compText = getComponentDescription(itemId.getStack());
+                String compText = net.kroia.banksystem.util.ItemDisplayName.details(itemId.getStack());
                 String newCompText = compText != null ? compText : "";
                 if (!newCompText.equals(overviewCompLabels.get(i).getText())) {
                     overviewCompLabels.get(i).setText(newCompText);
