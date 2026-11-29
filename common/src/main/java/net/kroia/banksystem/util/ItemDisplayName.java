@@ -58,7 +58,8 @@ public final class ItemDisplayName {
             sb.append(effect.getEffect().value().getDisplayName().getString());
             if (effect.getAmplifier() > 0)
                 sb.append(' ').append(Component.translatable("potion.potency." + effect.getAmplifier()).getString());
-            if (!effect.getEffect().value().isInstantenous())
+            if (!effect.getEffect().value().isInstantenous()) // mc<=26.1
+            //if (!effect.getEffect().value().isInstantaneous()) // mc>=26.2
                 sb.append(" (").append(MobEffectUtil.formatDuration(effect, factor, 20.0f).getString()).append(')');
         }
         return sb.isEmpty() ? null : sb.toString();
