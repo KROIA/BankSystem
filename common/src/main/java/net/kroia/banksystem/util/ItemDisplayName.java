@@ -1,0 +1,75 @@
+package net.kroia.banksystem.util;
+
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffectUtil;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Item names for item rows (balance history, displays, pickers): an enchanted book shows its
+ * enchantments ("Sharpness V") and a potion its effects ("Speed II (8:00)") instead of the
+ * generic "Enchanted Book" / "Potion of Swiftness"; enchanted gear gets its enchantments appended.
+ */
+public final class ItemDisplayName {
+    private ItemDisplayName() {}
+
+    public static String of(ItemStack stack) {
+        if (stack == null || stack.isEmpty())
+            return "";
+        ItemEnchantments stored = stack.get(DataComponents.STORED_ENCHANTMENTS);
+        if (stored != null && !stored.isEmpty())
+            return formatEnchantments(stored);
+        String effects = potionEffects(stack);
+        if (effects != null)
+            return effects;
+        String name = stack.getHoverName().getString();
+        ItemEnchantments enchants = stack.get(DataComponents.ENCHANTMENTS);
+        return enchants != null && !enchants.isEmpty() ? name + " (" + formatEnchantments(enchants) + ")" : name;
+    }
+
+    /** Enchantments or potion effects only, or {@code null} when the item has none. */
+    public static @Nullable String details(ItemStack stack) {
+        if (stack == null || stack.isEmpty())
+            return null;
+        ItemEnchantments stored = stack.get(DataComponents.STORED_ENCHANTMENTS);
+        if (stored != null && !stored.isEmpty())
+            return formatEnchantments(stored);
+        ItemEnchantments enchants = stack.get(DataComponents.ENCHANTMENTS);
+        if (enchants != null && !enchants.isEmpty())
+            return formatEnchantments(enchants);
+        return potionEffects(stack);
+    }
+
+    private static @Nullable String potionEffects(ItemStack stack) {
+        PotionContents contents = stack.get(DataComponents.POTION_CONTENTS);
+        if (contents == null)
+            return null;
+        // Same duration factors as the vanilla tooltips.
+        float factor = stack.is(Items.TIPPED_ARROW) ? 0.125f : stack.is(Items.LINGERING_POTION) ? 0.25f : 1.0f;
+        StringBuilder sb = new StringBuilder();
+        for (MobEffectInstance effect : contents.getAllEffects()) {
+            if (!sb.isEmpty()) sb.append(", ");
+            sb.append(effect.getEffect().value().getDisplayName().getString());
+            if (effect.getAmplifier() > 0)
+                sb.append(' ').append(Component.translatable("potion.potency." + effect.getAmplifier()).getString());
+            if (!effect.getEffect().value().isInstantenous())
+                sb.append(" (").append(MobEffectUtil.formatDuration(effect, factor, 20.0f).getString()).append(')');
+        }
+        return sb.isEmpty() ? null : sb.toString();
+    }
+
+    private static String formatEnchantments(ItemEnchantments enchantments) {
+        StringBuilder sb = new StringBuilder();
+        for (var entry : enchantments.entrySet()) {
+            if (!sb.isEmpty()) sb.append(", ");
+            sb.append(Enchantment.getFullname(entry.getKey(), entry.getIntValue()).getString());
+        }
+        return sb.toString();
+    }
+}
