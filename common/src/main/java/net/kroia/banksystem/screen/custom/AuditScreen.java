@@ -308,7 +308,7 @@ public class AuditScreen extends BankSystemGuiScreen {
     private static String itemName(short itemId) {
         if (itemId == 0) return "";
         try {
-            return ItemIDManager.getItemStack(new ItemID(itemId)).getHoverName().getString();
+            return net.kroia.banksystem.util.ItemDisplayName.of(ItemIDManager.getItemStack(new ItemID(itemId)));
         } catch (RuntimeException e) {
             return "#" + itemId;
         }

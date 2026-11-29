@@ -1217,6 +1217,8 @@ public class ServerBankAccount implements ServerSaveable, IServerBankAccount {
             // Canonicalize a possibly aliased icon ID (cosmetic — it would alias-resolve
             // for rendering anyway, but persisted data should reference the canonical ID).
             this.accountIcon = ItemIDManager.resolveAlias(ItemID.createFromTag(iconTag)); // Load account icon if set
+            if (!this.accountIcon.isValid()) // BS-311: icon item removed (missing mod)
+                this.accountIcon = null;
         } else {
             this.accountIcon = null; // No account icon set
         }
