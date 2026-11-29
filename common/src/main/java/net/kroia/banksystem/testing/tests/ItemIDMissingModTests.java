@@ -2,6 +2,7 @@ package net.kroia.banksystem.testing.tests;
 
 import net.kroia.banksystem.BankSystemModBackend;
 import net.kroia.banksystem.banking.bank.ServerBank;
+import net.kroia.banksystem.banking.bankmanager.ServerBankManager;
 import net.kroia.banksystem.testing.BankSystemTestCategories;
 import net.kroia.banksystem.util.ItemID;
 import net.kroia.banksystem.util.ItemIDManager;
@@ -414,6 +415,28 @@ public class ItemIDMissingModTests extends TestSuite {
                 bankTag.putLong("balance", 5);
                 bankTag.putLong("lockedBalance", 0);
                 r = assertNull("bank of a removed item is dropped on load", ServerBank.createFromTag(bankTag));
+                if (!r.passed()) return r;
+
+                // BS-311: a removed item also leaves the allowed (bankable) list on load.
+                ListTag allowed = new ListTag();
+                for (int s : new int[]{missingItem, base}) {
+                    CompoundTag pair = new CompoundTag();
+                    CompoundTag id = new CompoundTag();
+                    new ItemID((short) s).save(id);
+                    pair.put("itemID", id);
+                    allowed.add(pair);
+                }
+                Map<String, ListTag> bankData = new HashMap<>();
+                bankData.put("allowedItems", allowed);
+                ServerBankManager manager = new ServerBankManager();
+                try {
+                    manager.load(bankData);
+                    List<Short> allowedShorts = manager.getAllowedItems().stream().map(ItemID::getShort).toList();
+                    r = assertTrue("removed item dropped from the allowed list, valid one kept: " + allowedShorts,
+                            !allowedShorts.contains((short) missingItem) && allowedShorts.contains((short) base));
+                } finally {
+                    manager.shutdown();
+                }
                 if (!r.passed()) return r;
                 return pass("confirmed recovery removes the entries, keeps shorts reserved and drops their balances");
             } catch (Throwable t) {

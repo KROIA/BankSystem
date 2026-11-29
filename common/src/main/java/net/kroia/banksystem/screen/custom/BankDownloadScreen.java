@@ -110,7 +110,7 @@ public class BankDownloadScreen extends BankSystemGuiContainerScreen<BankDownloa
             itemView = new ItemView(stack);
             itemView.setSize(16, 16);
             itemView.setShowTooltip(false); // item name goes into the row tooltip instead of a second, stacked tooltip
-            String itemName = stack.getHoverName().getString();
+            String itemName = net.kroia.banksystem.util.ItemDisplayName.of(stack);
             rowTooltip(itemView, () -> itemName + "\n" + TEXT.ORDER_ITEM_TOOLTIP.getString());
             bankBalanceLabel = new Label("0");
             rowTooltip(bankBalanceLabel, TEXT.ORDER_BALANCE_TOOLTIP::getString);

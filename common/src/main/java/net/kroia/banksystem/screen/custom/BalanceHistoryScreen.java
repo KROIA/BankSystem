@@ -713,7 +713,7 @@ public class BalanceHistoryScreen extends BankSystemGuiScreen {
     private String getItemName(short itemId) {
         ItemStack stack = getItemStack(itemId);
         if (stack != null && !stack.isEmpty()) {
-            return stack.getHoverName().getString();
+            return net.kroia.banksystem.util.ItemDisplayName.of(stack);
         }
         return "Item #" + itemId;
     }
