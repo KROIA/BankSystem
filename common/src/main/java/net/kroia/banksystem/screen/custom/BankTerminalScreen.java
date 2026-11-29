@@ -70,7 +70,7 @@ public class BankTerminalScreen extends BankSystemGuiContainerScreen<BankTermina
             this.parent = parent;
             this.stack = stack;
             this.itemID = itemID;
-            this.searchableName = buildSearchableName(stack.getHoverName().getString(), stack);
+            this.searchableName = buildSearchableName(stack.getHoverName().getString() + " " + net.kroia.banksystem.util.ItemDisplayName.of(stack), stack);
 
             //int boxPadding = 2;
 
