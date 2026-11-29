@@ -765,20 +765,31 @@ public class BalanceHistoryChart extends GuiElement {
         }
     }
 
+    /**
+     * Step line: a balance holds its value until the next snapshot, so each change is drawn as a
+     * horizontal run to the snapshot's time followed by a vertical jump (a straight line between
+     * two snapshots would show a ramp across the whole quiet stretch before the change).
+     */
     private List<int[]> buildOptimizedPoints(LineSeries series) {
         List<int[]> pts = new ArrayList<>();
         for (int i = 0; i < series.points.size(); i++) {
             DataPoint p = series.points.get(i);
             int x = toCanvasSpaceX(p.time());
             int y = toCanvasSpaceY(p.value());
-            int size = pts.size();
-            if (size >= 2 && pts.get(size - 1)[1] == y && pts.get(size - 2)[1] == y) {
-                pts.get(size - 1)[0] = x;
-            } else {
-                pts.add(new int[]{x, y});
-            }
+            if (!pts.isEmpty() && pts.get(pts.size() - 1)[1] != y)
+                addPoint(pts, x, pts.get(pts.size() - 1)[1]); // corner before the jump
+            addPoint(pts, x, y);
         }
         return pts;
+    }
+
+    /** Appends a point; a flat run of three points collapses into one horizontal segment. */
+    private static void addPoint(List<int[]> pts, int x, int y) {
+        int size = pts.size();
+        if (size >= 2 && pts.get(size - 1)[1] == y && pts.get(size - 2)[1] == y)
+            pts.get(size - 1)[0] = x;
+        else
+            pts.add(new int[]{x, y});
     }
 
     // ── Input handling ──
