@@ -16,8 +16,10 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -27,7 +29,9 @@ public class DatabaseManager {
     private static BankSystemModBackend.Instances BACKEND_INSTANCES;
     private Connection connection;
 
-    private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
+    // ThreadPoolExecutor (same as newSingleThreadExecutor) so the queue length can be read.
+    private final ThreadPoolExecutor executor = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
+            new LinkedBlockingQueue<>(), r -> {
         Thread t = new Thread(r, "banksystem-db-worker");
         t.setDaemon(true);
         return t;
@@ -358,6 +362,11 @@ public class DatabaseManager {
 
     public ExecutorService getDatabaseThread() {
         return executor;
+    }
+
+    /** Jobs waiting on the db-worker, not counting the one running. */
+    public int getQueuedJobCount() {
+        return executor.getQueue().size();
     }
 
     public Connection getConnection() {
