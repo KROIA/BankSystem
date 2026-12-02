@@ -77,6 +77,8 @@ import java.util.concurrent.TimeUnit;
  */
 public class TransactionLedgerTests extends TestSuite {
 
+    /** Budget for database read-backs; 10 s timed out on an overloaded grid master (SM-424). */
+    private static final int DB_WAIT_S = 30;
     private static final UUID PLAYER = UUID.fromString("00000000-0000-0000-0000-00000000f109");
     private static final UUID ADMIN = UUID.fromString("00000000-0000-0000-0000-00000000f10a");
     private static final UUID OTHER = UUID.fromString("00000000-0000-0000-0000-00000000f10b");
@@ -240,7 +242,7 @@ public class TransactionLedgerTests extends TestSuite {
             DatabaseManager.migrateTransactionLog(c); // idempotent: must not negate twice
             c.commit();
             TransactionLogManager mgr = new TransactionLogManager(new MemoryDb(c));
-            List<TransactionLogRecord> rows = mgr.getByAccount(5, 0).get(10, TimeUnit.SECONDS);
+            List<TransactionLogRecord> rows = mgr.getByAccount(5, 0).get(DB_WAIT_S, TimeUnit.SECONDS);
             TestResult r = assertEquals("all legacy rows load", 6, rows.size());
             if (!r.passed()) return r;
             for (TransactionLogRecord row : rows)
@@ -415,7 +417,7 @@ public class TransactionLedgerTests extends TestSuite {
                 null, ref, TradeRowKind.CLOSE, t + 1, "filled"));
         List<TransactionLogRecord> rows;
         try {
-            rows = ledger.getByRef(ref).get(10, TimeUnit.SECONDS);
+            rows = ledger.getByRef(ref).get(DB_WAIT_S, TimeUnit.SECONDS);
         } catch (Exception e) {
             return fail("getByRef threw: " + e);
         }
@@ -548,7 +550,7 @@ public class TransactionLedgerTests extends TestSuite {
         Map<String, Long> want = Map.of("ACCOUNT_DELETE_LOSS " + tid, 30L, "ACCOUNT_DELETE_PAYOUT null", 70L);
         Map<String, Long> got = deleteRowSums(otherAccountNr, deleted);
         if (!want.equals(got)) return fail("rows " + got + ", expected " + want);
-        for (SuspicionFlagRecord f : flags.getRecent(otherAccountNr, 0, 0).get(10, TimeUnit.SECONDS))
+        for (SuspicionFlagRecord f : flags.getRecent(otherAccountNr, 0, 0).get(DB_WAIT_S, TimeUnit.SECONDS))
             if (f.flagType() == SuspicionChecks.TRANSFER_PARKED && tid.equals(f.ref()))
                 return f.amount() == 30L ? pass("LOSS 30 ref = transfer id, PAYOUT 70 ref null, flag 6 raised") : fail("flag " + f);
         return fail("no TRANSFER_PARKED flag for " + tid);
@@ -565,7 +567,7 @@ public class TransactionLedgerTests extends TestSuite {
         sbm.logDeletePayout(Map.of(otherAccountNr, Map.of(diamond, 250L)),
                 new ServerBankManager.PayoutResult(Map.of(diamond, 250L), "outcome unknown, transfer " + tid, Map.of(), tid),
                 UUID.randomUUID(), LedgerActor.system());
-        for (SuspicionFlagRecord f : flags.getRecent(otherAccountNr, 0, 0).get(10, TimeUnit.SECONDS)) {
+        for (SuspicionFlagRecord f : flags.getRecent(otherAccountNr, 0, 0).get(DB_WAIT_S, TimeUnit.SECONDS)) {
             if (f.flagType() != SuspicionChecks.TRANSFER_PARKED || !tid.equals(f.ref())) continue;
             if (f.amount() != 0) return fail("flag amount " + f.amount() + ", expected 0");
             String chat = AdminAudit.flagChat(otherAccountNr, f.flagType(), f.severity(), f.amount(), f.details());
@@ -800,7 +802,7 @@ public class TransactionLedgerTests extends TestSuite {
         AsyncBank.BankIdentifyAndDataPacket<?> p = in.decodeParams();
         if (!ref.transferId().equals(p.transferId())) return fail("wire id " + p.transferId() + " != journal id " + ref.transferId());
         AsyncBank.Request.instance.handleOnMasterServer(in, "", null).join();
-        List<TransactionLogRecord> byRef = ledger.getByRef(ref.transferId()).get(10, TimeUnit.SECONDS);
+        List<TransactionLogRecord> byRef = ledger.getByRef(ref.transferId()).get(DB_WAIT_S, TimeUnit.SECONDS);
         if (byRef.size() != 1 || byRef.get(0).type() != LedgerType.UPLOAD_DEPOSIT || byRef.get(0).amount() != 7L)
             return fail("rows by ref " + byRef);
 
@@ -824,7 +826,7 @@ public class TransactionLedgerTests extends TestSuite {
                 accountNr, PLAYER, items, LedgerType.CONVERTER_DEPOSIT.code(), tid), "", null).join();
         List<TransactionLogRecord> byRef;
         try {
-            byRef = ledger.getByRef(tid).get(10, TimeUnit.SECONDS);
+            byRef = ledger.getByRef(tid).get(DB_WAIT_S, TimeUnit.SECONDS);
         } catch (Exception e) {
             return fail("getByRef threw: " + e);
         }
@@ -921,7 +923,7 @@ public class TransactionLedgerTests extends TestSuite {
             java.util.concurrent.CompletableFuture.runAsync(() -> scope.run(() -> {
                 TransactionLedger.logRow(accountNr, LedgerType.WITHDRAW, moneyId, 1L, TransactionLedger.player(PLAYER), null, "b258 later");
                 return null;
-            })).get(10, TimeUnit.SECONDS);
+            })).get(DB_WAIT_S, TimeUnit.SECONDS);
 
             List<TransactionLogRecord> rows = since(accountNr, last);
             TransactionLogRecord up = find(rows, LedgerType.UPLOAD_DEPOSIT), conv = find(rows, LedgerType.CONVERTER_DEPOSIT),
@@ -950,7 +952,7 @@ public class TransactionLedgerTests extends TestSuite {
         if (in == null || out == null) throw new IllegalStateException("no server registry access");
         try {
             req.encodeInput(in, input);
-            req.decodeHandleEncodeOnMasterServer(in, out, ORIGIN_SLAVE, null).get(10, TimeUnit.SECONDS);
+            req.decodeHandleEncodeOnMasterServer(in, out, ORIGIN_SLAVE, null).get(DB_WAIT_S, TimeUnit.SECONDS);
         } finally {
             if (in.refCnt() > 0) in.release();
             if (out.refCnt() > 0) out.release();
@@ -996,7 +998,7 @@ public class TransactionLedgerTests extends TestSuite {
             AsyncBank.OutputData again = AsyncBank.Request.instance.handleOnMasterServer(in, FAKE_SLAVE, null).join();
             if (first != again) return fail("repeat must get the stored reply");
             if (money.getBalance() != before + 11L) return fail("money +" + (money.getBalance() - before) + ", expected +11 once");
-            if (ledger.getByRef(ref.transferId()).get(10, TimeUnit.SECONDS).size() != 1) return fail("repeat wrote a ledger row");
+            if (ledger.getByRef(ref.transferId()).get(DB_WAIT_S, TimeUnit.SECONDS).size() != 1) return fail("repeat wrote a ledger row");
 
             String tid = TransferJournal.newTransferId();
             Map<ItemID, Long> items = new HashMap<>(Map.of(diamond, 3L));
@@ -1006,7 +1008,7 @@ public class TransactionLedgerTests extends TestSuite {
             long diamonds = manager.getBankAccount(accountNr).getBank(diamond).getBalance();
             if (!dep.handleOnMasterServer(depIn, FAKE_SLAVE, null).join().items().isEmpty()) return fail("repeat reply differs");
             if (manager.getBankAccount(accountNr).getBank(diamond).getBalance() != diamonds) return fail("repeat deposited twice");
-            if (ledger.getByRef(tid).get(10, TimeUnit.SECONDS).size() != 1) return fail("repeat wrote an item row");
+            if (ledger.getByRef(tid).get(DB_WAIT_S, TimeUnit.SECONDS).size() != 1) return fail("repeat wrote an item row");
 
             if (status.handleOnMasterServer(new TransferStatusRequest.InputData(0, tid), FAKE_SLAVE, null).join().state() != TransferStatusRequest.APPLIED)
                 return fail("status of an applied transfer");
@@ -1041,8 +1043,8 @@ public class TransactionLedgerTests extends TestSuite {
         new WithdrawMoneyPacket(new HashMap<>(), accountNr).onDropResult(FAKE_SLAVE, PLAYER, accountNr, Map.of(note, 2L), tid, null,
                 new java.util.concurrent.CompletionException(new RequestOutcomeUnknownException("test")));
         // by ref: the suite-wide account already has a refund row from withdraw_money_writes_withdraw_and_refund
-        if (find(ledger.getByRef(tid).get(10, TimeUnit.SECONDS), LedgerType.WITHDRAW_REFUND) != null) return fail("unknown outcome was refunded");
-        for (SuspicionFlagRecord f : flags.getRecent(accountNr, 0, 0).get(10, TimeUnit.SECONDS))
+        if (find(ledger.getByRef(tid).get(DB_WAIT_S, TimeUnit.SECONDS), LedgerType.WITHDRAW_REFUND) != null) return fail("unknown outcome was refunded");
+        for (SuspicionFlagRecord f : flags.getRecent(accountNr, 0, 0).get(DB_WAIT_S, TimeUnit.SECONDS))
             if (f.flagType() == SuspicionChecks.TRANSFER_PARKED)
                 return tid.equals(f.ref()) && f.amount() == 2 * worth ? pass("parked: flag 6, ref = transfer id, amount " + f.amount())
                         : fail("flag " + f);
@@ -1413,7 +1415,7 @@ public class TransactionLedgerTests extends TestSuite {
         long worth = ((MoneyItem) BankSystemItems.MONEY5.get()).worth();
         String tid = TransferJournal.newTransferId();
         new WithdrawMoneyPacket(new HashMap<>(), gone).onDropResult(FAKE_SLAVE, PLAYER, gone, Map.of(note, 2L), tid, Map.of(note, 2L), null);
-        List<TransactionLogRecord> rows = ledger.getByRef(tid).get(10, TimeUnit.SECONDS);
+        List<TransactionLogRecord> rows = ledger.getByRef(tid).get(DB_WAIT_S, TimeUnit.SECONDS);
         TransactionLogRecord r = find(rows, LedgerType.REFUND_LOST);
         if (rows.size() != 1 || r == null) return fail("expected one REFUND_LOST row, got " + rows);
         if (r.accountNumber() != gone || r.itemId() != MoneyItem.getItemID().getShort() || r.amount() != 2 * worth)
@@ -1484,7 +1486,7 @@ public class TransactionLedgerTests extends TestSuite {
                 } catch (SQLException ignored) {
                     // cleanup is best-effort
                 }
-            }).get(10, TimeUnit.SECONDS);
+            }).get(DB_WAIT_S, TimeUnit.SECONDS);
         } catch (Exception ignored) {
             // cleanup is best-effort
         }
