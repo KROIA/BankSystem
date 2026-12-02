@@ -33,7 +33,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class AccountSelectionGuiTests extends TestSuite {
 
     /** Ticks the account list gets to arrive from the (master) server. */
-    private static final int LIST_TICKS = 200;
+    private static final int LIST_TICKS = 600; // SM-424: the master stalled 11.5 s under grid load
     private static final String UNTRUSTED = "untrusted slave: the master refuses its account reads, empty list expected";
     private static final String MASTER_DOWN = "slave-masterdown cell: the master is down on purpose, no account list";
     private static final String NO_ROWS = "no shown account rows within " + LIST_TICKS + " ticks";
