@@ -61,49 +61,49 @@ Downloads: [CurseForge](https://www.curseforge.com/minecraft/mc-mods/banksystem)
 
 | Minecraft | Fabric | NeoForge |
 |---|---|---|
-| 26.3 | [![v2.2.0](https://img.shields.io/badge/v2.2.0-green)][2.2.0-fabric-26.3] | [![v2.2.0](https://img.shields.io/badge/v2.2.0-green)][2.2.0-neoforge-26.3] |
-| 26.2 | [![v2.2.0](https://img.shields.io/badge/v2.2.0-green)][2.2.0-fabric-26.2] | [![v2.2.0](https://img.shields.io/badge/v2.2.0-green)][2.2.0-neoforge-26.2] |
-| 26.1 | [![v2.2.0](https://img.shields.io/badge/v2.2.0-green)][2.2.0-fabric-26.1] | [![v2.2.0](https://img.shields.io/badge/v2.2.0-green)][2.2.0-neoforge-26.1] |
-| 1.21.11 | [![v2.2.0](https://img.shields.io/badge/v2.2.0-green)][2.2.0-fabric-1.21.11] | [![v2.2.0](https://img.shields.io/badge/v2.2.0-green)][2.2.0-neoforge-1.21.11] |
-| 1.21.10 | [![v2.2.0](https://img.shields.io/badge/v2.2.0-green)][2.2.0-fabric-1.21.10] | [![v2.2.0](https://img.shields.io/badge/v2.2.0-green)][2.2.0-neoforge-1.21.10] |
-| 1.21.9 | [![v2.2.0](https://img.shields.io/badge/v2.2.0-green)][2.2.0-fabric-1.21.9] | [![v2.2.0](https://img.shields.io/badge/v2.2.0-green)][2.2.0-neoforge-1.21.9] |
-| 1.21.8 | [![v2.2.0](https://img.shields.io/badge/v2.2.0-green)][2.2.0-fabric-1.21.8] | [![v2.2.0](https://img.shields.io/badge/v2.2.0-green)][2.2.0-neoforge-1.21.8] |
-| 1.21.7 | [![v2.2.0](https://img.shields.io/badge/v2.2.0-green)][2.2.0-fabric-1.21.7] | [![v2.2.0](https://img.shields.io/badge/v2.2.0-green)][2.2.0-neoforge-1.21.7] |
-| 1.21.6 | [![v2.2.0](https://img.shields.io/badge/v2.2.0-green)][2.2.0-fabric-1.21.6] | [![v2.2.0](https://img.shields.io/badge/v2.2.0-green)][2.2.0-neoforge-1.21.6] |
-| 1.21.5 | [![v2.2.0](https://img.shields.io/badge/v2.2.0-green)][2.2.0-fabric-1.21.5] | [![v2.2.0](https://img.shields.io/badge/v2.2.0-green)][2.2.0-neoforge-1.21.5] |
-| 1.21.4 | [![v2.2.0](https://img.shields.io/badge/v2.2.0-green)][2.2.0-fabric-1.21.4] | [![v2.2.0](https://img.shields.io/badge/v2.2.0-green)][2.2.0-neoforge-1.21.4] |
-| 1.21.3 | [![v2.2.0](https://img.shields.io/badge/v2.2.0-green)][2.2.0-fabric-1.21.3] | [![v2.2.0](https://img.shields.io/badge/v2.2.0-green)][2.2.0-neoforge-1.21.3] |
-| 1.21.2 | [![v2.2.0](https://img.shields.io/badge/v2.2.0-green)][2.2.0-fabric-1.21.2] | [![v2.2.0](https://img.shields.io/badge/v2.2.0-green)][2.2.0-neoforge-1.21.2] |
-| 1.21.1 | [![v2.2.0](https://img.shields.io/badge/v2.2.0-green)][2.2.0-fabric-1.21.1] | [![v2.2.0](https://img.shields.io/badge/v2.2.0-green)][2.2.0-neoforge-1.21.1] |
+| 26.3 | [![v2.2.2](https://img.shields.io/badge/v2.2.2-green)][2.2.2-fabric-26.3] | [![v2.2.2](https://img.shields.io/badge/v2.2.2-green)][2.2.2-neoforge-26.3] |
+| 26.2 | [![v2.2.2](https://img.shields.io/badge/v2.2.2-green)][2.2.2-fabric-26.2] | [![v2.2.2](https://img.shields.io/badge/v2.2.2-green)][2.2.2-neoforge-26.2] |
+| 26.1 | [![v2.2.2](https://img.shields.io/badge/v2.2.2-green)][2.2.2-fabric-26.1] | [![v2.2.2](https://img.shields.io/badge/v2.2.2-green)][2.2.2-neoforge-26.1] |
+| 1.21.11 | [![v2.2.2](https://img.shields.io/badge/v2.2.2-green)][2.2.2-fabric-1.21.11] | [![v2.2.2](https://img.shields.io/badge/v2.2.2-green)][2.2.2-neoforge-1.21.11] |
+| 1.21.10 | [![v2.2.2](https://img.shields.io/badge/v2.2.2-green)][2.2.2-fabric-1.21.10] | [![v2.2.2](https://img.shields.io/badge/v2.2.2-green)][2.2.2-neoforge-1.21.10] |
+| 1.21.9 | [![v2.2.2](https://img.shields.io/badge/v2.2.2-green)][2.2.2-fabric-1.21.9] | [![v2.2.2](https://img.shields.io/badge/v2.2.2-green)][2.2.2-neoforge-1.21.9] |
+| 1.21.8 | [![v2.2.2](https://img.shields.io/badge/v2.2.2-green)][2.2.2-fabric-1.21.8] | [![v2.2.2](https://img.shields.io/badge/v2.2.2-green)][2.2.2-neoforge-1.21.8] |
+| 1.21.7 | [![v2.2.2](https://img.shields.io/badge/v2.2.2-green)][2.2.2-fabric-1.21.7] | [![v2.2.2](https://img.shields.io/badge/v2.2.2-green)][2.2.2-neoforge-1.21.7] |
+| 1.21.6 | [![v2.2.2](https://img.shields.io/badge/v2.2.2-green)][2.2.2-fabric-1.21.6] | [![v2.2.2](https://img.shields.io/badge/v2.2.2-green)][2.2.2-neoforge-1.21.6] |
+| 1.21.5 | [![v2.2.2](https://img.shields.io/badge/v2.2.2-green)][2.2.2-fabric-1.21.5] | [![v2.2.2](https://img.shields.io/badge/v2.2.2-green)][2.2.2-neoforge-1.21.5] |
+| 1.21.4 | [![v2.2.2](https://img.shields.io/badge/v2.2.2-green)][2.2.2-fabric-1.21.4] | [![v2.2.2](https://img.shields.io/badge/v2.2.2-green)][2.2.2-neoforge-1.21.4] |
+| 1.21.3 | [![v2.2.2](https://img.shields.io/badge/v2.2.2-green)][2.2.2-fabric-1.21.3] | [![v2.2.2](https://img.shields.io/badge/v2.2.2-green)][2.2.2-neoforge-1.21.3] |
+| 1.21.2 | [![v2.2.2](https://img.shields.io/badge/v2.2.2-green)][2.2.2-fabric-1.21.2] | [![v2.2.2](https://img.shields.io/badge/v2.2.2-green)][2.2.2-neoforge-1.21.2] |
+| 1.21.1 | [![v2.2.2](https://img.shields.io/badge/v2.2.2-green)][2.2.2-fabric-1.21.1] | [![v2.2.2](https://img.shields.io/badge/v2.2.2-green)][2.2.2-neoforge-1.21.1] |
 
 Release notes for every version: [changelog/](changelog/)
 
 <!-- Links to CurseForge -->
-[2.2.0-neoforge-1.21.1]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/9781819
-[2.2.0-fabric-1.21.1]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/9781582
-[2.2.0-neoforge-1.21.2]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/9781822
-[2.2.0-fabric-1.21.2]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/9781821
-[2.2.0-neoforge-1.21.3]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/9781827
-[2.2.0-fabric-1.21.3]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/9781824
-[2.2.0-neoforge-1.21.4]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/9781834
-[2.2.0-fabric-1.21.4]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/9781833
-[2.2.0-neoforge-1.21.5]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/9781839
-[2.2.0-fabric-1.21.5]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/9781835
-[2.2.0-neoforge-1.21.6]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/9781842
-[2.2.0-fabric-1.21.6]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/9781840
-[2.2.0-neoforge-1.21.7]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/9781845
-[2.2.0-fabric-1.21.7]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/9781843
-[2.2.0-neoforge-1.21.8]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/9781848
-[2.2.0-fabric-1.21.8]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/9781846
-[2.2.0-neoforge-1.21.9]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/9781852
-[2.2.0-fabric-1.21.9]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/9781850
-[2.2.0-neoforge-1.21.10]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/9781858
-[2.2.0-fabric-1.21.10]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/9781857
-[2.2.0-neoforge-1.21.11]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/9781860
-[2.2.0-fabric-1.21.11]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/9781859
-[2.2.0-neoforge-26.1]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/9781863
-[2.2.0-fabric-26.1]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/9781861
-[2.2.0-neoforge-26.2]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/9781867
-[2.2.0-fabric-26.2]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/9781864
-[2.2.0-neoforge-26.3]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/9781870
-[2.2.0-fabric-26.3]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/9781868
+[2.2.2-fabric-1.21.1]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/10074997
+[2.2.2-neoforge-1.21.1]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/10074999
+[2.2.2-fabric-1.21.2]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/10075001
+[2.2.2-neoforge-1.21.2]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/10075002
+[2.2.2-fabric-1.21.3]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/10075004
+[2.2.2-neoforge-1.21.3]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/10075005
+[2.2.2-fabric-1.21.4]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/10075007
+[2.2.2-neoforge-1.21.4]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/10075009
+[2.2.2-fabric-1.21.5]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/10075012
+[2.2.2-neoforge-1.21.5]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/10075014
+[2.2.2-fabric-1.21.6]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/10075018
+[2.2.2-neoforge-1.21.6]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/10075021
+[2.2.2-fabric-1.21.7]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/10075022
+[2.2.2-neoforge-1.21.7]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/10075027
+[2.2.2-fabric-1.21.8]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/10075028
+[2.2.2-neoforge-1.21.8]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/10075029
+[2.2.2-fabric-1.21.9]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/10075030
+[2.2.2-neoforge-1.21.9]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/10075031
+[2.2.2-fabric-1.21.10]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/10075032
+[2.2.2-neoforge-1.21.10]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/10075033
+[2.2.2-fabric-1.21.11]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/10075034
+[2.2.2-neoforge-1.21.11]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/10075035
+[2.2.2-fabric-26.1]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/10075037
+[2.2.2-neoforge-26.1]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/10075038
+[2.2.2-fabric-26.2]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/10075040
+[2.2.2-neoforge-26.2]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/10075042
+[2.2.2-fabric-26.3]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/10075043
+[2.2.2-neoforge-26.3]:https://www.curseforge.com/minecraft/mc-mods/banksystem/files/10075044
