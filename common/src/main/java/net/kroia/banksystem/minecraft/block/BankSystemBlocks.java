@@ -36,6 +36,15 @@ public class BankSystemBlocks {
     public static final RegistrySupplier<TerminalBlock> ATM_BLOCK = registerBlock(ATMBlock.NAME, ATMBlock::new);
     public static final RegistrySupplier<Block> BANK_UPLOAD_BLOCK = registerBlock(BankUploadBlock.NAME, BankUploadBlock::new);
     public static final RegistrySupplier<Block> BANK_DOWNLOAD_BLOCK = registerBlock(BankDownloadBlock.NAME, BankDownloadBlock::new);
+    // null in builds without the CC: Tweaked integration (ComputerCraftBuild)
+    public static final RegistrySupplier<Block> BANK_INTERFACE_BLOCK = net.kroia.banksystem.integration.computercraft.ComputerCraftBuild.INCLUDED
+            ? registerBlockNoItem(BankInterfaceBlock.NAME, BankInterfaceBlock::new) : null;
+    static { // its own item class carries the tooltip
+        if (BANK_INTERFACE_BLOCK != null)
+            BankSystemItems.registerItem(BankInterfaceBlock.NAME, () -> new BankInterfaceBlock.TooltipItem(BANK_INTERFACE_BLOCK.get(),
+                    net.kroia.modutilities.RegistryCompat.blockItemProperties(new net.minecraft.world.item.Item.Properties()
+                            .arch$tab(net.kroia.banksystem.minecraft.item.BankSystemCreativeModeTab.BANK_SYSTEM_TAB), BankSystemMod.id(BankInterfaceBlock.NAME))));
+    }
     public static final RegistrySupplier<Block> MONEY_STOCKPILE_BLOCK = registerBlockNoItem(MoneyStockpileBlock.NAME, MoneyStockpileBlock::new);
     public static final RegistrySupplier<Block> BANKSYSTEM_DISPLAY_BLOCK = registerBlock(BankSystemDisplayBlock.NAME, BankSystemDisplayBlock::new);
     // Task #47 (v2.1.0) — Share Stamper block.
