@@ -36,3 +36,11 @@ type = "required"
 versionRange = "[16.1.4,)"
 ordering = "AFTER"
 side = "BOTH"
+
+# CC: Tweaked is optional: the Bank Interface block works with its computers only when it is installed.
+[[dependencies.banksystem]]
+modId = "computercraft"
+type = "optional"
+versionRange = "[1,)"
+ordering = "NONE"
+side = "BOTH"

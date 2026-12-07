@@ -18,6 +18,7 @@ import net.kroia.banksystem.minecraft.entity.BankSystemEntities;
 import net.kroia.banksystem.minecraft.menu.custom.BankDownloadContainerMenu;
 import net.kroia.banksystem.networking.entity.SyncBankDownloadDataPacket;
 import net.kroia.banksystem.networking.entity.UpdateBankDownloadBlockEntityPacket;
+import net.kroia.banksystem.util.BankBlockTransfer;
 import net.kroia.banksystem.util.ContainerItemInsertion;
 import net.kroia.banksystem.util.ItemID;
 import net.kroia.modutilities.networking.ExtraCodecUtils;
@@ -616,117 +617,19 @@ public class BankDownloadBlockEntity extends BaseContainerBlockEntity implements
 
     private CompletableFuture<Integer> withdrawAndFillInventory(ItemID item, final int amountToFillIn, IAsyncBank itemBank)
     {
-        CompletableFuture<Integer>  result = new CompletableFuture<>();
-        // Task #38b: per-slot raw-units-per-item ratio. For unbound slots this is
-        // ITEM_FRACTION_SCALE_FACTOR (100) — unchanged behavior. For bound LC gold
-        // slots this is 81 (from CoinAPI's runtime chain data), so 81 raw = 1 gold
-        // and the withdraw math produces exactly 1 physical coin with zero dust.
-        final long ratio = BankAccountBindings.getRawUnitsPerItem(bankAccountNumber, item);
-        CompletableFuture<Long>  currentBalanceFuture = itemBank.getBalanceAsync();
-        currentBalanceFuture.exceptionally(ex -> { result.complete(0); return null; }); // Issue #79: never leave result pending
-        currentBalanceFuture.thenAccept((currentBalance) -> {
-            int amountToFill = amountToFillIn;
-            long amountToReserve = (long) amountToFill * ratio;
-            if(amountToReserve > currentBalance) {
-                amountToFill = (int) (currentBalance / ratio);
-                amountToReserve = (long) amountToFill * ratio;
-            }
-            if(amountToReserve <= 0)
-            {
-                result.complete(0);
-                return;
-            }
-
-            CompletableFuture<BankStatus> lockStatusFuture = itemBank.lockAmountAsync(amountToReserve);
-            final int amountToFillFinal = amountToFill;
-            final long amountToReserveFinal = amountToReserve;
-            // Issue #87: whenComplete, so a failed lock still completes the block's result.
-            lockStatusFuture.whenComplete((lockStatus, lockError) -> {
-                if (lockError != null) {
-                    // Nothing inserted. No unlock: the master may have applied the lock, and the lock is one
-                    // counter (a blind unlock could free other holders' locks). Left for the admin.
-                    BACKEND_INSTANCES.LOGGER.error("[BankDownloadBlockEntity] Lock of " + amountToReserveFinal + " (raw) " + item
-                            + " at " + worldPosition.toShortString() + " has an unknown outcome; nothing withdrawn,"
-                            + " any applied lock is left for the admin", lockError);
-                    result.complete(0);
-                    return;
-                }
-                if(lockStatus != BankStatus.SUCCESS) // Lock the amount to prevent other transactions from interfering
-                {
-                    result.complete(0);
-                    return; // Failed to lock the amount, return 0
-                }
-
-                // Try to fill the inventory with the item. Keep the exact stack we insert so a
-                // failed debit can take back the same (component-equal) items.
-                ItemStack withdrawalStack = item.getStack();
-                int filledAmount = (int) ContainerItemInsertion.insertWithdrawnItems(inventory, withdrawalStack, amountToFillFinal);
-                if(filledAmount > 0) {
-                    long amountToWithdraw = (long) filledAmount * ratio;
-                    final net.kroia.banksystem.data.TransferJournal.Ref journal =
-                            net.kroia.banksystem.data.TransferJournal.ref("download_block " + net.kroia.banksystem.data.DiagnosticsDatabase.at(level, worldPosition));
-                    CompletableFuture<BankStatus> withdrawStatusFuture = net.kroia.banksystem.banking.ledger.TransactionLedger.atBlock(this, // BS-258
-                            () -> net.kroia.banksystem.banking.ledger.TransactionLedger.tagged(net.kroia.banksystem.api.ledger.LedgerType.DOWNLOAD_WITHDRAW, playerOwner,
-                            "download block " + worldPosition.toShortString(), journal,
-                            () -> itemBank.withdrawLockedPreferedAsync(amountToWithdraw)));
-                    // whenComplete, not thenAccept: an exceptional (unknown) withdraw must be parked, not skipped.
-                    withdrawStatusFuture.whenComplete((withdrawStatus, withdrawError) -> {
-                        if(withdrawStatus == BankStatus.SUCCESS) {
-                            // Task #109 / BS-235: actor = the block's owner (SYSTEM without one), position in the note.
-                            net.kroia.banksystem.banking.ledger.TransactionLedger.atBlock(this, () -> { // BS-258
-                                net.kroia.banksystem.banking.ledger.TransactionLedger.logRow(bankAccountNumber, net.kroia.banksystem.api.ledger.LedgerType.DOWNLOAD_WITHDRAW, item,
-                                        amountToWithdraw, playerOwner != null ? net.kroia.banksystem.banking.ledger.TransactionLedger.player(playerOwner)
-                                                : net.kroia.banksystem.api.ledger.LedgerActor.system(), null,
-                                        "download block " + worldPosition.toShortString());
-                                return null;
-                            });
-                            if(filledAmount != amountToFillFinal)
-                            {
-                                // If we filled less than requested, unlock the remaining amount
-                                long remainingAmount = (long) (amountToFillFinal - filledAmount) * ratio;
-                                itemBank.unlockAmountAsync(remainingAmount);
-                            }
-                            setChanged();
-                            result.complete(filledAmount);
-                            return; // Successfully withdrew and filled the inventory
-                        } else if (withdrawError != null) {
-                            // BS-267: still unknown after the master's status check: treated as applied. The items
-                            // stay in the block (as after a success) and the whole lock stays (the lock is one
-                            // counter; a blind unlock could free other holders' locks). Parked for the admin.
-                            net.kroia.banksystem.banking.ledger.AdminAudit.parkTransfer(bankAccountNumber, item, amountToWithdraw,
-                                    journal.transferId(), playerOwner, "download block " + worldPosition.toShortString()
-                                            + " withdraw (lock of " + amountToReserveFinal + " kept)", withdrawError);
-                            setChanged();
-                            result.complete(filledAmount); // the items are in the block, as after a success
-                        } else {
-                            // Issue #74: the debit was refused (not applied), so take the inserted items back out —
-                            // otherwise the block keeps items the account never paid for.
-                            long removed = ContainerItemInsertion.removeItems(inventory, withdrawalStack, filledAmount);
-                            // Items that already left the block (hopper) were not paid for: their part stays locked.
-                            long escapedRaw = Math.max(0L, filledAmount - removed) * ratio;
-                            if (removed < filledAmount)
-                                BACKEND_INSTANCES.LOGGER.error("[BankDownloadBlockEntity] Withdraw of " + filledAmount + " " + item
-                                        + " at " + worldPosition.toShortString() + " failed (" + withdrawStatus
-                                        + ") and only " + removed + " item(s) could be taken back out of the block; transfer "
-                                        + journal.transferId() + ", " + escapedRaw + " (raw) left locked for the admin");
-                            long unlock = Math.max(0L, amountToReserveFinal - escapedRaw);
-                            if (unlock > 0)
-                                itemBank.unlockAmountAsync(unlock); // not applied: release our lock, minus the escaped items
-                            setChanged();
-                            result.complete(0);
-                        }
-                    });
-                }
-                else
-                {
-                    itemBank.unlockAmountAsync(amountToReserveFinal); // Unlock the amount if nothing was filled
-                    result.complete(0);
-                }
-            });
-        });
-
-        return result;
+        return BankBlockTransfer.withdrawIntoContainer(transferSite, inventory, item, amountToFillIn, itemBank);
     }
+
+    /** The block as seen by the shared withdraw core. */
+    private final BankBlockTransfer.Site transferSite = new BankBlockTransfer.Site() {
+        @Override public BlockEntity blockEntity() { return BankDownloadBlockEntity.this; }
+        @Override public @Nullable UUID owner() { return playerOwner; }
+        @Override public int accountNumber() { return bankAccountNumber; }
+        @Override public String noteName() { return "download block"; }
+        @Override public String journalName() { return "download_block"; }
+        @Override public String logTag() { return "BankDownloadBlockEntity"; }
+        @Override public void changed() { setChanged(); }
+    };
 
 
     /**
