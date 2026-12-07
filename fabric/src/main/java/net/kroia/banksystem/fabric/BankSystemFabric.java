@@ -66,6 +66,10 @@ public final class BankSystemFabric implements ModInitializer {
         // Register Fabric Transfer API item storage providers (must run after BE types exist).
         FabricItemStorageProviders.register();
 
+        // CC: Tweaked is optional: the peripheral classes are only touched when it is installed.
+        if (net.kroia.banksystem.integration.computercraft.ComputerCraftSupport.isInstalled())
+            FabricComputerCraft.register();
+
         if (isJeiLoaded() && Platform.getEnv() == EnvType.CLIENT) {
             BankSystemGuiScreen.setJeiModLoaded(true);
         }

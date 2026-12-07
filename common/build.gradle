@@ -17,8 +17,20 @@ repositories {
     }
 
     //mavenLocal()
+    // CC: Tweaked API (optional integration, Bank Interface block): compileOnly, never bundled
+    maven {
+        name = 'SquidDev'
+        url = 'https://maven.squiddev.cc'
+        content { includeGroup 'cc.tweaked' }
+    }
 
 }
+// CC: Tweaked integration (BS-300) only where CC: Tweaked has a release for this Minecraft version (cc_tweaked_version
+// set in gradle.properties): src/cc holds it, src/nocc the stand-ins, so that build ships without the Bank Interface block.
+def ccTweaked = rootProject.findProperty('cc_tweaked_version')
+sourceSets.main.java.srcDir(ccTweaked ? 'src/cc/java' : 'src/nocc/java')
+if (ccTweaked) sourceSets.main.resources.srcDir 'src/cc/resources'
+
 dependencies {
     // We depend on Fabric Loader here to use the Fabric @Environment annotations,
     // which get remapped to the correct annotations on each platform.
@@ -48,6 +60,12 @@ dependencies {
     // LuckPerms API: compileOnly, never bundled. Only the dev-build LuckPerms tests (testing/) reference it,
     // in nested classes loaded only when LuckPerms is present (Task #108).
     compileOnly "net.luckperms:api:${rootProject.luckperms_api_version}"
+
+    // CC: Tweaked API (integration/computercraft): compileOnly, the classes load only when CC is installed.
+    if (ccTweaked) {
+        compileOnly "cc.tweaked:cc-tweaked-${rootProject.minecraft_version}-core-api:${rootProject.cc_tweaked_version}"
+        compileOnly "cc.tweaked:cc-tweaked-${rootProject.minecraft_version}-common-api:${rootProject.cc_tweaked_version}"
+    }
 
     implementation('org.xerial:sqlite-jdbc:3.46.0.0'){
         exclude group: "org.slf4j"
