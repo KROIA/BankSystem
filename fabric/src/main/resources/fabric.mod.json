@@ -34,6 +34,7 @@
     "fabric-api": "*"
   },
   "suggests": {
-    "another-mod": "*"
+    "another-mod": "*",
+    "computercraft": "*"
   }
 }

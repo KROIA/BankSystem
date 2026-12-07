@@ -433,6 +433,8 @@ public final class BankSystemModSettings extends ModSettings {
         public final Setting<Boolean> NUMISMATICS_ENABLED = registerSetting("NUMISMATICS_ENABLED", true, Boolean.class);
         /** Off: the Lightman's Currency provider behaves exactly like an uninstalled mod. */
         public final Setting<Boolean> LIGHTMANS_CURRENCY_ENABLED = registerSetting("LIGHTMANS_CURRENCY_ENABLED", true, Boolean.class);
+        /** Off: the Bank Interface block (CC: Tweaked) answers every call with nil, "disabled on this server". Read live on every call. */
+        public final Setting<Boolean> COMPUTERCRAFT_ENABLED = registerSetting("COMPUTERCRAFT_ENABLED", true, Boolean.class);
         /** Discord webhook feed of bank events (master / standalone only). */
         public final Setting<Boolean> DISCORD_ENABLED = registerSetting("DISCORD_ENABLED", false, Boolean.class);
 
