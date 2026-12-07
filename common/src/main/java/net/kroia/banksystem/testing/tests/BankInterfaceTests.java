@@ -242,6 +242,9 @@ public class BankInterfaceTests extends TestSuite {
     /** Items with the same registry name but other components (like enchanted books) are told apart by their number. */
     private TestResult variants() {
         BankInterfaceBlockEntity be = block(OWNER);
+        // Blocks only bank variants the bank already knows (a terminal deposit registers them), as the Upload block does.
+        for (String name : new String[]{"BS-300 A", "BS-300 B"})
+            net.kroia.banksystem.util.ItemIDManager.registerItemStackServerSide_direct(named(Items.EMERALD, name, 1));
         be.input().setItem(0, named(Items.EMERALD, "BS-300 A", 2));
         be.input().setItem(1, named(Items.EMERALD, "BS-300 B", 3));
         Object[] dep = call(be.getLogic().deposit(full, null, null));
