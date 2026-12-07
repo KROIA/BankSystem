@@ -255,6 +255,9 @@ public class BankSystemModBackend implements BankSystemAPI {
         BankSystemCommands.setBackend(INSTANCES);
         BankDownloadBlockEntity.setBackend(INSTANCES);
         BankUploadBlockEntity.setBackend(INSTANCES);
+        net.kroia.banksystem.util.BankBlockTransfer.setBackend(INSTANCES);
+        net.kroia.banksystem.integration.computercraft.ComputerCraftSupport.setBackend(INSTANCES);
+        net.kroia.banksystem.integration.computercraft.LuaAccounts.setBackend(INSTANCES);
         net.kroia.banksystem.minecraft.entity.custom.ShareStamperBlockEntity.setBackend(INSTANCES);
         BankSystemDisplayBlockEntity.setBackend(INSTANCES);
         Software.setBackend(INSTANCES);
