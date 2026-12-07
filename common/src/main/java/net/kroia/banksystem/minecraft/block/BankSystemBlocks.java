@@ -36,7 +36,9 @@ public class BankSystemBlocks {
     public static final RegistrySupplier<TerminalBlock> ATM_BLOCK = registerBlock(ATMBlock.NAME, ATMBlock::new);
     public static final RegistrySupplier<Block> BANK_UPLOAD_BLOCK = registerBlock(BankUploadBlock.NAME, BankUploadBlock::new);
     public static final RegistrySupplier<Block> BANK_DOWNLOAD_BLOCK = registerBlock(BankDownloadBlock.NAME, BankDownloadBlock::new);
-    public static final RegistrySupplier<Block> BANK_INTERFACE_BLOCK = registerBlock(BankInterfaceBlock.NAME, BankInterfaceBlock::new);
+    // null in builds without the CC: Tweaked integration (ComputerCraftBuild)
+    public static final RegistrySupplier<Block> BANK_INTERFACE_BLOCK = net.kroia.banksystem.integration.computercraft.ComputerCraftBuild.INCLUDED
+            ? registerBlock(BankInterfaceBlock.NAME, BankInterfaceBlock::new) : null;
     public static final RegistrySupplier<Block> MONEY_STOCKPILE_BLOCK = registerBlockNoItem(MoneyStockpileBlock.NAME, MoneyStockpileBlock::new);
     public static final RegistrySupplier<Block> BANKSYSTEM_DISPLAY_BLOCK = registerBlock(BankSystemDisplayBlock.NAME, BankSystemDisplayBlock::new);
     // Task #47 (v2.1.0) — Share Stamper block.
