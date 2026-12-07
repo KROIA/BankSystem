@@ -59,6 +59,8 @@ public class DocsWorldShotsSuite extends DocsScreenshotSuite {
         addTest("money_stockpile", () -> withFov(50, () -> corner("banksystem/money-stockpile.png", 12.5, -58.7, 3.6, 0, 25, null)));
         addTest("automation_setup", () -> corner("banksystem/automation-setup.png", 11.5, -59, -3.5, 127, 13, this::automation));
         addTest("money_items", this::test_moneyItems);
+        addTest("bank_interface_block", this::test_interfaceCloseUp);
+        addTest("bank_interface_setup", this::test_interfaceSetup);
     }
 
     // ---------------------------------------------------------------- home corner
@@ -207,6 +209,53 @@ public class DocsWorldShotsSuite extends DocsScreenshotSuite {
         Gui.waitTicks(20);
         return withFov(50, () -> shot("banksystem/money-items.png", SCENE, () -> {
             fly(44.0, -59.12, 24.0, 0, 0);
+            return null;
+        }, null));
+    }
+
+    // ---------------------------------------------------------------- Bank Interface (BS-300)
+
+    /** The Bank Interface alone in a white concrete pen (x 60..72, z -32..-20), front and top seen from above the front. */
+    private TestResult test_interfaceCloseUp() {
+        if (fixture == null) return skip(String.valueOf(fixtureProblem));
+        if (BuiltInRegistries.BLOCK.keySet().stream().noneMatch(k -> "banksystem:bank_interface_block".equals(k.toString())))
+            return skip("no Bank Interface in this build");
+        for (String command : List.of("fill 60 -60 -32 72 -50 -20 minecraft:air", "fill 60 -61 -32 72 -61 -20 minecraft:white_concrete",
+                "fill 60 -60 -32 72 -50 -32 minecraft:white_concrete", "fill 60 -60 -32 60 -50 -20 minecraft:white_concrete",
+                "fill 72 -60 -32 72 -50 -20 minecraft:white_concrete", "setblock 66 -60 -26 banksystem:bank_interface_block")) {
+            Gui.sendCommand(command);
+            Gui.waitTicks(2);
+        }
+        Gui.waitTicks(20);
+        // eye 2.6 blocks from the block's centre, looking down 30 degrees, slightly from the east
+        float yaw = 165, pitch = 30;
+        double d = 2.6, ry = Math.toRadians(yaw), rp = Math.toRadians(pitch);
+        double dx = -Math.sin(ry) * Math.cos(rp), dy = -Math.sin(rp), dz = Math.cos(ry) * Math.cos(rp);
+        double ex = 66.5 - dx * d, ey = -59.5 - dy * d, ez = -25.5 - dz * d;
+        return withFov(50, () -> shot("banksystem/bank-interface-block.png", SCENE, () -> {
+            fly(ex, ey - 1.62, ez, yaw, pitch);
+            return null;
+        }, () -> new java.awt.Rectangle(560, 140, 800, 800)));
+    }
+
+    /**
+     * The bank station of Docs/planning/structures/cc-demo/make_cc_world.py: chest -> hopper -> Bank Interface -> hopper
+     * -> chest, an advanced computer next to it, fronts to the south (the camera). Needs CC: Tweaked (--extra-mods).
+     */
+    private TestResult test_interfaceSetup() {
+        if (fixture == null) return skip(String.valueOf(fixtureProblem));
+        if (!Platform.isModLoaded("computercraft")) return skip("needs CC: Tweaked (--extra-mods)");
+        for (String command : List.of("fill 36 -60 -3 56 -52 4 minecraft:air",
+                "setblock 41 -58 0 minecraft:chest[facing=south]", "setblock 41 -59 0 minecraft:hopper[facing=east]",
+                "setblock 42 -59 0 banksystem:bank_interface_block", "setblock 42 -60 0 minecraft:hopper[facing=east]",
+                "setblock 43 -60 0 minecraft:chest[facing=south]",
+                "setblock 43 -59 0 computercraft:computer_advanced[facing=south]{On:1b}")) {
+            Gui.sendCommand(command);
+            Gui.waitTicks(2);
+        }
+        Gui.waitTicks(40);
+        return withFov(50, () -> shot("banksystem/bank-interface-setup.png", SCENE, () -> {
+            fly(42.5, -60.0, 5.0, 180, 10);
             return null;
         }, null));
     }
