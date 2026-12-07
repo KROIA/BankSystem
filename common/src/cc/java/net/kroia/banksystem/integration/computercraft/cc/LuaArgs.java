@@ -16,6 +16,19 @@ public final class LuaArgs {
         return nr;
     }
 
+    /** An item: its bank ItemID number, a registry name such as "minecraft:diamond", or "money". */
+    public static Object item(IArguments args, int index) throws LuaException {
+        Object value = args.get(index);
+        if (value instanceof Number || value instanceof String)
+            return value;
+        throw new LuaException("bad argument #" + (index + 1) + " (item number or name expected)");
+    }
+
+    /** An optional item (nil: no item given). */
+    public static @org.jetbrains.annotations.Nullable Object optItem(IArguments args, int index) throws LuaException {
+        return args.get(index) == null ? null : item(args, index);
+    }
+
     /** A required positive number (item amount or price). */
     public static double positive(IArguments args, int index) throws LuaException {
         double value = args.getDouble(index);
