@@ -327,6 +327,7 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
         addSection(group, group.SYNC_ADMIN_FLAG_WITH_PERMISSION);
         addSection(group, group.NUMISMATICS_ENABLED);
         addSection(group, group.LIGHTMANS_CURRENCY_ENABLED);
+        addSection(group, group.COMPUTERCRAFT_ENABLED);
         addSection(group, group.DISCORD_ENABLED);
     }
 

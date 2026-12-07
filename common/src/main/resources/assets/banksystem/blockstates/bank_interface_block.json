@@ -1,0 +1,5 @@
+{
+  "variants": {
+    "": { "model": "banksystem:block/bank_interface_block" }
+  }
+}

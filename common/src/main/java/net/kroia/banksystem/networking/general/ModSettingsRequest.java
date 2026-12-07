@@ -285,6 +285,9 @@ public class ModSettingsRequest extends BankSystemGenericRequest<ModSettingsRequ
         //   - NUMISMATICS_ENABLED / LIGHTMANS_CURRENCY_ENABLED: read live by every provider
         //     lookup. The master's value gates the bank operations (they run there).
         //   - DISCORD_ENABLED: read live; the feed only posts from the master.
+        //   - COMPUTERCRAFT_ENABLED: read live on every Lua call by the server HOSTING the Bank Interface block
+        //     (a slave reads its own settings.json, like the Upload/Download tick intervals). The bank operations
+        //     themselves still run on the master, so nothing needs to reach the slaves.
         //   No propagation.
         // => No active propagation is required for any group.
 
@@ -362,6 +365,7 @@ public class ModSettingsRequest extends BankSystemGenericRequest<ModSettingsRequ
         sanitizeBoolean(settings.INTEGRATIONS.SYNC_ADMIN_FLAG_WITH_PERMISSION);
         sanitizeBoolean(settings.INTEGRATIONS.NUMISMATICS_ENABLED);
         sanitizeBoolean(settings.INTEGRATIONS.LIGHTMANS_CURRENCY_ENABLED);
+        sanitizeBoolean(settings.INTEGRATIONS.COMPUTERCRAFT_ENABLED);
         sanitizeBoolean(settings.INTEGRATIONS.DISCORD_ENABLED);
         clampOrDefault(settings.INTEGRATIONS.PLAYER_REFRESH_MS, MIN_PLACEHOLDER_REFRESH_MS, MAX_PLACEHOLDER_REFRESH_MS);
         clampOrDefault(settings.INTEGRATIONS.SERVER_REFRESH_MS, MIN_PLACEHOLDER_REFRESH_MS, MAX_PLACEHOLDER_REFRESH_MS);

@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "I": { "item": "minecraft:iron_nugget" },
+    "Y": { "item": "banksystem:metal_case_block" },
+    "T": { "item": "banksystem:bank_transmitter_module" },
+    "H": { "item": "minecraft:hopper" },
+    "R": { "item": "banksystem:bank_receiver_module" },
+    "C": { "item": "banksystem:circuit_board" }
+  },
+  "pattern": [
+    "IYI",
+    "THR",
+    "ICI"
+  ],
+  "result": {
+    "count": 1,
+    "id": "banksystem:bank_interface_block"
+  },
+  "show_notification": true
+}
