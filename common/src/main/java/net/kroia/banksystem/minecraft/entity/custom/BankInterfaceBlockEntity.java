@@ -36,7 +36,13 @@ public class BankInterfaceBlockEntity extends BlockEntity implements WorldlyCont
     public static final int INPUT_START = 0;
     public static final int OUTPUT_START = BUFFER_SIZE;
 
-    private final SimpleContainer buffers = new SimpleContainer(2 * BUFFER_SIZE);
+    private final SimpleContainer buffers = new SimpleContainer(2 * BUFFER_SIZE) { // 26.x has no container listeners
+        @Override
+        public void setChanged() {
+            super.setChanged();
+            BankInterfaceBlockEntity.this.setChanged();
+        }
+    };
     private final ContainerSlice input = new ContainerSlice(buffers, INPUT_START, BUFFER_SIZE);
     private final ContainerSlice output = new ContainerSlice(buffers, OUTPUT_START, BUFFER_SIZE);
     private final BankInterfaceLogic logic = new BankInterfaceLogic(this);
@@ -44,7 +50,6 @@ public class BankInterfaceBlockEntity extends BlockEntity implements WorldlyCont
 
     public BankInterfaceBlockEntity(BlockPos pos, BlockState state) {
         super(BankSystemEntities.BANK_INTERFACE_BLOCK_ENTITY.get(), pos, state);
-        buffers.addListener(c -> setChanged());
     }
 
     public BankInterfaceLogic getLogic() {
