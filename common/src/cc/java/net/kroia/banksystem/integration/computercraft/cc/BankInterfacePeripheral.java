@@ -44,8 +44,13 @@ public final class BankInterfacePeripheral implements IPeripheral {
     }
 
     @LuaFunction(mainThread = true)
+    public final MethodResult items(IComputerAccess computer, IArguments args) throws LuaException {
+        return LuaAwait.await(computer, block.getLogic().items(args.getString(0)));
+    }
+
+    @LuaFunction(mainThread = true)
     public final MethodResult balance(IComputerAccess computer, IArguments args) throws LuaException {
-        return LuaAwait.await(computer, block.getLogic().balance(LuaArgs.account(args, 0), args.getString(1)));
+        return LuaAwait.await(computer, block.getLogic().balance(LuaArgs.account(args, 0), LuaArgs.item(args, 1)));
     }
 
     @LuaFunction(mainThread = true)
@@ -56,17 +61,17 @@ public final class BankInterfacePeripheral implements IPeripheral {
     @LuaFunction(mainThread = true)
     public final MethodResult deposit(IComputerAccess computer, IArguments args) throws LuaException {
         return LuaAwait.await(computer, block.getLogic().deposit(LuaArgs.account(args, 0),
-                args.optString(1).orElse(null), args.optDouble(2).orElse(null)));
+                LuaArgs.optItem(args, 1), args.optDouble(2).orElse(null)));
     }
 
     @LuaFunction(mainThread = true)
     public final MethodResult withdraw(IComputerAccess computer, IArguments args) throws LuaException {
-        return LuaAwait.await(computer, block.getLogic().withdraw(LuaArgs.account(args, 0), args.getString(1), LuaArgs.positive(args, 2)));
+        return LuaAwait.await(computer, block.getLogic().withdraw(LuaArgs.account(args, 0), LuaArgs.item(args, 1), LuaArgs.positive(args, 2)));
     }
 
     @LuaFunction(mainThread = true)
     public final MethodResult transfer(IComputerAccess computer, IArguments args) throws LuaException {
         return LuaAwait.await(computer, block.getLogic().transfer(LuaArgs.account(args, 0), LuaArgs.account(args, 1),
-                args.getString(2), LuaArgs.positive(args, 3)));
+                LuaArgs.item(args, 2), LuaArgs.positive(args, 3)));
     }
 }
