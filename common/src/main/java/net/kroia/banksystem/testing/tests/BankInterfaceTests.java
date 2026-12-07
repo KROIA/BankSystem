@@ -43,6 +43,7 @@ public class BankInterfaceTests extends TestSuite {
     private int stranger;    // OWNER is no member
     private ItemID diamond;
     private ItemID gold;
+    private final java.util.List<ItemID> allowedHere = new java.util.ArrayList<>();
     private boolean settingBefore;
 
     @Override
@@ -90,6 +91,8 @@ public class BankInterfaceTests extends TestSuite {
             manager.deleteBankAccount(nr);
         manager.removeUser(OWNER);
         manager.removeUser(OTHER);
+        allowedHere.forEach(manager::disallowItemID);
+        allowedHere.clear();
     }
 
     private static net.kroia.banksystem.BankSystemModSettings settings() {
@@ -242,9 +245,13 @@ public class BankInterfaceTests extends TestSuite {
     /** Items with the same registry name but other components (like enchanted books) are told apart by their number. */
     private TestResult variants() {
         BankInterfaceBlockEntity be = block(OWNER);
-        // Blocks only bank variants the bank already knows (a terminal deposit registers them), as the Upload block does.
-        for (String name : new String[]{"BS-300 A", "BS-300 B"})
-            net.kroia.banksystem.util.ItemIDManager.registerItemStackServerSide_direct(named(Items.EMERALD, name, 1));
+        // Blocks only bank variants the bank already knows and allows, as the Upload block does.
+        for (String name : new String[]{"BS-300 A", "BS-300 B"}) {
+            ItemID id = net.kroia.banksystem.util.ItemIDManager.registerItemStackServerSide_direct(named(Items.EMERALD, name, 1));
+            if (id.getShort() == ItemID.INVALID_ID.getShort()) return fail("registering " + name + " gave no ItemID");
+            if (!manager.isItemIDAllowed(id) && manager.allowItemID(id))
+                allowedHere.add(id);
+        }
         be.input().setItem(0, named(Items.EMERALD, "BS-300 A", 2));
         be.input().setItem(1, named(Items.EMERALD, "BS-300 B", 3));
         Object[] dep = call(be.getLogic().deposit(full, null, null));
