@@ -6,7 +6,9 @@ package net.kroia.banksystem.neoforge;
 
 import net.kroia.banksystem.BankSystemMod;
 import net.kroia.banksystem.minecraft.entity.BankSystemEntities;
+import net.kroia.banksystem.integration.computercraft.ComputerCraftSupport;
 import net.kroia.banksystem.minecraft.entity.custom.BankDownloadBlockEntity;
+import net.kroia.banksystem.minecraft.entity.custom.BankInterfaceBlockEntity;
 import net.kroia.banksystem.minecraft.entity.custom.BankUploadBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -35,5 +37,15 @@ public class NeoForgeCapabilities {
                 (be, side) -> new InvWrapper(be) // mc<=1.21.8
                 //(be, side) -> net.neoforged.neoforge.transfer.item.VanillaContainerWrapper.of(be) // mc>=1.21.9
         );
+        // Bank Interface: the face rules (insert into input, extract from output) must apply, so the sided wrapper.
+        event.registerBlockEntity(
+                Capabilities.ItemHandler.BLOCK, // mc<=1.21.8
+                //Capabilities.Item.BLOCK, // mc>=1.21.9 (transfer API)
+                (BlockEntityType<BankInterfaceBlockEntity>) (BlockEntityType<?>) BankSystemEntities.BANK_INTERFACE_BLOCK_ENTITY.get(),
+                (be, side) -> new net.neoforged.neoforge.items.wrapper.SidedInvWrapper(be, side) // mc<=1.21.8
+                //(be, side) -> net.neoforged.neoforge.transfer.item.VanillaContainerWrapper.of(be) // mc>=1.21.9
+        );
+        if (ComputerCraftSupport.isInstalled())
+            NeoForgeComputerCraft.register(event);
     }
 }

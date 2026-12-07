@@ -9,6 +9,7 @@ import dev.architectury.registry.registries.RegistrySupplier;
 import net.kroia.banksystem.BankSystemMod;
 import net.kroia.banksystem.minecraft.block.BankSystemBlocks;
 import net.kroia.banksystem.minecraft.entity.custom.BankDownloadBlockEntity;
+import net.kroia.banksystem.minecraft.entity.custom.BankInterfaceBlockEntity;
 import net.kroia.banksystem.minecraft.entity.custom.BankTerminalBlockEntity;
 import net.kroia.banksystem.minecraft.entity.custom.BankUploadBlockEntity;
 import net.kroia.banksystem.minecraft.entity.custom.BankSystemDisplayBlockEntity;
@@ -54,6 +55,10 @@ public class BankSystemEntities {
             registerBlockEntity("bank_download_block_entity",
                     () -> RegistryCompat.createBlockEntityType(BankDownloadBlockEntity::new, BankSystemBlocks.BANK_DOWNLOAD_BLOCK.get()));
 
+
+    public static final RegistrySupplier<BlockEntityType<?>> BANK_INTERFACE_BLOCK_ENTITY =
+            registerBlockEntity("bank_interface_block_entity",
+                    () -> RegistryCompat.createBlockEntityType(BankInterfaceBlockEntity::new, BankSystemBlocks.BANK_INTERFACE_BLOCK.get()));
 
     public static final RegistrySupplier<BlockEntityType<?>> MONEY_STOCKPILE_BLOCK_ENTITY =
             registerBlockEntity("money_stockpile_block_entity",
