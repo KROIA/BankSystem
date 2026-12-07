@@ -56,7 +56,8 @@ public class BankSystemEntities {
                     () -> RegistryCompat.createBlockEntityType(BankDownloadBlockEntity::new, BankSystemBlocks.BANK_DOWNLOAD_BLOCK.get()));
 
 
-    public static final RegistrySupplier<BlockEntityType<?>> BANK_INTERFACE_BLOCK_ENTITY =
+    // null in builds without the CC: Tweaked integration (ComputerCraftBuild)
+    public static final RegistrySupplier<BlockEntityType<?>> BANK_INTERFACE_BLOCK_ENTITY = !net.kroia.banksystem.integration.computercraft.ComputerCraftBuild.INCLUDED ? null :
             registerBlockEntity("bank_interface_block_entity",
                     () -> RegistryCompat.createBlockEntityType(BankInterfaceBlockEntity::new, BankSystemBlocks.BANK_INTERFACE_BLOCK.get()));
 
