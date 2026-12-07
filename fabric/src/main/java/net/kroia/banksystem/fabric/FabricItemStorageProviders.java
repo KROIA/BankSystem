@@ -26,6 +26,7 @@ public class FabricItemStorageProviders {
                 (BlockEntityType<BankDownloadBlockEntity>) (BlockEntityType<?>) BankSystemEntities.BANK_DOWNLOAD_BLOCK_ENTITY.get()
         );
         // Bank Interface: InventoryStorage.of(be, direction) honours the WorldlyContainer face rules.
+        if (net.kroia.banksystem.integration.computercraft.ComputerCraftBuild.INCLUDED)
         ItemStorage.SIDED.registerForBlockEntity(
                 //(be, direction) -> InventoryStorage.of(be, direction), // mc<=1.21.11
                 (be, direction) -> ContainerStorage.of(be, direction), // mc>=26.1
