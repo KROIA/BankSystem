@@ -19,6 +19,7 @@ import net.kroia.banksystem.minecraft.item.custom.money.MoneyItem;
 import net.kroia.banksystem.minecraft.menu.custom.BankUploadContainerMenu;
 import net.kroia.banksystem.networking.entity.SyncBankUploadDataPacket;
 import net.kroia.banksystem.networking.entity.UpdateBankUploadBlockEntityPacket;
+import net.kroia.banksystem.util.BankBlockTransfer;
 import net.kroia.banksystem.util.ContainerItemInsertion;
 import net.kroia.banksystem.util.ItemID;
 import net.kroia.banksystem.util.VolatileItemComponents;
@@ -252,41 +253,19 @@ public class BankUploadBlockEntity extends BaseContainerBlockEntity implements M
         Containers.dropItemStack(Objects.requireNonNull(this.getLevel()), this.getBlockPos().getX(), this.getBlockPos().getY(), this.getBlockPos().getZ(), stack);
     }
 
-    /**
-     * Issue #82: puts back a stack whose deposit failed. Its slot was cleared when the deposit
-     * started, so a hopper or player may have filled it meanwhile: never overwrite, merge or
-     * move instead, and drop at the block what does not fit (or everything once the block is
-     * gone). Deposit callbacks can complete off the server thread, so this hops onto it.
-     */
+    /** Issue #82: puts back a stack whose deposit failed (see {@link BankBlockTransfer#restore}). */
     private void restore(int slot, ItemStack stack) {
         restore(slot, stack, null, null);
     }
 
     /** @param journal Task #124: the failed deposit's journal ref; RETURNED is written once the stack is back */
     private void restore(int slot, ItemStack stack, @Nullable TransferJournal.Ref journal, @Nullable BankStatus status) {
-        Runnable put = () -> {
-            ItemStack rest = isRemoved() ? stack : restoreInto(inventory, slot, stack);
-            if (!rest.isEmpty())
-                dropItem(rest);
-            setChanged();
-            if (journal != null)
-                TransferJournal.step(journal.transferId(), TransferJournal.RETURNED, null, String.valueOf(status));
-        };
-        MinecraftServer server = level == null ? null : level.getServer();
-        if (server != null)
-            server.execute(put); // queued onto the server thread when called from another thread
-        else
-            put.run();
+        BankBlockTransfer.restore(this, inventory, slot, stack, journal, status);
     }
 
     /** Placement part of {@link #restore}, public as a test seam. @return what did not fit (to drop). */
     public static ItemStack restoreInto(Container container, int slot, ItemStack stack) {
-        if (container.getItem(slot).isEmpty()) {
-            container.setItem(slot, stack);
-            return ItemStack.EMPTY;
-        }
-        long placed = ContainerItemInsertion.insertWithdrawnItems(container, stack, stack.getCount());
-        return stack.copyWithCount(stack.getCount() - (int) placed);
+        return BankBlockTransfer.restoreInto(container, slot, stack);
     }
 
     public void redstoneSignalChanged(boolean isPowered) {
@@ -349,202 +328,49 @@ public class BankUploadBlockEntity extends BaseContainerBlockEntity implements M
             return;
         if(playerOwner == null || !hasItemsInInventory())
             return;
-        CompletableFuture<IAsyncBankAccount> accountFuture = BACKEND_INSTANCES.SERVER_BANK_MANAGER.getAsync().getBankAccountAsync(bankAccountNumber);
-        accountFuture.thenAccept(account->{
-            if(account == null)
-                return;
-
-            CompletableFuture<Boolean> hasPermissionFuture = account.hasPermissionAsync(playerOwner, BankPermission.DEPOSIT.getValue());
-            hasPermissionFuture.thenAccept(hasPermission->{
-                if(!hasPermission)
-                {
-                    return; // Player does not have permission to deposit
-                }
-
-                for (int i = 0; i < inventory.getContainerSize(); i++) {
-                    final int finalI = i;
-                    ItemStack stack = inventory.getItem(i);
-                    if(!stack.isEmpty())
-                    {
-                        // Ignore damaged or enchanted items
-                        if(stack.isDamaged() || stack.isEnchanted())
-                        {
-                            if(dropIfNotBankable){
-                                dropItem(stack);
-                                inventory.setItem(i, ItemStack.EMPTY);
-                            }
-                            // Skip in both cases — a dropped stack must never fall through
-                            // to the deposit below (it would be dropped AND credited).
-                            continue;
-                        }
-
-                        ItemID itemID = ItemID.of(stack);
-
-                        // Deposit gate: automation uploads are a credit boundary too — hoppers
-                        // must not launder state-gated components (e.g. spoiled tfc:food) into
-                        // fresh bank credit. Rejected stacks stay visibly in the block (or are
-                        // dropped, matching the not-bankable behavior above); there is no
-                        // player to message here, matching how damaged items are handled.
-                        if(itemID.isValid() && !VolatileItemComponents.isDepositEquivalent(stack, itemID))
-                        {
-                            if(dropIfNotBankable){
-                                dropItem(stack);
-                                inventory.setItem(i, ItemStack.EMPTY);
-                            }
-                            continue;
-                        }
-
-                        // Task #38: variant routing — if the account has a binding whose provider
-                        // accepts this stack (LC coin_iron / Numismatics bevel / etc.), redirect
-                        // the deposit into the bound base-coin slot at (count * baseUnitsPerItem).
-                        BindingRow variantBinding = null;
-                        long variantBaseUnits = 0L;
-                        BankAccountBindings bindings = BankAccountBindings.get();
-                        if (bindings != null && !MoneyItem.isMoney(itemID)) {
-                            variantBinding = bindings.findBindingAcceptingItem(bankAccountNumber, stack);
-                            if (variantBinding != null) {
-                                ExternalCurrencyProvider provider =
-                                        BankSystemMod.getAPI().getCurrencyProvider(variantBinding.ref().providerId());
-                                variantBaseUnits = provider == null ? 0L : provider.baseUnitsPerItem(stack);
-                                if (variantBaseUnits <= 0L) variantBinding = null;
-                            }
-                        }
-
-                        if (variantBinding != null) {
-                            inventory.setItem(i, ItemStack.EMPTY);
-                            long amountToDeposit;
-                            try {
-                                amountToDeposit = Math.multiplyExact((long) stack.getCount(), variantBaseUnits);
-                            } catch (ArithmeticException overflow) {
-                                if (dropIfNotBankable) {
-                                    dropItem(stack);
-                                } else {
-                                    restore(finalI, stack);
-                                }
-                                continue;
-                            }
-                            ItemID baseSlotId = new ItemID(variantBinding.itemIdShort());
-                            final long finalDeposit = amountToDeposit;
-                            // Issue #79: a failed bank lookup sent no deposit yet, so it falls back like "not created" (null)
-                            account.getOrCreateBankAsync(baseSlotId).exceptionally(ex -> null).thenAccept(baseBank -> {
-                                if (baseBank == null) {
-                                    if (dropIfNotBankable) {
-                                        dropItem(stack);
-                                    } else {
-                                        restore(finalI, stack);
-                                    }
-                                    return;
-                                }
-                                TransferJournal.Ref journal = journalRef();
-                                net.kroia.banksystem.banking.ledger.TransactionLedger.atBlock(this, () -> net.kroia.banksystem.banking.ledger.TransactionLedger.tagged(net.kroia.banksystem.api.ledger.LedgerType.UPLOAD_DEPOSIT, playerOwner,
-                                        uploadNote("coin " + itemID.getName() + " x" + stack.getCount()), journal,
-                                        () -> baseBank.depositAsync(finalDeposit))).thenAccept(status -> {
-                                    if (status != BankStatus.SUCCESS) {
-                                        restore(finalI, stack, journal, status);
-                                    } else {
-                                        logUpload(baseSlotId, finalDeposit, "coin " + itemID.getName() + " x" + stack.getCount());
-                                    }
-                                });
-                            });
-                            continue;
-                        }
-
-                        // Clear the slot immediately to prevent double-read on next tick
-                        inventory.setItem(i, ItemStack.EMPTY);
-
-                        boolean isMoney = MoneyItem.isMoney(itemID);
-                        CompletableFuture<@Nullable IAsyncBank> bankFuture;
-                        if(isMoney)
-                        {
-                            // Denomination-agnostic — target the account's existing money
-                            // bank regardless of the currently cached money short; matches
-                            // BankTerminal.sendItemsToBank.
-                            bankFuture = account.getAllBanksAsync().thenCompose(banks -> {
-                                for(ItemID bankItemID : banks.keySet())
-                                {
-                                    if(MoneyItem.isMoney(bankItemID))
-                                    {
-                                        return account.getOrCreateBankAsync(bankItemID);
-                                    }
-                                }
-                                return account.getOrCreateBankAsync(MoneyItem.getItemID());
-                            });
-                        }
-                        else
-                        {
-                            bankFuture = account.getOrCreateBankAsync(itemID);
-                        }
-
-                        // Issue #79: a failed bank lookup sent no deposit yet, so it falls back like "not created" (null)
-                        bankFuture.exceptionally(ex -> null).thenAccept(bank->{
-                            if(bank == null)
-                            {
-                                if(dropIfNotBankable){
-                                    dropItem(stack);
-                                } else {
-                                    restore(finalI, stack); // Restore item on failure
-                                }
-                                return;
-                            }
-                            long amount = stack.getCount();
-                            if(isMoney)
-                            {
-                                long finalAmount = amount * ((MoneyItem)stack.getItem()).worth();
-                                TransferJournal.Ref journal = journalRef();
-                                CompletableFuture<BankStatus> depositStatusFuture = net.kroia.banksystem.banking.ledger.TransactionLedger.atBlock(this, () -> net.kroia.banksystem.banking.ledger.TransactionLedger.tagged(net.kroia.banksystem.api.ledger.LedgerType.UPLOAD_DEPOSIT, playerOwner,
-                                        uploadNote("banknote " + itemID.getName() + " x" + amount), journal, () -> bank.depositAsync(finalAmount)));
-                                depositStatusFuture.thenAccept(depositStatus->{
-                                    if(depositStatus != BankStatus.SUCCESS) {
-                                        restore(finalI, stack, journal, depositStatus); // Restore item on failure
-                                    } else {
-                                        logUpload(bank.getItemIDAsync(), finalAmount, "banknote " + itemID.getName() + " x" + amount);
-                                    }
-                                });
-                            }
-                            else
-                            {
-                                TransferJournal.Ref journal = journalRef();
-                                CompletableFuture<BankStatus> depositStatusFuture = net.kroia.banksystem.banking.ledger.TransactionLedger.atBlock(this, () -> net.kroia.banksystem.banking.ledger.TransactionLedger.tagged(net.kroia.banksystem.api.ledger.LedgerType.UPLOAD_DEPOSIT, playerOwner,
-                                        uploadNote(null), journal, () -> bank.depositRealAsync((double)amount)));
-                                depositStatusFuture.thenAccept(depositStatus->{
-                                    if(depositStatus != BankStatus.SUCCESS) {
-                                        restore(finalI, stack, journal, depositStatus); // Restore item on failure
-                                    } else {
-                                        logUpload(bank.getItemIDAsync(),
-                                                amount * net.kroia.banksystem.BankSystemModSettings.ITEM_FRACTION_SCALE_FACTOR, null);
-                                    }
-                                });
-                            }
-
-
-                        });
-                    }
-                }
-                setChanged();
-            });
-        });
-    }
-    /**
-     * Task #109 — UPLOAD_DEPOSIT ledger row on the master, actor = the block's owner. Best-effort;
-     * a no-op on a slave, where the tagged bank call carries the row to the master.
-     */
-    private void logUpload(ItemID bankItem, long amount, @Nullable String note) {
-        net.kroia.banksystem.banking.ledger.TransactionLedger.atBlock(this, () -> { // BS-258
-            net.kroia.banksystem.banking.ledger.TransactionLedger.logRow(bankAccountNumber, net.kroia.banksystem.api.ledger.LedgerType.UPLOAD_DEPOSIT, bankItem, amount,
-                    net.kroia.banksystem.banking.ledger.TransactionLedger.player(playerOwner), null, uploadNote(note));
-            return null;
+        BankBlockTransfer.checkAccount(playerOwner, bankAccountNumber, BankPermission.DEPOSIT).thenAccept(access -> {
+            if(access.account() == null)
+                return; // no such account, or the owner may not deposit
+            for (int i = 0; i < inventory.getContainerSize(); i++) {
+                BankBlockTransfer.depositSlot(depositSite, access.account(), inventory, i);
+            }
+            setChanged();
         });
     }
 
-    /** Task #124: journal id + context ("upload_block <dim> x y z") for one deposit. */
-    private TransferJournal.Ref journalRef() {
-        return TransferJournal.ref("upload_block " + DiagnosticsDatabase.at(level, worldPosition));
-    }
+    /** What the shared deposit core does with a stack that is not bankable or whose deposit was refused. */
+    private final BankBlockTransfer.DepositSite depositSite = new BankBlockTransfer.DepositSite() {
+        @Override public BlockEntity blockEntity() { return BankUploadBlockEntity.this; }
+        @Override public @Nullable UUID owner() { return playerOwner; }
+        @Override public int accountNumber() { return bankAccountNumber; }
+        @Override public String noteName() { return "upload block"; }
+        @Override public String journalName() { return "upload_block"; }
+        @Override public String logTag() { return "BankUploadBlockEntity"; }
+        @Override public void changed() { setChanged(); }
 
-    private String uploadNote(@Nullable String note) {
-        String where = "upload block " + worldPosition.toShortString();
-        return note == null ? where : where + ", " + note;
-    }
+        @Override
+        public void unbankable(int slot, ItemStack stack) {
+            if(dropIfNotBankable){
+                dropItem(stack);
+                inventory.setItem(slot, ItemStack.EMPTY);
+            }
+            // Skip in both cases — a dropped stack must never fall through to the deposit (it would be dropped AND credited).
+        }
+
+        @Override
+        public void failedNoBank(int slot, ItemStack stack) {
+            if(dropIfNotBankable){
+                dropItem(stack);
+            } else {
+                BankUploadBlockEntity.this.restore(slot, stack); // Restore item on failure
+            }
+        }
+
+        @Override
+        public void restore(int slot, ItemStack stack, @Nullable TransferJournal.Ref journal, @Nullable BankStatus status) {
+            BankUploadBlockEntity.this.restore(slot, stack, journal, status);
+        }
+    };
 
     boolean hasItemsInInventory()
     {
