@@ -17,6 +17,12 @@ repositories {
     }
 
     //mavenLocal()
+    // CC: Tweaked API (optional integration, Bank Interface block): compileOnly, never bundled
+    maven {
+        name = 'SquidDev'
+        url = 'https://maven.squiddev.cc'
+        content { includeGroup 'cc.tweaked' }
+    }
 
 }
 dependencies {
@@ -48,6 +54,10 @@ dependencies {
     // LuckPerms API: compileOnly, never bundled. Only the dev-build LuckPerms tests (testing/) reference it,
     // in nested classes loaded only when LuckPerms is present (Task #108).
     compileOnly "net.luckperms:api:${rootProject.luckperms_api_version}"
+
+    // CC: Tweaked API (integration/computercraft): compileOnly, the classes load only when CC is installed.
+    compileOnly "cc.tweaked:cc-tweaked-${rootProject.minecraft_version}-core-api:${rootProject.cc_tweaked_version}"
+    compileOnly "cc.tweaked:cc-tweaked-${rootProject.minecraft_version}-common-api:${rootProject.cc_tweaked_version}"
 
     implementation('org.xerial:sqlite-jdbc:3.46.0.0'){
         exclude group: "org.slf4j"
