@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Predicate;
 
 /**
  * The Lua API of the Bank Interface block as plain Java, so it runs (and is tested) without CC: Tweaked. Every method
@@ -48,8 +49,17 @@ public final class BankInterfaceLogic {
         return LuaResult.run(host.owner(), () -> LuaAccounts.list(host.owner()));
     }
 
-    /** balance(account, item) -> the free (unlocked) balance */
-    public CompletableFuture<Object[]> balance(int account, String item) {
+    /** items(search) -> { {id, item, label, tooltip = {line, ...}}, ... }: the bank items whose name contains search */
+    public CompletableFuture<Object[]> items(String search) {
+        return LuaResult.run(host.owner(), () -> {
+            if (search == null || search.isBlank())
+                throw new LuaFailure("search text must not be empty");
+            return CompletableFuture.completedFuture(LuaItems.search(search, host.blockEntity().getLevel()));
+        });
+    }
+
+    /** balance(account, item) -> the free (unlocked) balance; item is an ItemID number, a registry name or "money" */
+    public CompletableFuture<Object[]> balance(int account, Object item) {
         return LuaResult.run(host.owner(), () -> {
             ItemID id = item(item);
             return LuaAccounts.member(host.owner(), account)
@@ -58,16 +68,19 @@ public final class BankInterfaceLogic {
         });
     }
 
-    /** balances(account) -> { item = free balance, ... } */
+    /** balances(account) -> { {id, item, label, balance}, ... }: one row per bank item, so variants stay apart */
     public CompletableFuture<Object[]> balances(int account) {
         return LuaResult.run(host.owner(), () -> LuaAccounts.member(host.owner(), account)
                 .thenCompose(IAsyncBankAccount::getBankDataAsync)
                 .thenApply(list -> {
-                    Map<String, Object> out = new LinkedHashMap<>();
+                    List<Map<String, Object>> rows = new ArrayList<>();
                     for (BankData data : list)
-                        if (ItemIDManager.isResolvableOnThisServer(data.itemID()))
-                            out.put(LuaItems.name(data.itemID()), data.getRealBalance());
-                    return out;
+                        if (ItemIDManager.isResolvableOnThisServer(data.itemID())) {
+                            Map<String, Object> row = LuaItems.row(data.itemID());
+                            row.put("balance", data.getRealBalance());
+                            rows.add(row);
+                        }
+                    return LuaResult.array(rows);
                 }));
     }
 
@@ -77,9 +90,9 @@ public final class BankInterfaceLogic {
      * deposit(account [, item [, amount]]) moves items from the input buffer into the account and returns the amount
      * credited. An item that cannot be banked moves from the input to the output buffer instead.
      */
-    public CompletableFuture<Object[]> deposit(int account, @Nullable String item, @Nullable Double amount) {
+    public CompletableFuture<Object[]> deposit(int account, @Nullable Object item, @Nullable Double amount) {
         return LuaResult.run(host.owner(), () -> {
-            ItemID filter = item == null ? null : item(item);
+            Predicate<ItemStack> filter = item == null ? stack -> true : LuaItems.filter(item);
             long limit = amount == null ? Long.MAX_VALUE : count(amount);
             return LuaAccounts.require(host.owner(), account, BankPermission.DEPOSIT).thenCompose(acc -> {
                 Container input = host.input();
@@ -88,7 +101,7 @@ public final class BankInterfaceLogic {
                 long remaining = limit;
                 for (int slot = 0; slot < input.getContainerSize() && remaining > 0; slot++) {
                     ItemStack stack = input.getItem(slot);
-                    if (stack.isEmpty() || !matches(filter, stack))
+                    if (stack.isEmpty() || !filter.test(stack))
                         continue;
                     int take = (int) Math.min(stack.getCount(), remaining);
                     ItemStack surplus = take < stack.getCount() ? stack.split(stack.getCount() - take) : ItemStack.EMPTY;
@@ -108,18 +121,11 @@ public final class BankInterfaceLogic {
         });
     }
 
-    private static boolean matches(@Nullable ItemID filter, ItemStack stack) {
-        if (filter == null)
-            return true;
-        ItemID id = ItemID.of(stack);
-        return MoneyItem.isMoney(filter) ? MoneyItem.isMoney(id) : filter.equals(id);
-    }
-
     // ---------------------------------------------------------------- withdraw
 
     /** withdraw(account, item, amount) takes from the account only what fits into the output buffer; returns the item count.
      * Money is withdrawn as money items, like the Download block does it. */
-    public CompletableFuture<Object[]> withdraw(int account, String item, double amount) {
+    public CompletableFuture<Object[]> withdraw(int account, Object item, double amount) {
         return LuaResult.run(host.owner(), () -> {
             ItemID id = item(item);
             long count = count(amount);
@@ -140,7 +146,7 @@ public final class BankInterfaceLogic {
      * transfer(from, to, item, amount): the owner needs WITHDRAW on {@code from}; {@code to} may be any existing account,
      * as for a player's own transfer. Same checks as ISyncServerBank.transfer (balance, frozen accounts).
      */
-    public CompletableFuture<Object[]> transfer(int from, int to, String item, double amount) {
+    public CompletableFuture<Object[]> transfer(int from, int to, Object item, double amount) {
         return LuaResult.run(host.owner(), () -> {
             ItemID id = item(item);
             if (!(amount > 0) || Double.isInfinite(amount))
@@ -194,11 +200,8 @@ public final class BankInterfaceLogic {
 
     // ---------------------------------------------------------------- helpers
 
-    private static ItemID item(String name) {
-        ItemID id = LuaItems.parse(name);
-        if (id == null)
-            throw new LuaFailure("unknown item " + name);
-        return id;
+    private static ItemID item(Object key) {
+        return LuaItems.exact(key);
     }
 
     /** A whole, positive item count. */
