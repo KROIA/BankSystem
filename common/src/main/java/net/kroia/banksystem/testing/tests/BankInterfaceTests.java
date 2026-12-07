@@ -210,7 +210,11 @@ public class BankInterfaceTests extends TestSuite {
         if (all.length != 1 || !(all[0] instanceof java.util.Map<?, ?> m) || !Double.valueOf(6.0).equals(m.get("minecraft:diamond")))
             return fail("balances answered " + java.util.Arrays.toString(all));
         Object[] list = call(be.getLogic().accounts());
-        return assertTrue("accounts() lists the account", list.length == 1 && list[0] instanceof java.util.Map<?, ?> t && t.size() >= 4);
+        // OWNER is a member of full, depositOnly and withdrawOnly; the stranger account lists only OTHER
+        if (list.length != 1 || !(list[0] instanceof java.util.Map<?, ?> t) || t.size() != 3
+                || t.values().stream().noneMatch(row -> row instanceof java.util.Map<?, ?> rowMap && Integer.valueOf(full).equals(rowMap.get("nr"))))
+            return fail("accounts() answered " + java.util.Arrays.deepToString(list));
+        return pass("accounts() lists the owner's 3 accounts");
     }
 
     private TestResult withdrawFits() {
