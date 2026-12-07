@@ -38,6 +38,7 @@ public class NeoForgeCapabilities {
                 //(be, side) -> net.neoforged.neoforge.transfer.item.VanillaContainerWrapper.of(be) // mc>=1.21.9
         );
         // Bank Interface: the face rules (insert into input, extract from output) must apply, so the sided wrapper.
+        if (net.kroia.banksystem.integration.computercraft.ComputerCraftBuild.INCLUDED)
         event.registerBlockEntity(
                 Capabilities.ItemHandler.BLOCK, // mc<=1.21.8
                 //Capabilities.Item.BLOCK, // mc>=1.21.9 (transfer API)
