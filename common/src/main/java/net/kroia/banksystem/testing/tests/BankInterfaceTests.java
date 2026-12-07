@@ -43,6 +43,7 @@ public class BankInterfaceTests extends TestSuite {
     private int stranger;    // OWNER is no member
     private ItemID diamond;
     private ItemID gold;
+    private final java.util.List<ItemID> allowedHere = new java.util.ArrayList<>();
     private boolean settingBefore;
 
     @Override
@@ -63,6 +64,7 @@ public class BankInterfaceTests extends TestSuite {
         addTest("permission_refusals", this::permissions);
         addTest("frozen_account_refused", this::frozen);
         addTest("transfer", this::transfer);
+        addTest("item_variants_by_number", this::variants);
     }
 
     @Override
@@ -89,6 +91,8 @@ public class BankInterfaceTests extends TestSuite {
             manager.deleteBankAccount(nr);
         manager.removeUser(OWNER);
         manager.removeUser(OTHER);
+        allowedHere.forEach(manager::disallowItemID);
+        allowedHere.clear();
     }
 
     private static net.kroia.banksystem.BankSystemModSettings settings() {
@@ -140,6 +144,27 @@ public class BankInterfaceTests extends TestSuite {
         for (int i = 0; i < c.getContainerSize(); i++)
             if (c.getItem(i).is(item)) n += c.getItem(i).getCount();
         return n;
+    }
+
+    /** The row of a Lua array of {id, item, label, balance} rows with this item name and balance (label: null = any). */
+    private static java.util.Map<?, ?> row(Object table, String item, double balance) {
+        return row(table, item, null, balance);
+    }
+
+    private static java.util.Map<?, ?> row(Object table, String item, String label, double balance) {
+        if (!(table instanceof java.util.Map<?, ?> t))
+            return null;
+        for (Object r : t.values())
+            if (r instanceof java.util.Map<?, ?> m && item.equals(m.get("item")) && (label == null || label.equals(m.get("label")))
+                    && (balance < 0 || Double.valueOf(balance).equals(m.get("balance"))))
+                return m;
+        return null;
+    }
+
+    private static ItemStack named(net.minecraft.world.item.Item item, String name, int count) {
+        ItemStack stack = new ItemStack(item, count);
+        stack.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal(name));
+        return stack;
     }
 
     // ---------------------------------------------------------------- tests
@@ -207,14 +232,56 @@ public class BankInterfaceTests extends TestSuite {
         r = assertEquals("account balance", 6.0, balanceOf(full, diamond));
         if (!r.passed()) return r;
         Object[] all = call(be.getLogic().balances(full));
-        if (all.length != 1 || !(all[0] instanceof java.util.Map<?, ?> m) || !Double.valueOf(6.0).equals(m.get("minecraft:diamond")))
-            return fail("balances answered " + java.util.Arrays.toString(all));
+        if (all.length != 1 || row(all[0], "minecraft:diamond", 6.0) == null)
+            return fail("balances answered " + java.util.Arrays.deepToString(all));
         Object[] list = call(be.getLogic().accounts());
         // OWNER is a member of full, depositOnly and withdrawOnly; the stranger account lists only OTHER
         if (list.length != 1 || !(list[0] instanceof java.util.Map<?, ?> t) || t.size() != 3
                 || t.values().stream().noneMatch(row -> row instanceof java.util.Map<?, ?> rowMap && Integer.valueOf(full).equals(rowMap.get("nr"))))
             return fail("accounts() answered " + java.util.Arrays.deepToString(list));
         return pass("accounts() lists the owner's 3 accounts");
+    }
+
+    /** Items with the same registry name but other components (like enchanted books) are told apart by their number. */
+    private TestResult variants() {
+        BankInterfaceBlockEntity be = block(OWNER);
+        // Blocks only bank variants the bank already knows and allows, as the Upload block does.
+        for (String name : new String[]{"BS-300 A", "BS-300 B"}) {
+            ItemID id = net.kroia.banksystem.util.ItemIDManager.registerItemStackServerSide_direct(named(Items.EMERALD, name, 1));
+            if (id.getShort() == ItemID.INVALID_ID.getShort()) return fail("registering " + name + " gave no ItemID");
+            if (!manager.isItemIDAllowed(id) && manager.allowItemID(id))
+                allowedHere.add(id);
+        }
+        be.input().setItem(0, named(Items.EMERALD, "BS-300 A", 2));
+        be.input().setItem(1, named(Items.EMERALD, "BS-300 B", 3));
+        Object[] dep = call(be.getLogic().deposit(full, null, null));
+        if (dep.length != 1 || !Double.valueOf(5.0).equals(dep[0])) return fail("deposit answered " + java.util.Arrays.toString(dep));
+
+        Object[] found = call(be.getLogic().items("minecraft:emerald"));
+        java.util.Map<?, ?> a = found.length == 1 ? row(found[0], "minecraft:emerald", "BS-300 A", -1) : null;
+        java.util.Map<?, ?> b = found.length == 1 ? row(found[0], "minecraft:emerald", "BS-300 B", -1) : null;
+        if (a == null || b == null || a.get("id").equals(b.get("id")))
+            return fail("items() did not list both variants with their own number: " + java.util.Arrays.deepToString(found));
+        if (!(a.get("tooltip") instanceof java.util.Map<?, ?> tip) || !"BS-300 A".equals(tip.get(1)))
+            return fail("items() tooltip: " + a.get("tooltip"));
+
+        Object[] all = call(be.getLogic().balances(full));
+        if (row(all[0], "minecraft:emerald", "BS-300 A", 2.0) == null || row(all[0], "minecraft:emerald", "BS-300 B", 3.0) == null)
+            return fail("balances() mixed the variants: " + java.util.Arrays.deepToString(all));
+        Object[] bal = call(be.getLogic().balance(full, a.get("id")));
+        if (bal.length != 1 || !Double.valueOf(2.0).equals(bal[0])) return fail("balance(id) answered " + java.util.Arrays.toString(bal));
+
+        Object[] wd = call(be.getLogic().withdraw(full, b.get("id"), 1));
+        if (wd.length != 1 || !Integer.valueOf(1).equals(wd[0])) return fail("withdraw(id) answered " + java.util.Arrays.toString(wd));
+        ItemStack out = be.output().getItem(0);
+        if (!out.is(Items.EMERALD) || !"BS-300 B".equals(out.getHoverName().getString()))
+            return fail("withdraw(id) gave " + out);
+
+        be.input().setItem(0, named(Items.EMERALD, "BS-300 A", 1));
+        Object[] byName = call(be.getLogic().deposit(full, "minecraft:emerald", null));
+        if (byName.length != 1 || !Double.valueOf(1.0).equals(byName[0])) return fail("deposit by name skipped the variant: " + java.util.Arrays.toString(byName));
+        if (!startsError(call(be.getLogic().balance(full, 32000)), "unknown item")) return fail("unknown number accepted");
+        return startsError(call(be.getLogic().items(" ")), "search text") ? pass("variants by number") : fail("empty search accepted");
     }
 
     private TestResult withdrawFits() {
