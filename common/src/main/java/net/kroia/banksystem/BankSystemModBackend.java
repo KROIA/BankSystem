@@ -296,6 +296,9 @@ public class BankSystemModBackend implements BankSystemAPI {
 
 
         GuiElementRegistry.register("balance_history_chart", BalanceHistoryChart.class, BalanceHistoryChart::new);
+        GuiElementRegistry.register(net.kroia.banksystem.integration.computercraft.drawing.DrawingLayer.TYPE_KEY,
+                net.kroia.banksystem.integration.computercraft.drawing.DrawingLayer.class,
+                net.kroia.banksystem.integration.computercraft.drawing.DrawingLayer::new);
 
         INSTANCES.NETWORKING = new BankSystemNetworking();
         INSTANCES.SERVER_EVENTS = new BankSystemEvents();

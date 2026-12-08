@@ -965,6 +965,25 @@ public class BalanceHistoryChart extends GuiElement {
         if (viewY < minY) viewY = minY;
     }
 
+    /**
+     * BS-319: maps (time ms, balance) to pixels of this chart's parent, which is the display canvas. Valid after the chart
+     * was drawn once; returns null while the chart has no series.
+     */
+    public net.kroia.banksystem.integration.computercraft.drawing.ChartSpaceMapper asChartSpaceMapper() {
+        return new net.kroia.banksystem.integration.computercraft.drawing.ChartSpaceMapper() {
+            @Override
+            public int @org.jetbrains.annotations.Nullable [] toPixel(long timeMs, double value) {
+                if (seriesList.isEmpty()) return null;
+                return new int[]{getX() + toCanvasSpaceX(timeMs), getY() + toCanvasSpaceY(value)};
+            }
+
+            @Override
+            public int[] plotArea() {
+                return new int[]{getX() + canvasRect.x, getY() + canvasRect.y, canvasRect.width, canvasRect.height};
+            }
+        };
+    }
+
     // ── Coordinate conversion ──
 
     private int toCanvasSpaceX(long time) {
