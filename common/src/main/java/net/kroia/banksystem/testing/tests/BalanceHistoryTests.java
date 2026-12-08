@@ -74,6 +74,8 @@ public class BalanceHistoryTests extends TestSuite {
         addTest("chart_value_axis_fit", this::chart_value_axis_fit); // BS-317
         addTest("chart_value_axis_fit_negative", this::chart_value_axis_fit_negative); // SM-441
         addTest("chart_view_follows_clock_only_at_now", this::chart_view_follows_clock_only_at_now);
+        addTest("chart_live_view_auto_mode", this::chart_live_view_auto_mode);
+        addTest("chart_live_view_value_axis_follows_window", this::chart_live_view_value_axis_follows_window);
     }
 
     /** BS-317: the value-axis fit used by the Space option: data 100..200 gets 10 % below and 20 % total headroom; flat data gets a 100 range. */
@@ -103,6 +105,59 @@ public class BalanceHistoryTests extends TestSuite {
         boolean ok = atNow && moved + w == now + 60_000 && nearNow && !draggedAtNow && stays == dragged && back;
         return assertTrue("atNow " + atNow + " moved edge " + (moved + w - now) + " nearNow " + nearNow
                 + " draggedAtNow " + draggedAtNow + " stays " + (stays == dragged) + " back " + back, ok);
+    }
+
+    /** Live view: auto mode rescales while the data is shorter than the span, then scrolls; manual zoom ends and resumes it. */
+    private TestResult chart_live_view_auto_mode() {
+        long hour = 3_600_000L, first = 1_700_000_000_000L;
+        double span = 6 * hour;
+        // data shorter than the span: left edge stays at the first point, the width grows, the right edge is now
+        double[] a = BalanceHistoryChart.autoView(first, first + hour, span);
+        double[] b = BalanceHistoryChart.autoView(first, first + 2 * hour, span);
+        boolean shorter = a[0] == first && b[0] == first && a[1] == hour && b[1] == 2 * hour
+                && a[0] + a[1] == first + hour && b[0] + b[1] == first + 2 * hour;
+        // data longer than the span: width = span, the view scrolls with the clock
+        double[] c = BalanceHistoryChart.autoView(first, first + 8 * hour, span);
+        double[] d = BalanceHistoryChart.autoView(first, first + 9 * hour, span);
+        boolean longer = c[1] == span && d[1] == span && d[0] - c[0] == hour && d[0] + d[1] == first + 9 * hour;
+        // "all" (infinite span): never scrolls, always [first, now]
+        double[] all = BalanceHistoryChart.autoView(first, first + 100 * hour, Double.POSITIVE_INFINITY);
+        boolean allOk = all[0] == first && all[1] == 100 * hour;
+        // manual zoom (narrower than the auto width) is not auto; zoomed out to the auto width at now it is auto again
+        double autoW = c[1], tol = 4 * autoW / 800;
+        boolean manual = !BalanceHistoryChart.isAutoView(true, autoW / 2, autoW, tol);
+        boolean resumed = BalanceHistoryChart.isAutoView(true, autoW, autoW, tol);
+        boolean away = !BalanceHistoryChart.isAutoView(false, autoW, autoW, tol); // dragged into the past: manual
+        // a reload that adds one newer point does not change the first point: the right edge stays exactly at now,
+        // however far ahead the newest data point is
+        long now = first + 3 * hour;
+        double[] reload = BalanceHistoryChart.autoView(first, now, span);
+        boolean edge = reload[0] + reload[1] == now;
+        return assertTrue("shorter " + shorter + " longer " + longer + " all " + allOk + " manual " + manual
+                + " resumed " + resumed + " away " + away + " edge " + edge, shorter && longer && allOk && manual && resumed && away && edge);
+    }
+
+    /** The value axis of a live view is fitted to the visible window: a new high raises the max, an old high scrolling out lowers it. */
+    private TestResult chart_live_view_value_axis_follows_window() {
+        BalanceHistoryChart.LineSeries line = new BalanceHistoryChart.LineSeries("t", 0xFFFFFFFF);
+        line.points.add(new BalanceHistoryChart.DataPoint(0, 10));
+        line.points.add(new BalanceHistoryChart.DataPoint(100, 50));
+        line.points.add(new BalanceHistoryChart.DataPoint(120, 20));
+        java.util.List<BalanceHistoryChart.LineSeries> list = new java.util.ArrayList<>(java.util.List.of(line));
+        double[] withHigh = BalanceHistoryChart.visibleRange(list, 50, 250);   // contains the 50
+        double[] scrolledOut = BalanceHistoryChart.visibleRange(list, 150, 250); // carried: the 20 at t=120
+        line.points.add(new BalanceHistoryChart.DataPoint(300, 80));
+        double[] newHigh = BalanceHistoryChart.visibleRange(list, 150, 350);     // 20 carried, 80 new
+        double maxWith = axisMax(withHigh), maxOut = axisMax(scrolledOut), maxNew = axisMax(newHigh);
+        boolean ok = withHigh[1] == 50 && scrolledOut[1] == 20 && newHigh[1] == 80 && scrolledOut[0] == 20
+                && maxOut < maxWith && maxNew > maxWith && BalanceHistoryChart.visibleRange(list, 1000, 2000)[1] == 80; // carried only
+        return assertTrue("ranges " + java.util.Arrays.toString(withHigh) + " " + java.util.Arrays.toString(scrolledOut) + " "
+                + java.util.Arrays.toString(newHigh) + " axis max " + maxWith + " / " + maxOut + " / " + maxNew, ok);
+    }
+
+    private static double axisMax(double[] range) {
+        double[] fit = BalanceHistoryChart.fitValueAxis(range[0], range[1], true);
+        return fit[0] + fit[1];
     }
 
     /** SM-441: with negative values allowed the fit includes losses and the 0 line; the default fit is unchanged. */
