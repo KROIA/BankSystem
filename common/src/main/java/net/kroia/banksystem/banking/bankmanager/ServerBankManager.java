@@ -638,6 +638,7 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
                 // Check if this is the user's personal bank account
                 User personalOwner = account.getPersonalBankOwner();
                 if (personalOwner != null && personalOwner.getUUID().equals(userUUID)) {
+                    net.kroia.banksystem.integration.stockmarket.StockMarketBridge.closeInvestmentAccount(entry.getKey()); // BS-317: money back into the bank first
                     collectAccountBalances(account, balances.computeIfAbsent(entry.getKey(), k -> new HashMap<>()));
                     personalAccountsToDrop.add(entry.getKey());
                     continue;
@@ -652,6 +653,7 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
                             info("Bank account " + entry.getKey() + " has no users left and is kept: " + refusal);
                             continue;
                         }
+                        net.kroia.banksystem.integration.stockmarket.StockMarketBridge.closeInvestmentAccount(entry.getKey()); // BS-317
                         collectAccountBalances(account, balances.computeIfAbsent(entry.getKey(), k -> new HashMap<>()));
                         emptyAccounts.add(entry.getKey());
                     }
@@ -1682,6 +1684,10 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
                 error(refusal);
                 return false;
             }
+            // BS-317: StockMarket closes the investment account and deposits it here. Not for the user-deletion path
+            // (logClosure false): it called the bridge before it collected the balances.
+            if (logClosure)
+                net.kroia.banksystem.integration.stockmarket.StockMarketBridge.closeInvestmentAccount(accountNumber);
             Set<ItemID> suspended = auditSuspendedDrop(account, null, "account deleted"); // Task #148
             if (logClosure) {
                 for (Map.Entry<ItemID, IServerBank> e : account.getAllBanks().entrySet()) {

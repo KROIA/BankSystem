@@ -71,6 +71,19 @@ public class BalanceHistoryTests extends TestSuite {
         addTest("chart_recenter_after_collapse_restores_default_span", this::chart_recenter_after_collapse_restores_default_span);
         addTest("chart_single_point_fit_gets_min_span", this::chart_single_point_fit_gets_min_span);
         addTest("chart_zoom_out_capped_at_max_span", this::chart_zoom_out_capped_at_max_span);
+        addTest("chart_value_axis_fit", this::chart_value_axis_fit); // BS-317
+    }
+
+    /** BS-317: the value-axis fit used by the Space option: data 100..200 gets 10 % below and 20 % total headroom; flat data gets a 100 range. */
+    private TestResult chart_value_axis_fit() {
+        double[] a = BalanceHistoryChart.fitValueAxis(100, 200);
+        double[] flat = BalanceHistoryChart.fitValueAxis(5, 5);
+        double[] low = BalanceHistoryChart.fitValueAxis(0, 50);
+        boolean ok = Math.abs(a[1] - 120) < 1e-9 && Math.abs(a[0] - 90) < 1e-9
+                && Math.abs(flat[1] - 120) < 1e-9
+                && Math.abs(low[0] + 3) < 1e-9; // never below -5 % of the height
+        return assertTrue("fit " + java.util.Arrays.toString(a) + " / " + java.util.Arrays.toString(flat)
+                + " / " + java.util.Arrays.toString(low), ok);
     }
 
     // -------------------------------------------------------------------------

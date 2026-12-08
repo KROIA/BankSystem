@@ -145,6 +145,9 @@ public class BalanceHistoryChart extends GuiElement {
      */
     private Long maxViewWidthMs = null;
 
+    /** BS-317: Space fits only the value axis (see {@link #setSpaceFitsValueAxisOnly}). */
+    private boolean spaceFitsValueAxisOnly = false;
+
     public BalanceHistoryChart() {
         setTextFontScale(0.8f);
         setHoverTooltipSupplier(this::markerTooltipAtMouse);
@@ -567,6 +570,60 @@ public class BalanceHistoryChart extends GuiElement {
         fireViewChanged();
     }
 
+    /**
+     * BS-317: when true, Space fits only the value (Y) axis to the data inside the current time window and leaves the
+     * time axis alone (like StockMarket's candlestick chart). Default false: Space re-centres both axes.
+     */
+    public void setSpaceFitsValueAxisOnly(boolean valueAxisOnly) {
+        this.spaceFitsValueAxisOnly = valueAxisOnly;
+    }
+
+    /**
+     * BS-317: pure Y fit, the same margins {@link #autoCenterView} uses.
+     *
+     * @return {@code {viewY, viewHeight}} for data between {@code minVal} and {@code maxVal}
+     */
+    public static double[] fitValueAxis(double minVal, double maxVal) {
+        double valRange = maxVal - minVal;
+        if (valRange <= 0) valRange = 100;
+        double height = valRange * 1.2;
+        return new double[]{Math.max(-height * 0.05, minVal - valRange * 0.1), height};
+    }
+
+    /**
+     * BS-317: fits viewY / viewHeight to the visible series inside [viewX, viewX + viewWidth] (the last point before
+     * the window counts, as in {@link #autoCenterViewWithinRange}); viewX / viewWidth stay. No data in the window: no change.
+     */
+    public void autoFitValueAxis() {
+        double minVal = Double.MAX_VALUE;
+        double maxVal = -Double.MAX_VALUE;
+        boolean hasData = false;
+        double to = viewX + viewWidth;
+        for (LineSeries s : seriesList) {
+            if (!s.visible) continue;
+            DataPoint carried = null;
+            for (DataPoint p : s.points) {
+                if (p.time() < viewX) { carried = p; continue; }
+                if (p.time() > to) continue;
+                minVal = Math.min(minVal, p.value());
+                maxVal = Math.max(maxVal, p.value());
+                hasData = true;
+            }
+            if (carried != null) {
+                minVal = Math.min(minVal, carried.value());
+                maxVal = Math.max(maxVal, carried.value());
+                hasData = true;
+            }
+        }
+        if (!hasData) return;
+        double[] fit = fitValueAxis(minVal, maxVal);
+        viewY = fit[0];
+        viewHeight = fit[1];
+        clampView();
+        markDirty();
+        fireViewChanged();
+    }
+
     // ── Rendering ──
 
     @Override
@@ -871,6 +928,8 @@ public class BalanceHistoryChart extends GuiElement {
                 // window, else full history), never the current, possibly collapsed, width.
                 long now = System.currentTimeMillis();
                 autoCenterViewWithinRange(now - (long) recenterSpan(maxViewWidth(now)), now);
+            } else if (spaceFitsValueAxisOnly) {
+                autoFitValueAxis();
             } else {
                 autoCenterView();
             }

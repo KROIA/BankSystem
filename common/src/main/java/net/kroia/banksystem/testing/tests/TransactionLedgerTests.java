@@ -147,6 +147,106 @@ public class TransactionLedgerTests extends TestSuite {
         // BS-267 — reset locked balance on an account with a parked transfer
         addTest("reset_locked_balance_warns_on_parked_transfer", () -> threw(this::resetLockWarnsParked));
         addTest("drop_refund_to_gone_account_writes_refund_lost", () -> threw(this::dropRefundLost)); // BS-267
+        // BS-317 — investment account ledger types and the close call
+        addTest("investment_types_blocked_on_locked_account", this::investmentTypesBlockedWhenLocked);
+        addTest("close_investment_called_before_account_delete", this::closeInvestmentBeforeAccountDelete);
+        addTest("close_investment_called_before_user_payout", () -> threw(this::closeInvestmentBeforeUserPayout));
+    }
+
+    /** BS-317: bank → investment and investment → bank move money and write their own rows; a locked account refuses both. */
+    private TestResult investmentTypesBlockedWhenLocked() {
+        if (!ready()) return fail("live setup missing");
+        IServerBank money = manager.getBankAccount(accountNr).getOrCreateBank(MoneyItem.getItemID());
+        if (money == null) return fail("no money bank");
+        money.deposit(10_000L);
+        long start = money.getBalance();
+        var ok = net.kroia.banksystem.api.bank.BankStatus.SUCCESS;
+        if (TransactionLedger.tagged(LedgerType.BANK_TO_INVESTMENT, PLAYER, "to investment", () -> money.withdrawAsync(300L)).join() != ok)
+            return fail("bank -> investment refused on an unlocked account");
+        if (money.getBalance() != start - 300L) return fail("balance after out " + money.getBalance());
+        if (TransactionLedger.tagged(LedgerType.INVESTMENT_TO_BANK, PLAYER, "from investment", () -> money.depositAsync(120L)).join() != ok)
+            return fail("investment -> bank refused on an unlocked account");
+        if (money.getBalance() != start - 180L) return fail("balance after in " + money.getBalance());
+        List<TransactionLogRecord> rows = rows(accountNr);
+        TransactionLogRecord out = find(rows, LedgerType.BANK_TO_INVESTMENT), in = find(rows, LedgerType.INVESTMENT_TO_BANK);
+        if (out == null || out.amount() != 300L || !PLAYER.equals(out.actorUuid()) || !"to investment".equals(out.note()))
+            return fail("BANK_TO_INVESTMENT row " + out);
+        if (in == null || in.amount() != 120L || !PLAYER.equals(in.actorUuid())) return fail("INVESTMENT_TO_BANK row " + in);
+
+        manager.setAccountFrozen(accountNr, true, LedgerActor.system());
+        try {
+            int before = rows(accountNr).size();
+            long balance = money.getBalance();
+            if (TransactionLedger.tagged(LedgerType.BANK_TO_INVESTMENT, PLAYER, null, () -> money.withdrawAsync(50L)).join()
+                    != net.kroia.banksystem.api.bank.BankStatus.FAILED_ACCOUNT_FROZEN)
+                return fail("bank -> investment not refused on a locked account");
+            if (TransactionLedger.tagged(LedgerType.INVESTMENT_TO_BANK, PLAYER, null, () -> money.depositAsync(50L)).join()
+                    != net.kroia.banksystem.api.bank.BankStatus.FAILED_ACCOUNT_FROZEN)
+                return fail("investment -> bank not refused on a locked account");
+            if (money.getBalance() != balance || rows(accountNr).size() != before)
+                return fail("a refused move changed the balance or wrote a row");
+        } finally {
+            manager.setAccountFrozen(accountNr, false, LedgerActor.system());
+        }
+        return pass("both types move money and write a row; a locked account refuses both without a change");
+    }
+
+    /** BS-317: the close call runs before a shared account is deleted, so what it deposits is in the BANK_CLOSED row. */
+    private TestResult closeInvestmentBeforeAccountDelete() {
+        if (!ready()) return fail("live setup missing");
+        int nr = newAccount("LedgerTestClose", PLAYER);
+        if (nr == ServerBankAccount.INVALID_ACCOUNT_NUMBER) return fail("no account");
+        IServerBank money = manager.getBankAccount(nr).getOrCreateBank(MoneyItem.getItemID());
+        money.deposit(100L);
+        List<Integer> called = new ArrayList<>();
+        net.kroia.banksystem.integration.stockmarket.StockMarketBridge.setCloseInvestmentTestHook(a -> {
+            called.add(a);
+            IServerBank b = manager.getBankAccount(a) == null ? null : manager.getBankAccount(a).getBank(MoneyItem.getItemID());
+            if (b != null) b.deposit(40L); // what StockMarket does: the investment money lands in the bank account
+        });
+        try {
+            if (!manager.deleteBankAccount(nr)) return fail("delete failed");
+            if (!called.equals(List.of(nr))) return fail("close calls " + called);
+            TransactionLogRecord closed = find(rows(nr), LedgerType.BANK_CLOSED, MoneyItem.getItemID());
+            if (closed == null || closed.amount() != 140L) return fail("BANK_CLOSED row " + closed + " (close call after the ledger row?)");
+            // A refused delete (personal account) must not close anything.
+            called.clear();
+            int personal = manager.getPersonalBankAccount(PLAYER) == null ? -1 : manager.getPersonalBankAccount(PLAYER).getAccountNumber();
+            if (personal != -1 && (manager.deleteBankAccount(personal) || !called.isEmpty())) return fail("refused delete closed the investment: " + called);
+            return pass("close call before the delete, 100 + 40 in the BANK_CLOSED row, none on a refused delete");
+        } finally {
+            net.kroia.banksystem.integration.stockmarket.StockMarketBridge.setCloseInvestmentTestHook(null);
+        }
+    }
+
+    /** BS-317: the close call runs before a removed user's balances are collected, so its deposit is paid out too. */
+    private TestResult closeInvestmentBeforeUserPayout() throws Exception {
+        if (!ready()) return fail("live setup missing");
+        if (!(manager instanceof ServerBankManager sbm)) return fail("live manager is not a ServerBankManager");
+        UUID doomed = UUID.fromString("00000000-0000-0000-0000-00000000f10e");
+        addUser(doomed, "LedgerTestDoomed2");
+        IServerBank bank = manager.getOrCreatePersonalBank(doomed, MoneyItem.getItemID());
+        if (bank == null) return fail("no personal bank");
+        int nr = manager.getPersonalBankAccount(doomed).getAccountNumber();
+        touchedAccounts.add(nr);
+        bank.deposit(100L);
+        List<Integer> called = new ArrayList<>();
+        net.kroia.banksystem.integration.stockmarket.StockMarketBridge.setCloseInvestmentTestHook(a -> {
+            called.add(a);
+            if (a == nr) bank.deposit(50L);
+        });
+        try {
+            var payout = TransactionLedger.withActor(LedgerActor.admin(ADMIN, ADMIN_NAME), () -> sbm.removeUserWithPayout(doomed));
+            if (payout == null) return fail("user not removed");
+            await(payout, 65_000);
+        } finally {
+            net.kroia.banksystem.integration.stockmarket.StockMarketBridge.setCloseInvestmentTestHook(null);
+        }
+        if (!called.contains(nr)) return fail("close not called for the personal account: " + called);
+        long paid = 0;
+        for (TransactionLogRecord r : rows(nr))
+            if (r.type() == LedgerType.ACCOUNT_DELETE_PAYOUT || r.type() == LedgerType.ACCOUNT_DELETE_LOSS) paid += r.amount();
+        return assertEquals("payout + loss rows include the closed investment (100 + 50)", 150L, paid);
     }
 
     @Override
@@ -201,7 +301,7 @@ public class TransactionLedgerTests extends TestSuite {
                 {LedgerType.SHARE_TRADE, 24}, {LedgerType.ACCOUNT_DELETE_PAYOUT, 25}, {LedgerType.ACCOUNT_FREEZE, 26},
                 {LedgerType.ADMIN_DISALLOW_ITEM, 27}, {LedgerType.ACCOUNT_DELETE_LOSS, 28},
                 {LedgerType.RAW_CHANGE, 29}, {LedgerType.EXTERNAL_BIND, 30}, {LedgerType.EXTERNAL_UNBIND, 31},
-                {LedgerType.REFUND_LOST, 32},
+                {LedgerType.REFUND_LOST, 32}, {LedgerType.BANK_TO_INVESTMENT, 33}, {LedgerType.INVESTMENT_TO_BANK, 34},
         };
         if (expected.length != LedgerType.values().length)
             return fail("LedgerType has " + LedgerType.values().length + " constants, table lists " + expected.length

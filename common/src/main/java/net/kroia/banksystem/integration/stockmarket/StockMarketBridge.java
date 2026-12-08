@@ -34,6 +34,10 @@ public final class StockMarketBridge {
     /** BS-282: SM-354 reason overloads; null on an older StockMarket. */
     private static Method   mSetMarketOpenReason;
     private static Method   mGetCloseReason;
+    /** BS-317: null on a StockMarket without investment accounts. */
+    private static Method   mCloseInvestmentAccount;
+    /** BS-317: in-game tests observe the close call without StockMarket; null in production. */
+    private static volatile java.util.function.IntConsumer closeInvestmentTestHook;
     private static Method   mResultStatus;
     private static Method   mResultReason;
     private static Constructor<?> ctorMarketConfig;
@@ -84,6 +88,7 @@ public final class StockMarketBridge {
             ctorMarketConfig = cfgCls.getConstructor(boolean.class, float.class, float.class, boolean.class);
             mSetMarketOpenReason = optionalMethod(integCls, "setMarketOpen", ItemID.class, boolean.class, String.class);
             mGetCloseReason      = optionalMethod(integCls, "getMarketCloseReason", ItemID.class);
+            mCloseInvestmentAccount = optionalMethod(integCls, "closeInvestmentAccount", int.class);
 
             available = true;
             return true;
@@ -248,6 +253,30 @@ public final class StockMarketBridge {
         } catch (Throwable t) {
             note(t, "isMarketOpen");
             return MarketOpen.UNAVAILABLE;
+        }
+    }
+
+    /** BS-317: test seam. Called with the account number by every {@link #closeInvestmentAccount}; null removes it. */
+    public static void setCloseInvestmentTestHook(java.util.function.IntConsumer hook) {
+        closeInvestmentTestHook = hook;
+    }
+
+    /**
+     * BS-317: asks StockMarket to close the investment account of {@code accountNr}: all positions are closed and the
+     * money is deposited into the bank account. Called by BankSystem before it deletes an account or pays out a removed
+     * user, so the normal flow then handles the money. Server thread, master only. A no-op when StockMarket (or a
+     * version without investment accounts) is absent; never throws.
+     */
+    public static void closeInvestmentAccount(int accountNr) {
+        java.util.function.IntConsumer hook = closeInvestmentTestHook;
+        if (hook != null) hook.accept(accountNr);
+        if (!initReflection() || mCloseInvestmentAccount == null) return;
+        Object integ = getIntegration();
+        if (integ == null) return;
+        try {
+            mCloseInvestmentAccount.invoke(integ, accountNr);
+        } catch (Throwable t) {
+            note(t, "closeInvestmentAccount");
         }
     }
 

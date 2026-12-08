@@ -25,7 +25,8 @@ public final class AccountFreeze {
     public static final Set<LedgerType> BLOCKED = EnumSet.of(LedgerType.DEPOSIT, LedgerType.WITHDRAW,
             LedgerType.TRANSFER, LedgerType.CONVERTER_DEPOSIT, LedgerType.CONVERTER_WITHDRAW,
             LedgerType.UPLOAD_DEPOSIT, LedgerType.DOWNLOAD_WITHDRAW, LedgerType.CRAFT_CONSUME,
-            LedgerType.CRAFT_OUTPUT, LedgerType.SHARE_TRADE, LedgerType.UNKNOWN_LEGACY);
+            LedgerType.CRAFT_OUTPUT, LedgerType.SHARE_TRADE, LedgerType.BANK_TO_INVESTMENT, LedgerType.INVESTMENT_TO_BANK,
+            LedgerType.UNKNOWN_LEGACY);
 
     private static BankSystemModBackend.Instances BACKEND_INSTANCES;
 

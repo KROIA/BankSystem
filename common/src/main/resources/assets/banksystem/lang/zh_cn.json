@@ -119,6 +119,8 @@
   "gui.banksystem.bank_account_management_screen.bindings_button": "绑定",
   "gui.banksystem.bank_account_management_screen.payouts_button": "派息",
   "gui.banksystem.bank_account_management_screen.history_button": "历史",
+  "gui.banksystem.bank_account_management_screen.investments_button": "投资",
+  "gui.banksystem.bank_account_management_screen.investments_tooltip": "打开此银行账户的投资账户：余额、持仓和历史。被锁定的账户无法向其转入或从中转出资金。",
   "gui.banksystem.bank_account_management_screen.untrusted_server": "此服务器未受主服务器信任。在管理员执行 /banksystem trust 之前，无法进行更改。",
   "gui.banksystem.payouts_overview_screen.title": "派息",
   "gui.banksystem.payouts_overview_screen.new_payout": "新增派息",
