@@ -29,11 +29,18 @@ public final class LuaAccounts {
 
     private LuaAccounts() {}
 
-    /** accounts(): the accounts {@code owner} can use, as {nr, name, type}; type is "personal", "company" or "shared". */
+    /** All accounts of {@code owner}, see {@link #list(UUID, java.util.function.IntPredicate)}. */
     public static CompletableFuture<Object> list(UUID owner) {
+        return list(owner, nr -> true);
+    }
+
+    /** accounts(): the accounts {@code owner} can use, as {nr, name, type} where {@code filter} accepts the number; type is "personal", "company" or "shared". */
+    public static CompletableFuture<Object> list(UUID owner, java.util.function.IntPredicate filter) {
         return BACKEND_INSTANCES.SERVER_BANK_MANAGER.getAsync().getBankAccountsDataAsync(owner).thenApply(accounts -> {
             List<Object> rows = new ArrayList<>();
             for (BankAccountData data : accounts) {
+                if (!filter.test(data.accountNumber))
+                    continue;
                 Map<String, Object> row = new LinkedHashMap<>();
                 row.put("nr", data.accountNumber);
                 row.put("name", data.accountName);

@@ -2,6 +2,9 @@ package net.kroia.banksystem.minecraft.entity.custom;
 
 import net.kroia.banksystem.integration.computercraft.BankInterfaceHost;
 import net.kroia.banksystem.integration.computercraft.BankInterfaceLogic;
+import net.kroia.banksystem.integration.computercraft.settings.InterfaceRight;
+import net.kroia.banksystem.integration.computercraft.settings.InterfaceSettings;
+import net.kroia.banksystem.integration.computercraft.settings.InterfaceSettingsHolder;
 import net.kroia.banksystem.minecraft.entity.BankSystemEntities;
 import net.kroia.banksystem.util.ContainerSlice;
 import net.kroia.banksystem.util.ItemStackNbt;
@@ -20,17 +23,19 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
- * The Bank Interface block: stores only its owner (the player who placed it) and two 27-slot item buffers. The Lua API
+ * The Bank Interface block: stores its owner (the player who placed it), the owner's settings (which accounts and rights
+ * the scripts get, default none; edited in the screen that right-click opens) and two 27-slot item buffers. The Lua API
  * ({@link BankInterfaceLogic}) is reached through the CC: Tweaked peripheral, which the loader glue registers only when
- * CC is installed. The block has no GUI and no stored account.
+ * CC is installed.
  * <p>
  * As a {@link WorldlyContainer}, hoppers and pipes may only insert into the input slots (0-26) and only extract from the
  * output slots (27-53), from every side.
  */
-public class BankInterfaceBlockEntity extends BlockEntity implements WorldlyContainer, BankInterfaceHost {
+public class BankInterfaceBlockEntity extends BlockEntity implements WorldlyContainer, BankInterfaceHost, InterfaceSettingsHolder {
 
     public static final int BUFFER_SIZE = 27;
     public static final int INPUT_START = 0;
@@ -47,6 +52,7 @@ public class BankInterfaceBlockEntity extends BlockEntity implements WorldlyCont
     private final ContainerSlice output = new ContainerSlice(buffers, OUTPUT_START, BUFFER_SIZE);
     private final BankInterfaceLogic logic = new BankInterfaceLogic(this);
     private @Nullable UUID owner = null;
+    private InterfaceSettings settings = new InterfaceSettings();
 
     public BankInterfaceBlockEntity(BlockPos pos, BlockState state) {
         super(BankSystemEntities.BANK_INTERFACE_BLOCK_ENTITY.get(), pos, state);
@@ -62,6 +68,13 @@ public class BankInterfaceBlockEntity extends BlockEntity implements WorldlyCont
     @Override public @Nullable UUID owner() { return owner; }
     @Override public net.minecraft.world.Container input() { return input; }
     @Override public net.minecraft.world.Container output() { return output; }
+
+    // ---------------------------------------------------------------- InterfaceSettingsHolder
+
+    @Override public InterfaceSettings settings() { return settings; }
+    @Override public void setSettings(InterfaceSettings settings) { this.settings = settings; setChanged(); }
+    @Override public List<InterfaceRight> offeredRights() { return List.of(InterfaceRight.DEPOSIT, InterfaceRight.WITHDRAW, InterfaceRight.TRANSFER); }
+    @Override public net.minecraft.network.chat.Component settingsTitle() { return net.minecraft.network.chat.Component.translatable("gui.banksystem.interface_settings.title.bank_interface"); }
 
     /** Set when the block is placed: the placing player, or null (a machine, /setblock) which leaves the block without an owner. */
     public void setOwner(@Nullable UUID owner) {
@@ -86,6 +99,7 @@ public class BankInterfaceBlockEntity extends BlockEntity implements WorldlyCont
     private void loadState(CompoundTag tag, HolderLookup.Provider pRegistries) {
         ItemStackNbt.fromTag(buffers, NbtCompat.getList(tag, "Items", 10), pRegistries);
         owner = tag.contains("Owner") ? NbtCompat.getUUID(tag, "Owner") : null;
+        settings = tag.contains("Settings") ? InterfaceSettings.load(NbtCompat.getCompound(tag, "Settings")) : new InterfaceSettings();
     }
 
     @Override // mc<=1.21.5
@@ -97,6 +111,7 @@ public class BankInterfaceBlockEntity extends BlockEntity implements WorldlyCont
         tag.put("Items", ItemStackNbt.createTag(buffers, pRegistries));
         if (owner != null)
             NbtCompat.putUUID(tag, "Owner", owner);
+        tag.put("Settings", settings.save());
     }
 
     // ---------------------------------------------------------------- WorldlyContainer: input slots take, output slots give, every side
@@ -133,6 +148,6 @@ public class BankInterfaceBlockEntity extends BlockEntity implements WorldlyCont
     @Override public @NotNull ItemStack removeItem(int slot, int amount) { return buffers.removeItem(slot, amount); }
     @Override public @NotNull ItemStack removeItemNoUpdate(int slot) { return buffers.removeItemNoUpdate(slot); }
     @Override public void setItem(int slot, @NotNull ItemStack stack) { buffers.setItem(slot, stack); }
-    @Override public boolean stillValid(@NotNull Player player) { return false; } // no GUI
+    @Override public boolean stillValid(@NotNull Player player) { return false; } // no container GUI
     @Override public void clearContent() { buffers.clearContent(); }
 }
