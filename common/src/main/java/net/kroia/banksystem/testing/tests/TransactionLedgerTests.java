@@ -153,7 +153,11 @@ public class TransactionLedgerTests extends TestSuite {
         addTest("close_investment_called_before_user_payout", () -> threw(this::closeInvestmentBeforeUserPayout));
     }
 
-    /** BS-317: bank → investment and investment → bank move money and write their own rows; a locked account refuses both. */
+    /**
+     * BS-317: bank → investment and investment → bank move money and write their rows; a locked account refuses both.
+     * On the master the tag only drives the freeze check (and suppresses RAW_CHANGE): like every master caller
+     * (BankBlockTransfer.logUpload, the terminal), the caller writes the typed row itself after SUCCESS.
+     */
     private TestResult investmentTypesBlockedWhenLocked() {
         if (!ready()) return fail("live setup missing");
         IServerBank money = manager.getBankAccount(accountNr).getOrCreateBank(MoneyItem.getItemID());
@@ -163,9 +167,13 @@ public class TransactionLedgerTests extends TestSuite {
         var ok = net.kroia.banksystem.api.bank.BankStatus.SUCCESS;
         if (TransactionLedger.tagged(LedgerType.BANK_TO_INVESTMENT, PLAYER, "to investment", () -> money.withdrawAsync(300L)).join() != ok)
             return fail("bank -> investment refused on an unlocked account");
+        TransactionLedger.INSTANCE.log(accountNr, LedgerType.BANK_TO_INVESTMENT, MoneyItem.getItemID(), 300L,
+                TransactionLedger.player(PLAYER), null, "to investment");
         if (money.getBalance() != start - 300L) return fail("balance after out " + money.getBalance());
         if (TransactionLedger.tagged(LedgerType.INVESTMENT_TO_BANK, PLAYER, "from investment", () -> money.depositAsync(120L)).join() != ok)
             return fail("investment -> bank refused on an unlocked account");
+        TransactionLedger.INSTANCE.log(accountNr, LedgerType.INVESTMENT_TO_BANK, MoneyItem.getItemID(), 120L,
+                TransactionLedger.player(PLAYER), null, "from investment");
         if (money.getBalance() != start - 180L) return fail("balance after in " + money.getBalance());
         List<TransactionLogRecord> rows = rows(accountNr);
         TransactionLogRecord out = find(rows, LedgerType.BANK_TO_INVESTMENT), in = find(rows, LedgerType.INVESTMENT_TO_BANK);

@@ -56,20 +56,12 @@ public final class TransactionLedger implements ITransactionLedger {
      */
     public static final int NO_LOG = -1;
 
-    /**
-     * Allow-list: codes a slave may send with a deposit (DepositItemsInBankRequest, AsyncBank deposit).
-     * INVESTMENT_TO_BANK is only a label: a slave can already move the same money as a plain DEPOSIT.
-     */
+    /** Allow-list: codes a slave may send with a deposit (DepositItemsInBankRequest, AsyncBank deposit). */
     public static final Set<LedgerType> SLAVE_DEPOSIT_CODES = EnumSet.of(LedgerType.DEPOSIT,
-            LedgerType.CONVERTER_DEPOSIT, LedgerType.UPLOAD_DEPOSIT, LedgerType.CRAFT_OUTPUT, LedgerType.WITHDRAW_REFUND,
-            LedgerType.INVESTMENT_TO_BANK);
-    /**
-     * Allow-list: codes a slave may send with a withdrawal (WithdrawItemsFromBankRequest, AsyncBank withdraw*).
-     * BANK_TO_INVESTMENT is only a label: a slave can already move the same money as a plain WITHDRAW.
-     */
+            LedgerType.CONVERTER_DEPOSIT, LedgerType.UPLOAD_DEPOSIT, LedgerType.CRAFT_OUTPUT, LedgerType.WITHDRAW_REFUND);
+    /** Allow-list: codes a slave may send with a withdrawal (WithdrawItemsFromBankRequest, AsyncBank withdraw*). */
     public static final Set<LedgerType> SLAVE_WITHDRAW_CODES = EnumSet.of(LedgerType.WITHDRAW,
-            LedgerType.CONVERTER_WITHDRAW, LedgerType.DOWNLOAD_WITHDRAW, LedgerType.CRAFT_CONSUME,
-            LedgerType.BANK_TO_INVESTMENT);
+            LedgerType.CONVERTER_WITHDRAW, LedgerType.DOWNLOAD_WITHDRAW, LedgerType.CRAFT_CONSUME);
     /** Allow-list: codes a slave may send with an AsyncBank transfer*. */
     public static final Set<LedgerType> SLAVE_TRANSFER_CODES = EnumSet.of(LedgerType.TRANSFER);
 
