@@ -75,9 +75,13 @@ public enum LedgerType {
     /**
      * BS-317: money moved from a bank account to its StockMarket investment account. Unsigned amount, a withdrawal-side
      * row (value leaves the bank account). Blocked on a locked (frozen) account.
+     * Label only: in TransactionLedger.SLAVE_WITHDRAW_CODES, a slave can already move the same money as WITHDRAW.
      */
     BANK_TO_INVESTMENT(33),
-    /** BS-317: money moved from the StockMarket investment account back into the bank account. Unsigned amount, deposit-side row. Blocked on a locked (frozen) account. */
+    /**
+     * BS-317: money moved from the StockMarket investment account back into the bank account. Unsigned amount, deposit-side row.
+     * Blocked on a locked (frozen) account. Label only: in TransactionLedger.SLAVE_DEPOSIT_CODES, a slave can already move the same money as DEPOSIT.
+     */
     INVESTMENT_TO_BANK(34);
 
     private final int code;
