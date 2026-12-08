@@ -6,6 +6,7 @@ import dan200.computercraft.api.lua.LuaFunction;
 import dan200.computercraft.api.lua.MethodResult;
 import dan200.computercraft.api.peripheral.IPeripheral;
 import net.kroia.banksystem.integration.computercraft.drawing.DrawingLogic;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The shared Lua drawing methods of the displays (Bank Display here, the StockMarket display extends it too). The calls
@@ -18,6 +19,17 @@ import net.kroia.banksystem.integration.computercraft.drawing.DrawingLogic;
 public abstract class DrawingPeripheral implements IPeripheral {
 
     protected abstract DrawingLogic drawingLogic();
+
+    /** Every block of one display is the same peripheral: same type and same controller position. */
+    @Override
+    public boolean equals(@Nullable IPeripheral other) {
+        return other instanceof DrawingPeripheral p && getType().equals(p.getType()) && drawingLogic().id().equals(p.drawingLogic().id());
+    }
+
+    @LuaFunction
+    public final MethodResult getId() {
+        return MethodResult.of(drawingLogic().getId());
+    }
 
     @LuaFunction
     public final MethodResult getCanvasSize() {
