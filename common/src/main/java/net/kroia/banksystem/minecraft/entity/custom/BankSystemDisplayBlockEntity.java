@@ -192,6 +192,7 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity imp
     }
 
     @Override public BlockEntity blockEntity() { return this; }
+    @Override public BlockPos displayPos() { return target().getBlockPos(); }
     @Override public @Nullable UUID owner() { return owner; }
     @Override public DisplayDrawing drawing() { return target().drawing; }
     @Override public DisplayType displayType() { return target().displayType; }
