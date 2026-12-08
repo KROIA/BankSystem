@@ -1,0 +1,335 @@
+package net.kroia.banksystem.testing.tests;
+
+import net.kroia.banksystem.BankSystemMod;
+import net.kroia.banksystem.BankSystemModBackend;
+import net.kroia.banksystem.api.bankmanager.IServerBankManager;
+import net.kroia.banksystem.banking.BankPermission;
+import net.kroia.banksystem.banking.User;
+import net.kroia.banksystem.integration.computercraft.BankDisplayLogic;
+import net.kroia.banksystem.integration.computercraft.ComputerCraftSupport;
+import net.kroia.banksystem.integration.computercraft.drawing.DisplayDrawing;
+import net.kroia.banksystem.integration.computercraft.drawing.DrawCall;
+import net.kroia.banksystem.integration.computercraft.drawing.DrawFrame;
+import net.kroia.banksystem.integration.computercraft.drawing.DrawingHost;
+import net.kroia.banksystem.integration.computercraft.drawing.DrawingLogic;
+import net.kroia.banksystem.minecraft.block.BankSystemBlocks;
+import net.kroia.banksystem.minecraft.entity.custom.BankSystemDisplayBlockEntity;
+import net.kroia.banksystem.minecraft.entity.custom.BankSystemDisplayBlockEntity.DisplayType;
+import net.kroia.banksystem.testing.BankSystemTestCategories;
+import net.kroia.testkit.TestCategory;
+import net.kroia.testkit.TestResult;
+import net.kroia.testkit.TestSuite;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * BS-319: the shared display drawing core and the Bank Display Lua API, tested through the plain classes (no CC: Tweaked
+ * needed): frame encode/decode and NBT, collect-then-render, the two caps, argument validation, and the configuration
+ * methods against the Configure Display packet's result. Run with {@code --only banksystem/item_bank/BankDisplayLuaTests}.
+ */
+public class BankDisplayLuaTests extends TestSuite {
+
+    private static final UUID OWNER = UUID.fromString("00000000-0000-0000-0000-00000000d319");
+    private static final UUID OTHER = UUID.fromString("00000000-0000-0000-0000-00000000e319");
+
+    private IServerBankManager manager;
+    private int mine;      // OWNER is a user
+    private int foreign;   // only OTHER is a user
+    private boolean settingBefore;
+
+    @Override
+    public TestCategory getCategory() {
+        return BankSystemTestCategories.ITEM_BANK;
+    }
+
+    @Override
+    public void registerTests() {
+        addTest("frame_round_trip", this::frameRoundTrip);
+        addTest("frame_nbt_round_trip", this::frameNbt);
+        addTest("render_moves_collected_calls_and_clears", this::renderMoves);
+        addTest("draw_calls_send_nothing", this::drawSendsNothing);
+        addTest("draw_call_cap", this::drawCap);
+        addTest("render_rate_cap", this::renderRate);
+        addTest("argument_validation", this::validation);
+        addTest("lua_refused_without_owner_or_when_disabled", this::refusals);
+        addTest("canvas_size", this::canvasSize);
+        addTest("configure_applies_like_the_packet", this::configure);
+        addTest("configure_refuses_foreign_account_and_bad_type", this::configureRefused);
+        addTest("frame_in_client_sync_tag_owner_not", this::syncTag);
+    }
+
+    @Override
+    public void setup() {
+        manager = BankSystemMod.getAPI().getServerBankManager().getSync();
+        settingBefore = settings().INTEGRATIONS.COMPUTERCRAFT_ENABLED.get();
+        settings().INTEGRATIONS.COMPUTERCRAFT_ENABLED.set(true);
+        manager.addUser(new User(OWNER, "BankDisplayOwner"));
+        manager.addUser(new User(OTHER, "BankDisplayOther"));
+        mine = manager.createBankAccount("bd_mine").getAccountNumber();
+        manager.getBankAccount(mine).addUser(manager.getUserByUUID(OWNER), BankPermission.DEPOSIT.getValue());
+        foreign = manager.createBankAccount("bd_foreign").getAccountNumber();
+        manager.getBankAccount(foreign).addUser(manager.getUserByUUID(OTHER), BankPermission.DEPOSIT.getValue());
+    }
+
+    @Override
+    public void teardown() {
+        settings().INTEGRATIONS.COMPUTERCRAFT_ENABLED.set(settingBefore);
+        if (manager == null)
+            return;
+        manager.deleteBankAccount(mine);
+        manager.deleteBankAccount(foreign);
+        manager.removeUser(OWNER);
+        manager.removeUser(OTHER);
+    }
+
+    private static net.kroia.banksystem.BankSystemModSettings settings() {
+        return BankSystemModBackend.getInstances_forTesting().SERVER_SETTINGS;
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    /** A drawing host without a block: counts the frames it is asked to send. */
+    private static final class TestHost implements DrawingHost {
+        final DisplayDrawing drawing;
+        final @Nullable UUID owner;
+        final List<DrawFrame> sent = new ArrayList<>();
+
+        TestHost(@Nullable UUID owner, DisplayDrawing.Limits limits, java.util.function.LongSupplier clock) {
+            this.owner = owner;
+            this.drawing = new DisplayDrawing(limits, clock);
+        }
+
+        @Override public BlockEntity blockEntity() { throw new UnsupportedOperationException(); }
+        @Override public @Nullable UUID owner() { return owner; }
+        @Override public DisplayDrawing drawing() { return drawing; }
+        @Override public int[] canvasSize() { return new int[]{256, 256}; }
+        @Override public void sendFrame(DrawFrame frame) { sent.add(frame); }
+        @Override public void applyFrame(DrawFrame frame) {}
+    }
+
+    private static DisplayDrawing.Limits limits(int maxCalls, int maxRenders) {
+        return new DisplayDrawing.Limits() {
+            @Override public int maxDrawCallsPerFrame() { return maxCalls; }
+            @Override public int maxRendersPerSecond() { return maxRenders; }
+        };
+    }
+
+    private static boolean isError(Object[] result, String text) {
+        return result.length == 2 && result[0] == null && text.equals(result[1]);
+    }
+
+    private static Object[] call(CompletableFuture<Object[]> future) {
+        try {
+            return future.get(5, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            throw new IllegalStateException("Lua call did not complete: " + e, e);
+        }
+    }
+
+    private BankSystemDisplayBlockEntity display(@Nullable UUID owner) {
+        BankSystemDisplayBlockEntity be = new BankSystemDisplayBlockEntity(BlockPos.ZERO, BankSystemBlocks.BANKSYSTEM_DISPLAY_BLOCK.get().defaultBlockState());
+        be.setOwner(owner);
+        return be;
+    }
+
+    // ---------------------------------------------------------------- tests
+
+    private TestResult frameRoundTrip() {
+        DisplayDrawing d = new DisplayDrawing(DrawingTestData.UNLIMITED);
+        d.drawLine(1.5, 2.25, 100, 200.75, 0xFF0000, null);
+        d.drawRect(10, 20, 30, 40, 0x80112233L, true, null);
+        d.drawRect(10, 20, -30, 40, 0x00FF00, false, "chart");
+        d.drawPoint(5, 6, 0x0000FF, "canvas");
+        d.drawText(7, 8, "hello", 0xFFFFFF, null);
+        d.drawLine(1_700_000_000_123.0, 12.345678, 1_700_000_060_000.0, -3.5, 0xABCDEF, "chart");
+        d.drawText(1_700_000_000_000.0, 99.5, "chart text", 0xABCDEF, "chart");
+        DrawFrame frame = d.render();
+        DrawFrame back = DrawFrame.fromBytes(frame.toBytes());
+        if (!frame.equals(back)) return fail("decoded frame differs: " + frame.calls() + " vs " + back.calls());
+        if (back.calls().size() != 7) return fail("expected 7 calls, got " + back.calls().size());
+        DrawCall alpha = back.calls().get(1);
+        if (alpha.color() != 0x80112233) return fail("alpha color lost: " + Integer.toHexString(alpha.color()));
+        if (back.calls().get(0).color() != 0xFFFF0000) return fail("0xRRGGBB must become opaque: " + Integer.toHexString(back.calls().get(0).color()));
+        if (!DrawFrame.fromBytes(DrawFrame.EMPTY.toBytes()).isEmpty()) return fail("empty frame round trip");
+        return assertThrows("garbage bytes are refused", IllegalArgumentException.class, () -> DrawFrame.fromBytes(new byte[]{(byte) 0x7F, 1, 2}));
+    }
+
+    private TestResult frameNbt() {
+        DrawFrame frame = DrawingTestData.frame(40, 7);
+        CompoundTag tag = new CompoundTag();
+        frame.save(tag);
+        if (!frame.equals(DrawFrame.load(tag))) return fail("NBT round trip differs");
+        CompoundTag none = new CompoundTag();
+        DrawFrame.EMPTY.save(none);
+        if (!none.isEmpty()) return fail("the empty frame must write nothing");
+        if (!DrawFrame.load(none).isEmpty()) return fail("a tag without a frame must load empty");
+        CompoundTag corrupt = new CompoundTag();
+        corrupt.putByteArray("drawFrame", new byte[]{(byte) 0xFF, (byte) 0xFF, 0x7F});
+        return assertTrue("a corrupt frame loads empty", DrawFrame.load(corrupt).isEmpty());
+    }
+
+    private TestResult renderMoves() {
+        TestHost host = new TestHost(OWNER, DrawingTestData.UNLIMITED, System::currentTimeMillis);
+        DrawingLogic lua = new DrawingLogic(host);
+        lua.drawLine(0, 0, 10, 10, 0xFF0000, null);
+        lua.drawRect(1, 1, 5, 5, 0x00FF00, true, null);
+        lua.drawText(2, 2, "x", 0xFFFFFF, null);
+        if (host.drawing.pendingCount() != 3) return fail("3 calls must be collected, got " + host.drawing.pendingCount());
+        if (!host.drawing.shown().isEmpty()) return fail("nothing may be shown before render()");
+        Object[] r = lua.render();
+        if (r.length != 1 || !Boolean.TRUE.equals(r[0])) return fail("render() answered " + java.util.Arrays.toString(r));
+        if (host.drawing.pendingCount() != 0) return fail("render() must clear the collected list");
+        if (host.drawing.shown().calls().size() != 3) return fail("shown frame holds " + host.drawing.shown().calls().size() + " calls");
+        if (host.sent.size() != 1 || !host.sent.get(0).equals(host.drawing.shown())) return fail("the shown frame must be sent exactly once");
+        lua.render(); // nothing collected: an empty frame clears the drawing
+        if (!host.drawing.shown().isEmpty() || host.sent.size() != 2 || !host.sent.get(1).isEmpty())
+            return fail("an empty render() must show and send an empty frame");
+        return pass("collect 3 -> render shows 3 and sends once, list cleared; empty render clears");
+    }
+
+    private TestResult drawSendsNothing() {
+        TestHost host = new TestHost(OWNER, DrawingTestData.UNLIMITED, System::currentTimeMillis);
+        DrawingLogic lua = new DrawingLogic(host);
+        for (int i = 0; i < 100; i++) lua.drawPoint(i, i, 0xFFFFFF, null);
+        return assertEquals("frames sent by 100 draw calls", 0, host.sent.size());
+    }
+
+    private TestResult drawCap() {
+        TestHost host = new TestHost(OWNER, limits(3, 100), System::currentTimeMillis);
+        DrawingLogic lua = new DrawingLogic(host);
+        for (int i = 0; i < 3; i++)
+            if (!Boolean.TRUE.equals(lua.drawPoint(i, 0, 0xFFFFFF, null)[0])) return fail("call " + i + " within the cap was refused");
+        if (!isError(lua.drawLine(0, 0, 1, 1, 0xFFFFFF, null), "too many draw calls (max 3)")) return fail("4th call must be refused with the cap text");
+        if (host.drawing.pendingCount() != 3) return fail("the refused call must not be collected");
+        lua.render();
+        return assertTrue("after render() the cap is free again", Boolean.TRUE.equals(lua.drawPoint(0, 0, 0xFFFFFF, null)[0]));
+    }
+
+    private TestResult renderRate() {
+        AtomicLong now = new AtomicLong(1000);
+        TestHost host = new TestHost(OWNER, limits(100, 2), now::get);
+        DrawingLogic lua = new DrawingLogic(host);
+        lua.drawPoint(0, 0, 0xFFFFFF, null);
+        if (!Boolean.TRUE.equals(lua.render()[0])) return fail("1st render refused");
+        now.addAndGet(100);
+        lua.drawPoint(1, 1, 0xFFFFFF, null);
+        if (!Boolean.TRUE.equals(lua.render()[0])) return fail("2nd render refused");
+        now.addAndGet(100);
+        lua.drawPoint(2, 2, 0xFFFFFF, null);
+        if (!isError(lua.render(), "render() called too often (max 2 per second)")) return fail("3rd render within a second must be refused");
+        if (host.drawing.pendingCount() != 1 || host.sent.size() != 2) return fail("a refused render() must keep the collected calls and send nothing");
+        now.addAndGet(900); // 1.1 s after the first
+        return assertTrue("render() works again after the window", Boolean.TRUE.equals(lua.render()[0]));
+    }
+
+    private TestResult validation() {
+        TestHost host = new TestHost(OWNER, DrawingTestData.UNLIMITED, System::currentTimeMillis);
+        DrawingLogic lua = new DrawingLogic(host);
+        String finite = " must be a finite number";
+        String color = "color must be a whole number from 0 to 0xFFFFFFFF (0xRRGGBB or 0xAARRGGBB)";
+        Object[][] cases = {
+                {lua.drawLine(Double.NaN, 0, 1, 1, 0, null), "x1" + finite},
+                {lua.drawLine(0, Double.POSITIVE_INFINITY, 1, 1, 0, null), "y1" + finite},
+                {lua.drawLine(0, 0, Double.NEGATIVE_INFINITY, 1, 0, null), "x2" + finite},
+                {lua.drawLine(0, 0, 1, Double.NaN, 0, null), "y2" + finite},
+                {lua.drawRect(0, 0, Double.NaN, 1, 0, true, null), "w" + finite},
+                {lua.drawRect(0, 0, 1, Double.POSITIVE_INFINITY, 0, true, null), "h" + finite},
+                {lua.drawPoint(Double.NaN, 0, 0, null), "x" + finite},
+                {lua.drawText(0, Double.NaN, "t", 0, null), "y" + finite},
+                {lua.drawPoint(0, 0, -1, null), color},
+                {lua.drawPoint(0, 0, 1.5, null), color},
+                {lua.drawPoint(0, 0, 4294967296.0, null), color},
+                {lua.drawPoint(0, 0, Double.NaN, null), color},
+                {lua.drawPoint(0, 0, 0, "world"), "space must be \"canvas\" or \"chart\""},
+                {lua.drawText(0, 0, "x".repeat(DrawCall.MAX_TEXT_LENGTH + 1), 0, null), "text too long (max " + DrawCall.MAX_TEXT_LENGTH + " characters)"},
+        };
+        for (int i = 0; i < cases.length; i++)
+            if (!isError((Object[]) cases[i][0], (String) cases[i][1])) return fail("case #" + i + " answered " + java.util.Arrays.toString((Object[]) cases[i][0]) + ", expected \"" + cases[i][1] + "\"");
+        if (host.drawing.pendingCount() != 0) return fail("a refused call must collect nothing");
+        if (!Boolean.TRUE.equals(lua.drawText(0, 0, "x".repeat(DrawCall.MAX_TEXT_LENGTH), 0xFFFFFFFFL, "chart")[0])) return fail("max length text with 0xFFFFFFFF in chart space must pass");
+        return pass(cases.length + " invalid calls refused with their error texts");
+    }
+
+    private TestResult refusals() {
+        BankSystemDisplayBlockEntity noOwner = display(null);
+        DrawingLogic lua = noOwner.getLogic().drawing();
+        if (!isError(lua.drawPoint(0, 0, 0, null), ComputerCraftSupport.ERR_NO_OWNER)) return fail("drawPoint without owner");
+        if (!isError(lua.render(), "no owner")) return fail("render without owner");
+        if (!isError(lua.getCanvasSize(), "no owner")) return fail("getCanvasSize without owner");
+        BankDisplayLogic cfg = noOwner.getLogic();
+        if (!isError(call(cfg.getType()), "no owner") || !isError(call(cfg.getAccount()), "no owner")
+                || !isError(call(cfg.accounts()), "no owner") || !isError(call(cfg.configure("overview", mine)), "no owner"))
+            return fail("a configuration method answered something else than \"no owner\"");
+        if (noOwner.getDisplayType() != DisplayType.NONE) return fail("a refused configure() must change nothing");
+        BankSystemDisplayBlockEntity owned = display(OWNER);
+        settings().INTEGRATIONS.COMPUTERCRAFT_ENABLED.set(false);
+        try {
+            if (!isError(owned.getLogic().drawing().drawPoint(0, 0, 0, null), ComputerCraftSupport.ERR_DISABLED)) return fail("drawPoint while off");
+            if (!isError(call(owned.getLogic().configure("overview", mine)), ComputerCraftSupport.ERR_DISABLED)) return fail("configure while off");
+        } finally {
+            settings().INTEGRATIONS.COMPUTERCRAFT_ENABLED.set(true);
+        }
+        return pass("no owner and the disabled setting refuse every method");
+    }
+
+    private TestResult canvasSize() {
+        Object[] size = display(OWNER).getLogic().drawing().getCanvasSize();
+        return assertEquals("getCanvasSize() of a single block", java.util.List.of(256, 256), java.util.Arrays.asList(size));
+    }
+
+    private TestResult configure() {
+        BankSystemDisplayBlockEntity be = display(OWNER);
+        BankDisplayLogic l = be.getLogic();
+        if (!"none".equals(call(l.getType())[0])) return fail("a new display has type none");
+        if (call(l.getAccount()).length != 0) return fail("a new display has no account (nil)");
+        Object[] accounts = call(l.accounts());
+        java.util.Set<Object> numbers = new java.util.HashSet<>();
+        if (accounts.length == 1 && accounts[0] instanceof java.util.Map<?, ?> t)
+            for (Object r : t.values())
+                if (r instanceof java.util.Map<?, ?> row) numbers.add(row.get("nr"));
+        if (!numbers.contains(mine) || numbers.contains(foreign))
+            return fail("accounts() must list the owner's account and not a foreign one: " + numbers);
+        if (!Boolean.TRUE.equals(call(l.configure("history", mine))[0])) return fail("configure(history) refused");
+        BankSystemDisplayBlockEntity viaPacket = display(OWNER);
+        viaPacket.setConfig(DisplayType.BALANCE_HISTORY, mine); // what UpdateDisplayBlockConfigPacket does after its checks
+        if (be.getDisplayType() != viaPacket.getDisplayType() || be.getAccountNumber() != viaPacket.getAccountNumber())
+            return fail("Lua result " + be.getDisplayType() + "/" + be.getAccountNumber() + " differs from the packet's " + viaPacket.getDisplayType() + "/" + viaPacket.getAccountNumber());
+        if (!"history".equals(call(l.getType())[0]) || !Integer.valueOf(mine).equals(call(l.getAccount())[0])) return fail("getters after configure");
+        if (!Boolean.TRUE.equals(call(l.configure("overview", mine))[0]) || be.getDisplayType() != DisplayType.BALANCE_OVERVIEW) return fail("switching to overview");
+        return pass("configure sets type + account exactly like the Configure Display packet; getters and accounts() agree");
+    }
+
+    private TestResult configureRefused() {
+        BankSystemDisplayBlockEntity be = display(OWNER);
+        BankDisplayLogic l = be.getLogic();
+        l.configure("overview", mine).join();
+        if (!isError(call(l.configure("history", foreign)), "no access to account " + foreign)) return fail("an account the owner is no user of must be refused");
+        if (!isError(call(l.configure("history", 999_999_999)), "no access to account 999999999")) return fail("an unknown account must answer like a foreign one");
+        if (!isError(call(l.configure("none", mine)), "type must be \"overview\" or \"history\"")) return fail("type none must be refused");
+        if (!isError(call(l.configure("chart", mine)), "type must be \"overview\" or \"history\"")) return fail("an unknown type must be refused");
+        return assertEquals("state after the refusals", DisplayType.BALANCE_OVERVIEW + "/" + mine, be.getDisplayType() + "/" + be.getAccountNumber());
+    }
+
+    private TestResult syncTag() {
+        BankSystemDisplayBlockEntity be = display(OWNER);
+        be.getLogic().drawing().drawLine(0, 0, 5, 5, 0xFF0000, null);
+        be.getLogic().drawing().render();
+        var registries = getServer().registryAccess();
+        CompoundTag tag = be.getUpdateTag(registries);
+        if (tag.contains("Owner")) return fail("the owner must not be sent to clients");
+        if (!tag.contains("drawFrame")) return fail("the frame must be in the client sync tag");
+        BankSystemDisplayBlockEntity client = display(null);
+        client.loadWithComponents(tag, registries);
+        if (!client.drawing().shown().equals(be.drawing().shown())) return fail("the client did not read the frame");
+        return pass("update tag carries the frame, not the owner");
+    }
+}
