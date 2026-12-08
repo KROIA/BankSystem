@@ -109,6 +109,8 @@ public class BankSystemNetworking extends NetworkPacketManager {
         registerS2C(OpenStamperBindScreenPacket.TYPE, OpenStamperBindScreenPacket.STREAM_CODEC);
         registerS2C(net.kroia.banksystem.networking.entity.OpenDisplayConfigScreenPacket.TYPE,
                 net.kroia.banksystem.networking.entity.OpenDisplayConfigScreenPacket.STREAM_CODEC);
+        registerS2C(net.kroia.banksystem.networking.entity.DisplayFramePacket.TYPE,
+                net.kroia.banksystem.networking.entity.DisplayFramePacket.STREAM_CODEC);
         registerS2C(net.kroia.banksystem.integration.computercraft.settings.OpenInterfaceSettingsPacket.TYPE,
                 net.kroia.banksystem.integration.computercraft.settings.OpenInterfaceSettingsPacket.STREAM_CODEC);
         // Task #51 (v2.1.0) — Company Management screen open (S2C).

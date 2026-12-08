@@ -2,6 +2,7 @@ package net.kroia.banksystem.integration.computercraft;
 
 import dev.architectury.platform.Platform;
 import net.kroia.banksystem.BankSystemModBackend;
+import net.kroia.banksystem.integration.computercraft.drawing.DisplayDrawing;
 import net.kroia.banksystem.util.BankSystemLogger;
 import org.jetbrains.annotations.Nullable;
 
@@ -39,6 +40,18 @@ public final class ComputerCraftSupport {
         return BACKEND_INSTANCES != null && BACKEND_INSTANCES.SERVER_SETTINGS != null
                 && BACKEND_INSTANCES.SERVER_SETTINGS.INTEGRATIONS.COMPUTERCRAFT_ENABLED.get();
     }
+
+    /** The display drawing limits from the admin settings (read per call); the defaults until the backend is up. */
+    public static final DisplayDrawing.Limits DISPLAY_LIMITS = new DisplayDrawing.Limits() {
+        @Override public int maxDrawCallsPerFrame() {
+            return BACKEND_INSTANCES != null && BACKEND_INSTANCES.SERVER_SETTINGS != null
+                    ? BACKEND_INSTANCES.SERVER_SETTINGS.INTEGRATIONS.DISPLAY_MAX_DRAW_CALLS.get() : 512;
+        }
+        @Override public int maxRendersPerSecond() {
+            return BACKEND_INSTANCES != null && BACKEND_INSTANCES.SERVER_SETTINGS != null
+                    ? BACKEND_INSTANCES.SERVER_SETTINGS.INTEGRATIONS.DISPLAY_MAX_RENDERS_PER_SECOND.get() : 5;
+        }
+    };
 
     /** @return why a call of a block owned by {@code owner} must be refused ("disabled on this server", "no owner"), or null */
     public static @Nullable String refusal(@Nullable UUID owner) {
