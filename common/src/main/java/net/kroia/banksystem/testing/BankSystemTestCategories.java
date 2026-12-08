@@ -90,4 +90,9 @@ public class BankSystemTestCategories {
     public static final TestCategory DOCS_SHOTS = new TestCategory(
             "banksystem", "bs_docs_shots", "Docs screenshots of the BankSystem screens and blocks (on demand, sp)",
             TestCategory.ServerType.BOTH, true);
+
+    /** BS-319 — measurements (packet size, server and client cost), on demand: runs only when named by --only banksystem/bs_benchmark. */
+    public static final TestCategory BENCHMARK = new TestCategory(
+            "banksystem", "bs_benchmark", "Measurements for limits and defaults (on demand)",
+            TestCategory.ServerType.BOTH, true);
 }

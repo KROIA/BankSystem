@@ -1,0 +1,69 @@
+package net.kroia.banksystem.integration.computercraft.drawing;
+
+import net.kroia.banksystem.integration.computercraft.ComputerCraftSupport;
+import net.kroia.banksystem.integration.computercraft.LuaFailure;
+import net.kroia.banksystem.integration.computercraft.LuaResult;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.function.Supplier;
+
+/**
+ * The shared Lua drawing methods of the displays as plain Java (testable without CC: Tweaked). Every method answers
+ * the Lua return values: {@code true} (or the values) on success, {@code nil, errorText} on a refusal. The calls are
+ * synchronous and thread-safe, so a script can issue hundreds per tick; only render() reaches the game thread.
+ */
+public final class DrawingLogic {
+
+    private final DrawingHost host;
+
+    public DrawingLogic(DrawingHost host) {
+        this.host = host;
+    }
+
+    /** getCanvasSize() -> width, height in canvas units */
+    public Object[] getCanvasSize() {
+        return run(() -> {
+            int[] size = host.canvasSize();
+            return new Object[]{size[0], size[1]};
+        });
+    }
+
+    /** drawLine(x1, y1, x2, y2, color [, space]) */
+    public Object[] drawLine(double x1, double y1, double x2, double y2, double color, @Nullable String space) {
+        return run(() -> { host.drawing().drawLine(x1, y1, x2, y2, color, space); return LuaResult.ok(true); });
+    }
+
+    /** drawRect(x, y, w, h, color [, filled [, space]]) */
+    public Object[] drawRect(double x, double y, double w, double h, double color, boolean filled, @Nullable String space) {
+        return run(() -> { host.drawing().drawRect(x, y, w, h, color, filled, space); return LuaResult.ok(true); });
+    }
+
+    /** drawPoint(x, y, color [, space]) */
+    public Object[] drawPoint(double x, double y, double color, @Nullable String space) {
+        return run(() -> { host.drawing().drawPoint(x, y, color, space); return LuaResult.ok(true); });
+    }
+
+    /** drawText(x, y, text, color [, space]) */
+    public Object[] drawText(double x, double y, String text, double color, @Nullable String space) {
+        return run(() -> { host.drawing().drawText(x, y, text, color, space); return LuaResult.ok(true); });
+    }
+
+    /** render(): shows the collected calls (replacing the shown frame) and sends them once */
+    public Object[] render() {
+        return run(() -> {
+            host.sendFrame(host.drawing().render());
+            return LuaResult.ok(true);
+        });
+    }
+
+    private Object[] run(Supplier<Object[]> body) {
+        String refusal = ComputerCraftSupport.refusal(host.owner());
+        if (refusal != null)
+            return LuaResult.error(refusal);
+        try {
+            return body.get();
+        } catch (LuaFailure e) {
+            return LuaResult.error(e.getMessage());
+        }
+    }
+}

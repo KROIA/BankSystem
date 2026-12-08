@@ -435,6 +435,10 @@ public final class BankSystemModSettings extends ModSettings {
         public final Setting<Boolean> LIGHTMANS_CURRENCY_ENABLED = registerSetting("LIGHTMANS_CURRENCY_ENABLED", true, Boolean.class);
         /** Off: the Bank Interface block (CC: Tweaked) answers every call with nil, "disabled on this server". Read live on every call. */
         public final Setting<Boolean> COMPUTERCRAFT_ENABLED = registerSetting("COMPUTERCRAFT_ENABLED", true, Boolean.class);
+        /** Display drawing interface (provisional defaults, see the BS-319 benchmark): render() calls per second and block. Read live. */
+        public final Setting<Integer> DISPLAY_MAX_RENDERS_PER_SECOND = registerSetting("DISPLAY_MAX_RENDERS_PER_SECOND", 5, Integer.class);
+        /** Display drawing interface: draw calls a script may collect per frame (between two render() calls). Read live. */
+        public final Setting<Integer> DISPLAY_MAX_DRAW_CALLS = registerSetting("DISPLAY_MAX_DRAW_CALLS", 512, Integer.class);
         /** Discord webhook feed of bank events (master / standalone only). */
         public final Setting<Boolean> DISCORD_ENABLED = registerSetting("DISCORD_ENABLED", false, Boolean.class);
 
