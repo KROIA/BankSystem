@@ -213,6 +213,7 @@ public class DocsScreenshotSuite extends TestSuite {
         addTest("share_visuals", () -> shot("banksystem/share-visuals.png", this::shareVisuals));
         addTest("share_items", this::test_shareItems);
         addTest("bank_terminal_deposit", this::test_terminalGif);
+        addTest("recipe_images", this::test_recipeImages);
     }
 
     // ---------------------------------------------------------------- fixture
@@ -1018,6 +1019,30 @@ public class DocsScreenshotSuite extends TestSuite {
                 type.getMethod("toggleBookmarkEnabled").invoke(state);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             // ponytail: JEI internals; without JEI there is no list, after a JEI rename the list stays in the picture
+        }
+    }
+
+    /**
+     * BS-300: the recipe export ({@link net.kroia.banksystem.util.BankSystemClientHooks#exportRecipeImages}) writes
+     * every recipe image into the game dir; the Bank Interface's is copied next to the screenshots under the docs name.
+     */
+    TestResult test_recipeImages() {
+        if (fixture == null) return skip(String.valueOf(fixtureProblem));
+        Path game = Gui.onClient(() -> Minecraft.getInstance().gameDirectory.toPath().toAbsolutePath());
+        Path out = game.resolve("recipe_exports/banksystem/recipe_bank_interface_block.png");
+        try {
+            Files.deleteIfExists(out);
+            net.kroia.banksystem.util.BankSystemClientHooks.exportRecipeImages();
+            for (int i = 0; i < 60 && !Files.isRegularFile(out); i++) Gui.waitTicks(10);
+            if (!Files.isRegularFile(out)) return fail("no " + out + " (Bank Interface not registered: a build without CC?)");
+            String root = System.getProperty(Screenshots.ROOT_PROPERTY);
+            Path target = (root != null ? Path.of(root) : game.resolve("screenshots/testkit"))
+                    .resolve("banksystem/recipe-bank-interface-block.png");
+            Files.createDirectories(target.getParent());
+            Files.copy(out, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            return pass(target.toString());
+        } catch (java.io.IOException e) {
+            return fail("recipe image: " + e);
         }
     }
 
