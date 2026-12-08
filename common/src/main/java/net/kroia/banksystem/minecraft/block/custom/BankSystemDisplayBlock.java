@@ -82,6 +82,14 @@ public class BankSystemDisplayBlock extends AbstractDisplayBlock {
         super.onPlace(state, level, pos, oldState, movedByPiston);
     }
 
+    /** The placer becomes the owner of the Lua interface; a placement without a player leaves the block without one. */
+    @Override
+    public void setPlacedBy(Level level, BlockPos pos, BlockState state, @org.jetbrains.annotations.Nullable net.minecraft.world.entity.LivingEntity placer, net.minecraft.world.item.ItemStack stack) {
+        super.setPlacedBy(level, pos, state, placer, stack);
+        if (!level.isClientSide() && level.getBlockEntity(pos) instanceof BankSystemDisplayBlockEntity be)
+            be.setOwner(placer instanceof ServerPlayer player ? player.getUUID() : null);
+    }
+
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos,
                                                Player player, BlockHitResult hit) {

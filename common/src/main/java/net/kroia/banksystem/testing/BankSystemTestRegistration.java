@@ -141,6 +141,8 @@ public class BankSystemTestRegistration {
         TestRegistry.register(new net.kroia.banksystem.testing.tests.UploadHopperWorldTests()); // TK-5 (scenario side)
         if (net.kroia.banksystem.integration.computercraft.ComputerCraftBuild.INCLUDED)
             TestRegistry.register(new net.kroia.banksystem.testing.tests.BankInterfaceTests()); // BS-300 (MASTER_ONLY)
+        TestRegistry.register(new net.kroia.banksystem.testing.tests.BankDisplayLuaTests()); // BS-319 (MASTER_ONLY, plain classes)
+        TestRegistry.register(new net.kroia.banksystem.testing.tests.DisplayDrawingBenchmark()); // BS-319 (on demand)
         // TK-3/TK-4 GUI suite: registered by DevBootstrap on the client only (no loader in the offline JUnit run)
         // Task #108 — admin flag sync against a real LuckPerms, then "LuckPerms removed" phase 1/2.
         // Last: the removed-suite's phase 1 leaves the sync setting on (autotest runs only).
