@@ -64,7 +64,7 @@ public class BankDisplayLuaTests extends TestSuite {
         addTest("canvas_size", this::canvasSize);
         addTest("configure_applies_like_the_packet", this::configure);
         addTest("configure_refuses_foreign_account_and_bad_type", this::configureRefused);
-        addTest("frame_in_client_sync_tag_owner_not", this::syncTag);
+        addTest("frame_in_client_sync_tag_owner_not_refresh_without_frame", this::syncTag);
     }
 
     @Override
@@ -328,6 +328,12 @@ public class BankDisplayLuaTests extends TestSuite {
         client.loadWithComponents(tag, registries); // mc<=1.21.5
         //client.loadWithComponents(net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING, registries, tag)); // mc>=1.21.6
         if (!client.drawing().shown().equals(be.drawing().shown())) return fail("the client did not read the frame");
-        return pass("update tag carries the frame, not the owner");
+        CompoundTag refresh = be.refreshTag(registries);
+        if (refresh.contains("drawFrame")) return fail("a display refresh must not resend the frame");
+        if (!be.getUpdateTag(registries).contains("drawFrame")) return fail("the frame must be back in the update tag after a refresh");
+        client.loadWithComponents(refresh, registries); // mc<=1.21.5
+        //client.loadWithComponents(net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING, registries, refresh)); // mc>=1.21.6
+        if (!client.drawing().shown().equals(be.drawing().shown())) return fail("the client lost its frame on a refresh without one");
+        return pass("update tag carries the frame, not the owner; a refresh leaves the frame out and the client keeps it");
     }
 }
