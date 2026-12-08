@@ -268,16 +268,19 @@ public final class StockMarketBridge {
      * version without investment accounts) is absent; never throws.
      */
     public static void closeInvestmentAccount(int accountNr) {
-        java.util.function.IntConsumer hook = closeInvestmentTestHook;
-        if (hook != null) hook.accept(accountNr);
-        if (!initReflection() || mCloseInvestmentAccount == null) return;
-        Object integ = getIntegration();
-        if (integ == null) return;
-        try {
-            mCloseInvestmentAccount.invoke(integ, accountNr);
-        } catch (Throwable t) {
-            note(t, "closeInvestmentAccount");
-        }
+        // SM-446: a locked bank account must not refuse the system payout of its investment money
+        net.kroia.banksystem.banking.ledger.AccountFreeze.duringSystemClose(accountNr, () -> {
+            java.util.function.IntConsumer hook = closeInvestmentTestHook;
+            if (hook != null) hook.accept(accountNr);
+            if (!initReflection() || mCloseInvestmentAccount == null) return;
+            Object integ = getIntegration();
+            if (integ == null) return;
+            try {
+                mCloseInvestmentAccount.invoke(integ, accountNr);
+            } catch (Throwable t) {
+                note(t, "closeInvestmentAccount");
+            }
+        });
     }
 
     /** BS-282: why the market is closed (a translation key), or null when open / plain pause / unsupported. */

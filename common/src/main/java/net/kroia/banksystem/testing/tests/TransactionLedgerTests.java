@@ -150,6 +150,7 @@ public class TransactionLedgerTests extends TestSuite {
         // BS-317 — investment account ledger types and the close call
         addTest("investment_types_blocked_on_locked_account", this::investmentTypesBlockedWhenLocked);
         addTest("close_investment_called_before_account_delete", this::closeInvestmentBeforeAccountDelete);
+        addTest("close_investment_pays_out_on_locked_account", this::closeInvestmentOnLockedAccount);
         addTest("close_investment_called_before_user_payout", () -> threw(this::closeInvestmentBeforeUserPayout));
     }
 
@@ -224,6 +225,34 @@ public class TransactionLedgerTests extends TestSuite {
             return pass("close call before the delete, 100 + 40 in the BANK_CLOSED row, none on a refused delete");
         } finally {
             net.kroia.banksystem.integration.stockmarket.StockMarketBridge.setCloseInvestmentTestHook(null);
+        }
+    }
+
+    /** SM-446: a locked account does not refuse the INVESTMENT_TO_BANK deposit of the system close; the money is paid out. */
+    private TestResult closeInvestmentOnLockedAccount() {
+        if (!ready()) return fail("live setup missing");
+        int nr = newAccount("LedgerTestCloseLocked", PLAYER);
+        if (nr == ServerBankAccount.INVALID_ACCOUNT_NUMBER) return fail("no account");
+        IServerBank money = manager.getBankAccount(nr).getOrCreateBank(MoneyItem.getItemID());
+        money.deposit(100L);
+        manager.setAccountFrozen(nr, true, LedgerActor.system());
+        var status = new java.util.concurrent.atomic.AtomicReference<net.kroia.banksystem.api.bank.BankStatus>();
+        net.kroia.banksystem.integration.stockmarket.StockMarketBridge.setCloseInvestmentTestHook(a -> {
+            IServerBank b = manager.getBankAccount(a).getBank(MoneyItem.getItemID());
+            var st = TransactionLedger.tagged(LedgerType.INVESTMENT_TO_BANK, null, "close", () -> b.depositAsync(40L)).join();
+            status.set(st);
+            if (st == net.kroia.banksystem.api.bank.BankStatus.SUCCESS)
+                TransactionLedger.INSTANCE.log(a, LedgerType.INVESTMENT_TO_BANK, MoneyItem.getItemID(), 40L, LedgerActor.system(), null, "close");
+        });
+        try {
+            if (!manager.deleteBankAccount(nr)) return fail("delete failed");
+            if (status.get() != net.kroia.banksystem.api.bank.BankStatus.SUCCESS) return fail("system close deposit on a locked account: " + status.get());
+            TransactionLogRecord closed = find(rows(nr), LedgerType.BANK_CLOSED, MoneyItem.getItemID());
+            if (closed == null || closed.amount() != 140L) return fail("BANK_CLOSED row " + closed);
+            return pass("locked account: system INVESTMENT_TO_BANK passed, 100 + 40 in the BANK_CLOSED row");
+        } finally {
+            net.kroia.banksystem.integration.stockmarket.StockMarketBridge.setCloseInvestmentTestHook(null);
+            manager.setAccountFrozen(nr, false, LedgerActor.system());
         }
     }
 
