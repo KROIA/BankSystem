@@ -49,7 +49,8 @@ public class DrawingLayer extends GuiElement {
     protected void render() {
         if (drawing == null)
             return;
-        long start = profiling ? System.nanoTime() : 0;
+        boolean timed = profiling; // read once: the benchmark may switch it on mid-frame
+        long start = timed ? System.nanoTime() : 0;
         DrawFrame frame = drawing.shown();
         ChartSpaceMapper chartMapper = frame.isEmpty() ? null : mapper.get();
         boolean scissored = false;
@@ -70,7 +71,7 @@ public class DrawingLayer extends GuiElement {
         }
         if (scissored)
             disableScissor();
-        if (profiling) {
+        if (timed) {
             profileNanos.addAndGet(System.nanoTime() - start);
             profileFrames.incrementAndGet();
         }
