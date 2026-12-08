@@ -245,7 +245,9 @@ public class DocsWorldShotsSuite extends DocsScreenshotSuite {
     private TestResult test_interfaceSetup() {
         if (fixture == null) return skip(String.valueOf(fixtureProblem));
         if (!Platform.isModLoaded("computercraft")) return skip("needs CC: Tweaked (--extra-mods)");
-        for (String command : List.of("fill 36 -60 -3 56 -52 4 minecraft:air",
+        // the close-up pen would show in the background
+        for (String command : List.of("fill 60 -60 -32 72 -50 -20 minecraft:air", "fill 60 -61 -32 72 -61 -20 minecraft:grass_block",
+                "fill 36 -60 -3 56 -52 4 minecraft:air",
                 "setblock 41 -58 0 minecraft:chest[facing=south]", "setblock 41 -59 0 minecraft:hopper[facing=east]",
                 "setblock 42 -59 0 banksystem:bank_interface_block", "setblock 42 -60 0 minecraft:hopper[facing=east]",
                 "setblock 43 -60 0 minecraft:chest[facing=south]",
@@ -254,8 +256,9 @@ public class DocsWorldShotsSuite extends DocsScreenshotSuite {
             Gui.waitTicks(2);
         }
         Gui.waitTicks(40);
-        return withFov(50, () -> shot("banksystem/bank-interface-setup.png", SCENE, () -> {
-            fly(42.5, -60.0, 5.0, 180, 10);
+        // eye 7 blocks south of the station, 2 above its middle (y -58.5)
+        return withFov(40, () -> shot("banksystem/bank-interface-setup.png", SCENE, () -> {
+            fly(42.5, -56.5 - 1.62, 7.5, 180, 16);
             return null;
         }, null));
     }
