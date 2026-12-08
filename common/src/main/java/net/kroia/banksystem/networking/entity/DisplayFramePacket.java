@@ -53,7 +53,7 @@ public class DisplayFramePacket extends BankSystemNetworkPacket {
         if (!(be.getLevel() instanceof ServerLevel level))
             return;
         // ChunkMap.getPlayers is a public method of the mojmap server classes; recheck when porting to 1.21.2+
-        List<ServerPlayer> players = level.getChunkSource().chunkMap.getPlayers(new ChunkPos(be.getBlockPos()), false);
+        List<ServerPlayer> players = level.getChunkSource().chunkMap.getPlayers(new ChunkPos(be.getBlockPos().getX() >> 4, be.getBlockPos().getZ() >> 4), false);
         if (!players.isEmpty())
             new DisplayFramePacket(be.getBlockPos(), frame).sendToClients(players);
     }
