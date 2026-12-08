@@ -37,6 +37,15 @@ public class BankSystemClientHooks {
         });
     }
 
+    /** A drawing frame arrived for the display at {@code pos} (BS-319). */
+    public static void applyDisplayFrame(net.minecraft.core.BlockPos pos, net.kroia.banksystem.integration.computercraft.drawing.DrawFrame frame) {
+        Minecraft.getInstance().execute(() -> {
+            if (Minecraft.getInstance().level != null
+                    && Minecraft.getInstance().level.getBlockEntity(pos) instanceof net.kroia.banksystem.integration.computercraft.drawing.DrawingHost host)
+                host.applyFrame(frame);
+        });
+    }
+
     /** Opens the settings screen of a computer block (Bank Interface, Market Interface). */
     public static void openInterfaceSettingsScreen(net.minecraft.core.BlockPos pos,
             java.util.List<net.kroia.banksystem.integration.computercraft.settings.OpenInterfaceSettingsPacket.Account> accounts,

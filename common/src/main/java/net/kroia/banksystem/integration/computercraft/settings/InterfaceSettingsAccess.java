@@ -44,7 +44,7 @@ public final class InterfaceSettingsAccess {
             if (!allowed)
                 return CompletableFuture.completedFuture((List<BankAccountData>) null);
             return accountsOf(holder.owner());
-        }).thenAccept(accounts -> sp.getServer().execute(() -> {
+        }).thenAccept(accounts -> net.kroia.modutilities.UtilitiesPlatform.getServer().execute(() -> {
             if (accounts == null) {
                 PlayerCompat.sendMessage(sp, Component.translatable(OWNER_ONLY_KEY), true);
                 return;
@@ -82,7 +82,7 @@ public final class InterfaceSettingsAccess {
             return CompletableFuture.completedFuture(false);
         return mayEdit(player.getUUID(), holder).thenCompose(allowed -> {
             CompletableFuture<Boolean> done = new CompletableFuture<>();
-            player.getServer().execute(() -> {
+            net.kroia.modutilities.UtilitiesPlatform.getServer().execute(() -> {
                 if (allowed && player.level().getBlockEntity(pos) == holder) {
                     holder.setSettings(sanitize(holder, incoming));
                     done.complete(true);

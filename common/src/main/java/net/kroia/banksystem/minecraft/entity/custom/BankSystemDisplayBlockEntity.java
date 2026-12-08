@@ -7,6 +7,15 @@ import net.kroia.banksystem.api.bankmanager.ISyncServerBankManager;
 import net.kroia.banksystem.banking.clientdata.BankAccountData;
 import net.kroia.banksystem.banking.clientdata.BankData;
 import net.kroia.banksystem.data.filter.EqualityFilter;
+import net.kroia.banksystem.integration.computercraft.BankDisplayHost;
+import net.kroia.banksystem.integration.computercraft.BankDisplayLogic;
+import net.kroia.banksystem.integration.computercraft.ComputerCraftSupport;
+import net.kroia.banksystem.integration.computercraft.drawing.ChartSpaceMapper;
+import net.kroia.banksystem.integration.computercraft.drawing.DisplayDrawing;
+import net.kroia.banksystem.integration.computercraft.drawing.DrawFrame;
+import net.kroia.banksystem.integration.computercraft.drawing.DrawingLayer;
+import net.kroia.banksystem.networking.entity.DisplayFramePacket;
+import org.jetbrains.annotations.Nullable;
 import net.kroia.banksystem.data.table.record.BalanceHistoryRecord;
 import net.kroia.banksystem.minecraft.entity.BankSystemEntities;
 import net.kroia.banksystem.networking.BankSystemNetworking;
@@ -38,7 +47,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 
-public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity {
+public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity implements BankDisplayHost {
 
     // Labels set on the server side render in the server language (English on a dedicated server).
     private static final String PREFIX = "gui.banksystem.display.";
@@ -125,6 +134,13 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity {
     private int tickCounter = 0;
     private boolean pendingRebuild = false;
 
+    // ── Lua / drawing state (BS-319) ──
+
+    private @Nullable UUID owner = null;
+    private final DisplayDrawing drawing = new DisplayDrawing(ComputerCraftSupport.DISPLAY_LIMITS);
+    private final BankDisplayLogic logic = new BankDisplayLogic(this);
+    private @Nullable DrawingLayer drawingLayer;
+
     // ── Balance overview state ──
 
     private int slotCount = 0;
@@ -160,6 +176,71 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity {
     }
 
     // ── Public API ──
+
+    /** Set when the block is placed: the placing player, or null (a machine, /setblock) which leaves the block without an owner. */
+    public void setOwner(@Nullable UUID owner) {
+        this.owner = owner;
+        setChanged();
+    }
+
+    public BankDisplayLogic getLogic() { return logic; }
+
+    // ── BankDisplayHost (Lua side): a multi-block screen answers with its controller ──
+
+    private BankSystemDisplayBlockEntity target() {
+        return getControllerEntity() instanceof BankSystemDisplayBlockEntity ctrl ? ctrl : this;
+    }
+
+    @Override public BlockEntity blockEntity() { return this; }
+    @Override public @Nullable UUID owner() { return owner; }
+    @Override public DisplayDrawing drawing() { return target().drawing; }
+    @Override public DisplayType displayType() { return target().displayType; }
+    @Override public int accountNumber() { return target().accountNumber; }
+
+    @Override
+    public int[] canvasSize() {
+        BankSystemDisplayBlockEntity t = target();
+        return new int[]{Math.max(1, t.groupWidth) * DISPLAY_CONFIG.virtualWidth(), Math.max(1, t.groupHeight) * DISPLAY_CONFIG.virtualHeight()};
+    }
+
+    /** Called on the script's thread: the frame is stored and sent from the server thread. */
+    @Override
+    public void sendFrame(DrawFrame frame) {
+        BankSystemDisplayBlockEntity t = target();
+        runOnServerThread(() -> {
+            t.setChanged();
+            DisplayFramePacket.sendToTracking(t, frame);
+        });
+    }
+
+    @Override
+    public void applyFrame(DrawFrame frame) {
+        if (drawing.setShown(frame) && drawingLayer != null)
+            drawingLayer.invalidate();
+    }
+
+    @Override
+    public void applyConfig(DisplayType type, int account) {
+        BankSystemDisplayBlockEntity t = target();
+        runOnServerThread(() -> t.setConfig(type, account));
+    }
+
+    private void runOnServerThread(Runnable action) {
+        if (level == null || level.getServer() == null || level.getServer().isSameThread())
+            action.run();
+        else
+            level.getServer().execute(action);
+    }
+
+    private @Nullable ChartSpaceMapper chartMapper() {
+        return displayType == DisplayType.BALANCE_HISTORY && historyChart != null ? historyChart.asChartSpaceMapper() : null;
+    }
+
+    private static void addDrawingLayer(Gui gui, int w, int h) {
+        DrawingLayer layer = new DrawingLayer();
+        layer.setBounds(0, 0, w, h);
+        gui.addElement(layer);
+    }
 
     public DisplayType getDisplayType() { return displayType; }
     public int getAccountNumber() { return accountNumber; }
@@ -216,18 +297,18 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity {
     @Override
     public ContentBuilder getContentBuilder() {
         return switch (displayType) {
-            case NONE -> BankSystemDisplayBlockEntity::buildUnconfiguredUI;
+            case NONE -> (gui, w, h) -> { buildUnconfiguredUI(gui, w, h); addDrawingLayer(gui, w, h); };
             case BALANCE_OVERVIEW -> {
                 int count = queryItemCount();
                 if (count > 0) slotCount = count;
                 final int c = slotCount;
-                yield (gui, w, h) -> buildBalanceOverview(gui, w, h, c);
+                yield (gui, w, h) -> { buildBalanceOverview(gui, w, h, c); addDrawingLayer(gui, w, h); };
             }
             case BALANCE_HISTORY -> {
                 final int[] outColors = legendOutlineColors;
                 final int[] bgColors = legendBgColors;
                 final boolean[] vis = legendVisible;
-                yield (gui, w, h) -> buildBalanceHistory(gui, w, h, outColors, bgColors, vis);
+                yield (gui, w, h) -> { buildBalanceHistory(gui, w, h, outColors, bgColors, vis); addDrawingLayer(gui, w, h); };
             }
         };
     }
@@ -249,6 +330,12 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity {
     @Override
     protected void wireCallbacks(Gui gui) {
         clearGuiReferences();
+        for (var el : gui.getElements()) {
+            if (el instanceof DrawingLayer layer) {
+                drawingLayer = layer;
+                layer.bind(drawing, this::chartMapper);
+            }
+        }
         switch (displayType) {
             case BALANCE_OVERVIEW -> wireOverviewCallbacks(gui);
             case BALANCE_HISTORY -> wireHistoryCallbacks(gui);
@@ -295,6 +382,7 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity {
     protected void saveCustomData(CompoundTag tag, HolderLookup.Provider registries) {
         tag.putString("displayType", displayType.getId());
         tag.putInt("accountNumber", accountNumber);
+        drawing.shown().save(tag);
 
         if (displayType == DisplayType.BALANCE_OVERVIEW) {
             saveOverviewData(tag, registries);
@@ -311,6 +399,7 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity {
         if (tag.contains("accountNumber")) {
             accountNumber = NbtCompat.getInt(tag, "accountNumber");
         }
+        drawing.setShown(DrawFrame.load(tag));
         loadOverviewData(tag, registries);
         loadHistoryData(tag, registries);
     }
@@ -320,8 +409,15 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity {
     @Override // mc>=1.21.6
     protected void loadAdditional(net.minecraft.world.level.storage.ValueInput input) { DisplayType oldType = displayType; int oldAccount = accountNumber; int oldSlotCount = slotCount; super.loadAdditional(input); afterLoad(net.kroia.modutilities.NbtCompat.readAll(input), input.lookup(), oldType, oldAccount, oldSlotCount); } // mc>=1.21.6
 
+    // The owner is written by saveAdditional only: the client update tag (writeState) does not carry it.
+    //@Override // mc<=1.21.5
+    //protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) { super.saveAdditional(tag, registries); if (owner != null) NbtCompat.putUUID(tag, "Owner", owner); } // mc<=1.21.5
+    @Override // mc>=1.21.6
+    protected void saveAdditional(net.minecraft.world.level.storage.ValueOutput output) { super.saveAdditional(output); if (owner != null) { CompoundTag tag = new CompoundTag(); NbtCompat.putUUID(tag, "Owner", owner); net.kroia.modutilities.NbtCompat.writeAll(output, tag); } } // mc>=1.21.6
+
     /** Client controller refresh after the base class loaded the tag (version-neutral part of loadAdditional). */
     private void afterLoad(CompoundTag tag, HolderLookup.Provider registries, DisplayType oldType, int oldAccount, int oldSlotCount) {
+        if (tag.contains("Owner")) owner = NbtCompat.getUUID(tag, "Owner"); // saved with the block, never in the client sync tag
         if (level != null && level.isClientSide() && isController()) {
             // Re-load pending data: super.loadAdditional calls buildAndInitGui→wireCallbacks
             // →applyPendingState which consumes it, then gui.deserializeTree replaces all
@@ -346,6 +442,7 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity {
     // ── Internal helpers ──
 
     private void clearGuiReferences() {
+        drawingLayer = null;
         overviewAccountLabel = null;
         overviewIcons.clear();
         overviewLabels.clear();
