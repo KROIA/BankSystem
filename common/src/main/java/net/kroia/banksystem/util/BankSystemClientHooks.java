@@ -113,7 +113,7 @@ public class BankSystemClientHooks {
                     .resolve("recipe_exports/banksystem");
 
             int successCount = 0;
-            int totalRecipes = 50;
+            int totalRecipes = 51;
 
             // 1. Software
             if (RecipeImageExporter.exportShapedRecipe(
@@ -214,6 +214,16 @@ public class BankSystemClientHooks {
                            'T', "banksystem:bank_transmitter_module", 'C', "minecraft:comparator"),
                     "banksystem:bank_upload_block",
                     outputDir.resolve("recipe_bank_upload_block.png")))
+                successCount++;
+
+            // 13. Bank Interface Block (CC builds only; fails quietly when the block is not registered)
+            if (RecipeImageExporter.exportShapedRecipe(
+                    new String[]{"IYI", "THR", "ICI"},
+                    Map.of('I', "minecraft:iron_nugget", 'Y', "banksystem:metal_case_block",
+                           'T', "banksystem:bank_transmitter_module", 'H', "minecraft:hopper",
+                           'R', "banksystem:bank_receiver_module", 'C', "banksystem:circuit_board"),
+                    "banksystem:bank_interface_block",
+                    outputDir.resolve("recipe_bank_interface_block.png")))
                 successCount++;
 
             // === Money conversion recipes ===
