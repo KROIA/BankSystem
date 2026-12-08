@@ -147,6 +147,9 @@ public class BalanceHistoryChart extends GuiElement {
 
     /** BS-317: Space fits only the value axis (see {@link #setSpaceFitsValueAxisOnly}). */
     private boolean spaceFitsValueAxisOnly = false;
+    /** SM-441: when true the value axis may go below 0 (losses) and a zero line is drawn. Default false. */
+    private boolean allowNegativeValues = false;
+    private static final int COLOR_ZERO_LINE = 0xFFDDDDDD;
 
     public BalanceHistoryChart() {
         setTextFontScale(0.8f);
@@ -518,8 +521,9 @@ public class BalanceHistoryChart extends GuiElement {
 
         viewWidth = timeRange;
         viewX = minTime;
-        viewHeight = valRange * 1.2;
-        viewY = Math.max(-viewHeight * 0.05, minVal - valRange * 0.1);
+        double[] fit = fitValueAxis(minVal, maxVal, allowNegativeValues);
+        viewHeight = fit[1];
+        viewY = fit[0];
         clampView();
         markDirty();
         fireViewChanged();
@@ -563,8 +567,9 @@ public class BalanceHistoryChart extends GuiElement {
         if (valRange <= 0) valRange = 100;
         viewX = fromMs;
         viewWidth = toMs - fromMs;
-        viewHeight = valRange * 1.2;
-        viewY = Math.max(-viewHeight * 0.05, minVal - valRange * 0.1);
+        double[] fit = fitValueAxis(minVal, maxVal, allowNegativeValues);
+        viewHeight = fit[1];
+        viewY = fit[0];
         clampView();
         markDirty();
         fireViewChanged();
@@ -584,11 +589,37 @@ public class BalanceHistoryChart extends GuiElement {
      * @return {@code {viewY, viewHeight}} for data between {@code minVal} and {@code maxVal}
      */
     public static double[] fitValueAxis(double minVal, double maxVal) {
+        return fitValueAxis(minVal, maxVal, false);
+    }
+
+    /**
+     * Like {@link #fitValueAxis(double, double)}; with {@code allowNegative} the range always includes 0 and the lower
+     * edge may go below 0, so losses are visible.
+     */
+    public static double[] fitValueAxis(double minVal, double maxVal, boolean allowNegative) {
+        if (allowNegative) {
+            minVal = Math.min(minVal, 0);
+            maxVal = Math.max(maxVal, 0);
+        }
         double valRange = maxVal - minVal;
         if (valRange <= 0) valRange = 100;
         double height = valRange * 1.2;
-        return new double[]{Math.max(-height * 0.05, minVal - valRange * 0.1), height};
+        double y = minVal - valRange * 0.1;
+        return new double[]{allowNegative ? y : Math.max(-height * 0.05, y), height};
     }
+
+    /**
+     * SM-441: lets the value axis include negative values (a profit chart with losses) and draws a line at 0. Default
+     * false (balance charts never go below 0).
+     */
+    public void setAllowNegativeValues(boolean allow) {
+        this.allowNegativeValues = allow;
+        clampView();
+        markDirty();
+    }
+
+    /** @return true if the value axis may include negative values */
+    public boolean isAllowNegativeValues() { return allowNegativeValues; }
 
     /**
      * BS-317: fits viewY / viewHeight to the visible series inside [viewX, viewX + viewWidth] (the last point before
@@ -616,7 +647,7 @@ public class BalanceHistoryChart extends GuiElement {
             }
         }
         if (!hasData) return;
-        double[] fit = fitValueAxis(minVal, maxVal);
+        double[] fit = fitValueAxis(minVal, maxVal, allowNegativeValues);
         viewY = fit[0];
         viewHeight = fit[1];
         clampView();
@@ -720,6 +751,10 @@ public class BalanceHistoryChart extends GuiElement {
             localMaxWidth = Math.max(localMaxWidth, textWidth);
             drawText(label, canvasRect.x + canvasRect.width + 5, yPos - getTextHeight() / 2);
             drawRect(canvasRect.x, yPos, canvasRect.width, 1, COLOR_GRID);
+        }
+        if (allowNegativeValues && viewY < 0 && topValue > 0) {
+            // the zero line: the border between profit and loss
+            drawRect(canvasRect.x, toCanvasSpaceY(0), canvasRect.width, 1, COLOR_ZERO_LINE);
         }
         scissorResume();
         maxValueLabelWidth = localMaxWidth + 10;
@@ -1020,8 +1055,10 @@ public class BalanceHistoryChart extends GuiElement {
             }
         }
 
-        double minY = -viewHeight * 0.05;
-        if (viewY < minY) viewY = minY;
+        if (!allowNegativeValues) {
+            double minY = -viewHeight * 0.05;
+            if (viewY < minY) viewY = minY;
+        }
     }
 
     // ── Coordinate conversion ──
@@ -1047,6 +1084,8 @@ public class BalanceHistoryChart extends GuiElement {
     // ── Formatting ──
 
     private String formatValue(double value) {
+        if (Math.abs(value) < 0.005) value = 0; // no "-0.00" from rounding noise
+        if (value < 0) return "-" + formatValue(-value);
         if (value >= 1_000_000_000) return String.format(Locale.ROOT, "%.1fB", value / 1_000_000_000);
         else if (value >= 1_000_000) return String.format(Locale.ROOT, "%.1fM", value / 1_000_000);
         else if (value >= 1_000) return String.format(Locale.ROOT, "%.1fk", value / 1_000);

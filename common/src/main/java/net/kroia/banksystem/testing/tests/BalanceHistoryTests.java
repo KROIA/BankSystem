@@ -72,6 +72,7 @@ public class BalanceHistoryTests extends TestSuite {
         addTest("chart_single_point_fit_gets_min_span", this::chart_single_point_fit_gets_min_span);
         addTest("chart_zoom_out_capped_at_max_span", this::chart_zoom_out_capped_at_max_span);
         addTest("chart_value_axis_fit", this::chart_value_axis_fit); // BS-317
+        addTest("chart_value_axis_fit_negative", this::chart_value_axis_fit_negative); // SM-441
     }
 
     /** BS-317: the value-axis fit used by the Space option: data 100..200 gets 10 % below and 20 % total headroom; flat data gets a 100 range. */
@@ -84,6 +85,20 @@ public class BalanceHistoryTests extends TestSuite {
                 && Math.abs(low[0] + 3) < 1e-9; // never below -5 % of the height
         return assertTrue("fit " + java.util.Arrays.toString(a) + " / " + java.util.Arrays.toString(flat)
                 + " / " + java.util.Arrays.toString(low), ok);
+    }
+
+    /** SM-441: with negative values allowed the fit includes losses and the 0 line; the default fit is unchanged. */
+    private TestResult chart_value_axis_fit_negative() {
+        double[] loss = BalanceHistoryChart.fitValueAxis(-50, 100, true); // range 150: -65 .. 115
+        double[] onlyLoss = BalanceHistoryChart.fitValueAxis(-40, -10, true); // includes 0: range 40
+        double[] gain = BalanceHistoryChart.fitValueAxis(20, 80, true); // includes 0: range 80
+        double[] legacy = BalanceHistoryChart.fitValueAxis(-50, 100); // clamped near 0, as before
+        boolean ok = Math.abs(loss[0] + 65) < 1e-9 && Math.abs(loss[1] - 180) < 1e-9
+                && onlyLoss[0] < -40 && onlyLoss[0] + onlyLoss[1] > 0
+                && gain[0] < 0 && gain[0] + gain[1] > 80
+                && legacy[0] > -20;
+        return assertTrue("fit " + java.util.Arrays.toString(loss) + " / " + java.util.Arrays.toString(onlyLoss)
+                + " / " + java.util.Arrays.toString(gain) + " / " + java.util.Arrays.toString(legacy), ok);
     }
 
     // -------------------------------------------------------------------------
