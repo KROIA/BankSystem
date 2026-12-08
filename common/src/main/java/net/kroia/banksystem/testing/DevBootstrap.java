@@ -39,6 +39,7 @@ public final class DevBootstrap {
             if (dev.architectury.platform.Platform.getEnvironment() == dev.architectury.utils.Env.CLIENT) {
                 TestRegistry.register(new net.kroia.banksystem.testing.tests.AccountSelectionGuiTests());
                 TestRegistry.register(new net.kroia.banksystem.testing.tests.PayoutEditGuiTests()); // BS-293
+                TestRegistry.register(new net.kroia.banksystem.testing.tests.InterfaceSettingsGuiTests()); // BS-318
                 // BS-288/BS-291: docs screenshots, on demand (--only banksystem/bs_docs_shots)
                 TestRegistry.register(new net.kroia.banksystem.testing.tests.DocsScreenshotSuite());
                 TestRegistry.register(new net.kroia.banksystem.testing.tests.DocsWorldShotsSuite());

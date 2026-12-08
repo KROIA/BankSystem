@@ -8,6 +8,7 @@ import net.kroia.banksystem.api.ledger.LedgerType;
 import net.kroia.banksystem.banking.BankPermission;
 import net.kroia.banksystem.banking.clientdata.BankData;
 import net.kroia.banksystem.banking.ledger.TransactionLedger;
+import net.kroia.banksystem.integration.computercraft.settings.InterfaceRight;
 import net.kroia.banksystem.minecraft.item.custom.money.MoneyItem;
 import net.kroia.banksystem.util.BankBlockTransfer;
 import net.kroia.banksystem.util.ItemID;
@@ -44,9 +45,9 @@ public final class BankInterfaceLogic {
 
     // ---------------------------------------------------------------- reads
 
-    /** accounts() -> { {nr, name, type}, ... } */
+    /** accounts() -> { {nr, name, type}, ... }: the owner's accounts this block exposes */
     public CompletableFuture<Object[]> accounts() {
-        return LuaResult.run(host.owner(), () -> LuaAccounts.list(host.owner()));
+        return LuaResult.run(host.owner(), () -> LuaAccounts.list(host.owner(), host.settings()::isExposed));
     }
 
     /** items(search) -> { {id, item, label, tooltip = {line, ...}}, ... }: the bank items whose name contains search */
@@ -61,6 +62,7 @@ public final class BankInterfaceLogic {
     /** balance(account, item) -> the free (unlocked) balance; item is an ItemID number, a registry name or "money" */
     public CompletableFuture<Object[]> balance(int account, Object item) {
         return LuaResult.run(host.owner(), () -> {
+            host.settings().check(account, InterfaceRight.READ);
             ItemID id = item(item);
             return LuaAccounts.member(host.owner(), account)
                     .thenCompose(acc -> acc.getBankDataAsync(id))
@@ -70,7 +72,9 @@ public final class BankInterfaceLogic {
 
     /** balances(account) -> { {id, item, label, balance}, ... }: one row per bank item, so variants stay apart */
     public CompletableFuture<Object[]> balances(int account) {
-        return LuaResult.run(host.owner(), () -> LuaAccounts.member(host.owner(), account)
+        return LuaResult.run(host.owner(), () -> {
+            host.settings().check(account, InterfaceRight.READ);
+            return LuaAccounts.member(host.owner(), account)
                 .thenCompose(IAsyncBankAccount::getBankDataAsync)
                 .thenApply(list -> {
                     List<Map<String, Object>> rows = new ArrayList<>();
@@ -81,7 +85,8 @@ public final class BankInterfaceLogic {
                             rows.add(row);
                         }
                     return LuaResult.array(rows);
-                }));
+                });
+        });
     }
 
     // ---------------------------------------------------------------- deposit
@@ -92,6 +97,7 @@ public final class BankInterfaceLogic {
      */
     public CompletableFuture<Object[]> deposit(int account, @Nullable Object item, @Nullable Double amount) {
         return LuaResult.run(host.owner(), () -> {
+            host.settings().check(account, InterfaceRight.DEPOSIT);
             Predicate<ItemStack> filter = item == null ? stack -> true : LuaItems.filter(item);
             long limit = amount == null ? Long.MAX_VALUE : count(amount);
             return LuaAccounts.require(host.owner(), account, BankPermission.DEPOSIT).thenCompose(acc -> {
@@ -127,6 +133,7 @@ public final class BankInterfaceLogic {
      * Money is withdrawn as money items, like the Download block does it. */
     public CompletableFuture<Object[]> withdraw(int account, Object item, double amount) {
         return LuaResult.run(host.owner(), () -> {
+            host.settings().check(account, InterfaceRight.WITHDRAW);
             ItemID id = item(item);
             long count = count(amount);
             if (count > Integer.MAX_VALUE)
@@ -143,11 +150,12 @@ public final class BankInterfaceLogic {
     // ---------------------------------------------------------------- transfer
 
     /**
-     * transfer(from, to, item, amount): the owner needs WITHDRAW on {@code from}; {@code to} may be any existing account,
+     * transfer(from, to, item, amount): the block needs TRANSFER and the owner WITHDRAW on {@code from}; {@code to} may be any existing account,
      * as for a player's own transfer. Same checks as ISyncServerBank.transfer (balance, frozen accounts).
      */
     public CompletableFuture<Object[]> transfer(int from, int to, Object item, double amount) {
         return LuaResult.run(host.owner(), () -> {
+            host.settings().check(from, InterfaceRight.TRANSFER);
             ItemID id = item(item);
             if (!(amount > 0) || Double.isInfinite(amount))
                 throw new LuaFailure("amount must be positive");
