@@ -37,6 +37,18 @@ public class BankSystemClientHooks {
         });
     }
 
+    /** Opens the settings screen of a computer block (Bank Interface, Market Interface). */
+    public static void openInterfaceSettingsScreen(net.minecraft.core.BlockPos pos,
+            java.util.List<net.kroia.banksystem.integration.computercraft.settings.OpenInterfaceSettingsPacket.Account> accounts,
+            net.kroia.banksystem.integration.computercraft.settings.InterfaceSettings settings) {
+        Minecraft.getInstance().execute(() -> {
+            if (Minecraft.getInstance().level != null
+                    && Minecraft.getInstance().level.getBlockEntity(pos) instanceof net.kroia.banksystem.integration.computercraft.settings.InterfaceSettingsHolder holder)
+                net.kroia.modutilities.gui.client.ClientCompat.setScreen(
+                        new net.kroia.banksystem.integration.computercraft.settings.InterfaceSettingsScreen(pos, holder, accounts, settings));
+        });
+    }
+
     public static void openStamperBindScreen(net.minecraft.core.BlockPos pos,
             java.util.List<net.kroia.banksystem.networking.entity.OpenStamperBindScreenPacket.Entry> entries) {
         Minecraft.getInstance().execute(() ->
