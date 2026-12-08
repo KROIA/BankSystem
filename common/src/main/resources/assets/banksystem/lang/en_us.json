@@ -366,6 +366,8 @@
   "gui.banksystem.display.status_items": "Status: %s items",
   "gui.banksystem.display.being_edited": "Display is being edited by another player.",
   "gui.banksystem.interface_settings.title.bank_interface": "Bank Interface Settings",
+  "gui.banksystem.interface_settings.account": "Account",
+  "gui.banksystem.interface_settings.not_exposed_tooltip": "This account will not be available to scripts.",
   "gui.banksystem.interface_settings.exposed": "Exposed",
   "gui.banksystem.interface_settings.right.deposit": "Deposit",
   "gui.banksystem.interface_settings.right.withdraw": "Withdraw",

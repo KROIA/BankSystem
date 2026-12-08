@@ -430,11 +430,12 @@ public class BankInterfaceTests extends TestSuite {
     private TestResult readOnly() {
         BankInterfaceBlockEntity be = bareBlock(OWNER);
         be.settings().set(full, java.util.List.of(InterfaceRight.READ));
+        double before = manager.getBankAccount(full).getBank(diamond) == null ? 0 : balanceOf(full, diamond); // the shared account keeps earlier tests' diamonds
         fund(full, diamond, 1000);
         be.input().setItem(0, new ItemStack(Items.DIAMOND, 2));
         BankInterfaceLogic l = be.getLogic();
         Object[] bal = call(l.balance(full, "minecraft:diamond"));
-        if (bal.length != 1 || !Double.valueOf(10.0).equals(bal[0])) return fail("balance answered " + java.util.Arrays.toString(bal));
+        if (bal.length != 1 || !Double.valueOf(before + 10.0).equals(bal[0])) return fail("balance answered " + java.util.Arrays.toString(bal));
         Object[] list = call(l.accounts());
         if (list.length != 1 || !(list[0] instanceof java.util.Map<?, ?> t) || t.size() != 1) return fail("accounts() answered " + java.util.Arrays.deepToString(list));
         if (!isError(call(l.deposit(full, null, null)), "this block does not allow deposit on account " + full)) return fail("deposit read-only");
@@ -442,7 +443,7 @@ public class BankInterfaceTests extends TestSuite {
         if (!isError(call(l.transfer(full, stranger, "minecraft:diamond", 1)), "this block does not allow transfer on account " + full)) return fail("transfer read-only");
         TestResult r = assertEquals("input untouched", 2, count(be.input(), Items.DIAMOND));
         if (!r.passed()) return r;
-        return assertEquals("balance untouched", 10.0, balanceOf(full, diamond));
+        return assertEquals("balance untouched", before + 10.0, balanceOf(full, diamond));
     }
 
     /** Each of deposit / withdraw / transfer works only with its own right (the owner holds every account right here). */

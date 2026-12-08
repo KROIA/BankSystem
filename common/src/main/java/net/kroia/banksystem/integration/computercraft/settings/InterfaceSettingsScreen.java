@@ -28,6 +28,9 @@ public class InterfaceSettingsScreen extends BankSystemGuiScreen {
     private static final String PREFIX = "gui." + BankSystemMod.MOD_ID + ".interface_settings.";
     private static final int COLUMN_WIDTH = 64;
     private static final int ROW_HEIGHT = 20;
+    private static final int NAME_MIN_WIDTH = 150;
+    private static final int ROW_NOT_EXPOSED = 0x55E04040; // light, translucent red
+    private static final int ROW_EXPOSED = 0x5540C060;     // light, translucent green
 
     private final BlockPos blockPos;
     private final List<InterfaceRight> rights;
@@ -36,6 +39,7 @@ public class InterfaceSettingsScreen extends BankSystemGuiScreen {
     private final Map<InterfaceLimit, TextBox> limitBoxes = new java.util.LinkedHashMap<>();
 
     private final Label titleLabel;
+    private final Label accountHeader;
     private final Label[] headers;
     private final VerticalListView listView;
     private final Button saveButton;
@@ -51,6 +55,8 @@ public class InterfaceSettingsScreen extends BankSystemGuiScreen {
         titleLabel.setAlignment(GuiElement.Alignment.CENTER);
         addElement(titleLabel);
 
+        accountHeader = new Label(Component.translatable(PREFIX + "account").getString());
+        addElement(accountHeader);
         headers = new Label[rights.size() + 1];
         headers[0] = new Label(Component.translatable(PREFIX + "exposed").getString());
         for (int i = 0; i < rights.size(); i++)
@@ -92,12 +98,13 @@ public class InterfaceSettingsScreen extends BankSystemGuiScreen {
     @Override
     protected void updateLayout(Gui gui) {
         int p = 8;
-        int w = Math.min(getWidth() - 2 * p, 340 + COLUMN_WIDTH * Math.max(0, rights.size() - 3));
+        int w = Math.min(getWidth() - 2 * p, NAME_MIN_WIDTH + COLUMN_WIDTH * headers.length + 60);
         int x = (getWidth() - w) / 2;
         int y = p;
         titleLabel.setBounds(x, y, w, 18);
         y += 24;
         int nameW = w - COLUMN_WIDTH * headers.length;
+        accountHeader.setBounds(x + 4, y, Math.max(0, nameW - 4), 14);
         for (int i = 0; i < headers.length; i++)
             headers[i].setBounds(x + nameW + i * COLUMN_WIDTH, y, COLUMN_WIDTH, 14);
         y += 16;
@@ -109,7 +116,8 @@ public class InterfaceSettingsScreen extends BankSystemGuiScreen {
             e.getValue().setBounds(x + w / 2, y, w / 2, ROW_HEIGHT);
             y += ROW_HEIGHT + 4;
         }
-        saveButton.setBounds(x, y, w, 22);
+        int saveW = w / 2;
+        saveButton.setBounds(x + (w - saveW) / 2, y, saveW, 22);
     }
 
     private void onSave() {
@@ -132,12 +140,18 @@ public class InterfaceSettingsScreen extends BankSystemGuiScreen {
         Row(int account, String name, java.util.Set<InterfaceRight> current) {
             super(0, 0, 100, ROW_HEIGHT);
             this.account = account;
-            setEnableBackground(false);
+            setEnableBackground(true);
+            setHoverTooltipSupplier(() -> exposed.isChecked() ? "" : Component.translatable(PREFIX + "not_exposed_tooltip").getString());
             setEnableOutline(false);
             nameLabel = new Label(name);
+            nameLabel.setEllipsisEnabled(true);
             addChild(nameLabel);
             exposed.setChecked(!current.isEmpty());
-            exposed.setOnUnchecked(() -> boxes.values().forEach(b -> b.setChecked(false)));
+            setBackgroundColor(exposed.isChecked() ? ROW_EXPOSED : ROW_NOT_EXPOSED);
+            exposed.setOnStateChanged(on -> {
+                setBackgroundColor(on ? ROW_EXPOSED : ROW_NOT_EXPOSED);
+                if (!on) boxes.values().forEach(b -> b.setChecked(false));
+            });
             addChild(exposed);
             for (InterfaceRight right : rights) {
                 CheckBox box = new CheckBox("");
