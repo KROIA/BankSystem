@@ -28,6 +28,17 @@ public final class DrawingLogic {
         });
     }
 
+    /** getId() -> "x,y,z" of the whole screen, the same for every block of one display */
+    public Object[] getId() {
+        return run(() -> new Object[]{id()});
+    }
+
+    /** The display id without the enabled check (peripheral equality). */
+    public String id() {
+        var pos = host.displayPos();
+        return pos.getX() + "," + pos.getY() + "," + pos.getZ();
+    }
+
     /** drawLine(x1, y1, x2, y2, color [, space]) */
     public Object[] drawLine(double x1, double y1, double x2, double y2, double color, @Nullable String space) {
         return run(() -> { host.drawing().drawLine(x1, y1, x2, y2, color, space); return LuaResult.ok(true); });
@@ -57,9 +68,8 @@ public final class DrawingLogic {
     }
 
     private Object[] run(Supplier<Object[]> body) {
-        String refusal = ComputerCraftSupport.refusal(host.owner());
-        if (refusal != null)
-            return LuaResult.error(refusal);
+        if (!ComputerCraftSupport.isEnabled())
+            return LuaResult.error(ComputerCraftSupport.ERR_DISABLED);
         try {
             return body.get();
         } catch (LuaFailure e) {
