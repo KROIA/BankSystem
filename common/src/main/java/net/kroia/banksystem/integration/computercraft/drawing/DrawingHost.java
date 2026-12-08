@@ -1,9 +1,7 @@
 package net.kroia.banksystem.integration.computercraft.drawing;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import org.jetbrains.annotations.Nullable;
-
-import java.util.UUID;
 
 /**
  * A display block entity with the shared drawing interface. The Lua side ({@link DrawingLogic}) reaches the display
@@ -14,8 +12,8 @@ public interface DrawingHost {
 
     BlockEntity blockEntity();
 
-    /** The player who placed the block, or null when it was placed without one. */
-    @Nullable UUID owner();
+    /** The position of the whole screen (its controller): the same for every block of one display. Drawing needs no owner. */
+    BlockPos displayPos();
 
     /** The drawing state of the whole screen. */
     DisplayDrawing drawing();
