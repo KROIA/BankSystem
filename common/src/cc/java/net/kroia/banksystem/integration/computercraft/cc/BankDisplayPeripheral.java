@@ -5,10 +5,8 @@ import dan200.computercraft.api.lua.LuaException;
 import dan200.computercraft.api.lua.LuaFunction;
 import dan200.computercraft.api.lua.MethodResult;
 import dan200.computercraft.api.peripheral.IComputerAccess;
-import dan200.computercraft.api.peripheral.IPeripheral;
 import net.kroia.banksystem.integration.computercraft.drawing.DrawingLogic;
 import net.kroia.banksystem.minecraft.entity.custom.BankSystemDisplayBlockEntity;
-import org.jetbrains.annotations.Nullable;
 
 /**
  * Lua face of the Bank Display block, type "bank_display": the shared drawing methods of {@link DrawingPeripheral} plus the
@@ -26,11 +24,6 @@ public final class BankDisplayPeripheral extends DrawingPeripheral {
     @Override
     public String getType() {
         return "bank_display";
-    }
-
-    @Override
-    public boolean equals(@Nullable IPeripheral other) {
-        return other instanceof BankDisplayPeripheral p && p.block == block;
     }
 
     @Override
