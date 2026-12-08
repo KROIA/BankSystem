@@ -38,6 +38,8 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
@@ -379,11 +381,41 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity imp
         }
     }
 
+    /** Marks a refresh tag that leaves the drawn frame out: the client keeps the frame it has. */
+    private static final String FRAME_KEPT = "drawFrameKept";
+    private boolean frameOmitted;
+
+    /**
+     * A display refresh (balance, history, config) leaves the drawn frame out: render() already sent it with
+     * DisplayFramePacket. Chunk loading still uses getUpdateTag, so a joining player gets the frame there.
+     */
+    @Override
+    public Packet<ClientGamePacketListener> getUpdatePacket() {
+        return withoutFrame(super::getUpdatePacket);
+    }
+
+    /** The tag a display refresh sends (the update tag without the frame). */
+    public CompoundTag refreshTag(HolderLookup.Provider registries) {
+        return withoutFrame(() -> getUpdateTag(registries));
+    }
+
+    private <T> T withoutFrame(java.util.function.Supplier<T> body) {
+        frameOmitted = true;
+        try {
+            return body.get();
+        } finally {
+            frameOmitted = false;
+        }
+    }
+
     @Override
     protected void saveCustomData(CompoundTag tag, HolderLookup.Provider registries) {
         tag.putString("displayType", displayType.getId());
         tag.putInt("accountNumber", accountNumber);
-        drawing.shown().save(tag);
+        if (frameOmitted)
+            tag.putBoolean(FRAME_KEPT, true);
+        else
+            drawing.shown().save(tag);
 
         if (displayType == DisplayType.BALANCE_OVERVIEW) {
             saveOverviewData(tag, registries);
@@ -400,7 +432,8 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity imp
         if (tag.contains("accountNumber")) {
             accountNumber = NbtCompat.getInt(tag, "accountNumber");
         }
-        drawing.setShown(DrawFrame.load(tag));
+        if (!tag.contains(FRAME_KEPT))
+            drawing.setShown(DrawFrame.load(tag));
         loadOverviewData(tag, registries);
         loadHistoryData(tag, registries);
     }
