@@ -60,7 +60,7 @@ public class BankDisplayLuaTests extends TestSuite {
         addTest("draw_call_cap", this::drawCap);
         addTest("render_rate_cap", this::renderRate);
         addTest("argument_validation", this::validation);
-        addTest("lua_refused_without_owner_or_when_disabled", this::refusals);
+        addTest("bank_data_needs_owner_drawing_does_not", this::refusals);
         addTest("canvas_size", this::canvasSize);
         addTest("configure_applies_like_the_packet", this::configure);
         addTest("configure_refuses_foreign_account_and_bad_type", this::configureRefused);
@@ -100,16 +100,14 @@ public class BankDisplayLuaTests extends TestSuite {
     /** A drawing host without a block: counts the frames it is asked to send. */
     private static final class TestHost implements DrawingHost {
         final DisplayDrawing drawing;
-        final @Nullable UUID owner;
         final List<DrawFrame> sent = new ArrayList<>();
 
-        TestHost(@Nullable UUID owner, DisplayDrawing.Limits limits, java.util.function.LongSupplier clock) {
-            this.owner = owner;
+        TestHost(DisplayDrawing.Limits limits, java.util.function.LongSupplier clock) {
             this.drawing = new DisplayDrawing(limits, clock);
         }
 
         @Override public BlockEntity blockEntity() { throw new UnsupportedOperationException(); }
-        @Override public @Nullable UUID owner() { return owner; }
+        @Override public BlockPos displayPos() { return BlockPos.ZERO; }
         @Override public DisplayDrawing drawing() { return drawing; }
         @Override public int[] canvasSize() { return new int[]{256, 256}; }
         @Override public void sendFrame(DrawFrame frame) { sent.add(frame); }
@@ -178,7 +176,7 @@ public class BankDisplayLuaTests extends TestSuite {
     }
 
     private TestResult renderMoves() {
-        TestHost host = new TestHost(OWNER, DrawingTestData.UNLIMITED, System::currentTimeMillis);
+        TestHost host = new TestHost(DrawingTestData.UNLIMITED, System::currentTimeMillis);
         DrawingLogic lua = new DrawingLogic(host);
         lua.drawLine(0, 0, 10, 10, 0xFF0000, null);
         lua.drawRect(1, 1, 5, 5, 0x00FF00, true, null);
@@ -197,14 +195,14 @@ public class BankDisplayLuaTests extends TestSuite {
     }
 
     private TestResult drawSendsNothing() {
-        TestHost host = new TestHost(OWNER, DrawingTestData.UNLIMITED, System::currentTimeMillis);
+        TestHost host = new TestHost(DrawingTestData.UNLIMITED, System::currentTimeMillis);
         DrawingLogic lua = new DrawingLogic(host);
         for (int i = 0; i < 100; i++) lua.drawPoint(i, i, 0xFFFFFF, null);
         return assertEquals("frames sent by 100 draw calls", 0, host.sent.size());
     }
 
     private TestResult drawCap() {
-        TestHost host = new TestHost(OWNER, limits(3, 100), System::currentTimeMillis);
+        TestHost host = new TestHost(limits(3, 100), System::currentTimeMillis);
         DrawingLogic lua = new DrawingLogic(host);
         for (int i = 0; i < 3; i++)
             if (!Boolean.TRUE.equals(lua.drawPoint(i, 0, 0xFFFFFF, null)[0])) return fail("call " + i + " within the cap was refused");
@@ -216,7 +214,7 @@ public class BankDisplayLuaTests extends TestSuite {
 
     private TestResult renderRate() {
         AtomicLong now = new AtomicLong(1000);
-        TestHost host = new TestHost(OWNER, limits(100, 2), now::get);
+        TestHost host = new TestHost(limits(100, 2), now::get);
         DrawingLogic lua = new DrawingLogic(host);
         lua.drawPoint(0, 0, 0xFFFFFF, null);
         if (!Boolean.TRUE.equals(lua.render()[0])) return fail("1st render refused");
@@ -232,7 +230,7 @@ public class BankDisplayLuaTests extends TestSuite {
     }
 
     private TestResult validation() {
-        TestHost host = new TestHost(OWNER, DrawingTestData.UNLIMITED, System::currentTimeMillis);
+        TestHost host = new TestHost(DrawingTestData.UNLIMITED, System::currentTimeMillis);
         DrawingLogic lua = new DrawingLogic(host);
         String finite = " must be a finite number";
         String color = "color must be a whole number from 0 to 0xFFFFFFFF (0xRRGGBB or 0xAARRGGBB)";
@@ -262,9 +260,8 @@ public class BankDisplayLuaTests extends TestSuite {
     private TestResult refusals() {
         BankSystemDisplayBlockEntity noOwner = display(null);
         DrawingLogic lua = noOwner.getLogic().drawing();
-        if (!isError(lua.drawPoint(0, 0, 0, null), ComputerCraftSupport.ERR_NO_OWNER)) return fail("drawPoint without owner");
-        if (!isError(lua.render(), "no owner")) return fail("render without owner");
-        if (!isError(lua.getCanvasSize(), "no owner")) return fail("getCanvasSize without owner");
+        if (!Boolean.TRUE.equals(lua.drawPoint(0, 0, 0, null)[0])) return fail("drawPoint without owner must work");
+        if (!"0,0,0".equals(lua.getId()[0])) return fail("getId must be the controller position, got " + java.util.Arrays.toString(lua.getId()));
         BankDisplayLogic cfg = noOwner.getLogic();
         if (!isError(call(cfg.getType()), "no owner") || !isError(call(cfg.getAccount()), "no owner")
                 || !isError(call(cfg.accounts()), "no owner") || !isError(call(cfg.configure("overview", mine)), "no owner"))
@@ -278,7 +275,7 @@ public class BankDisplayLuaTests extends TestSuite {
         } finally {
             settings().INTEGRATIONS.COMPUTERCRAFT_ENABLED.set(true);
         }
-        return pass("no owner and the disabled setting refuse every method");
+        return pass("drawing works without owner; bank data needs one; the disabled setting refuses both");
     }
 
     private TestResult canvasSize() {
