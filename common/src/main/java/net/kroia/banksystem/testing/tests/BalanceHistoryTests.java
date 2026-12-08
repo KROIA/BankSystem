@@ -73,6 +73,7 @@ public class BalanceHistoryTests extends TestSuite {
         addTest("chart_zoom_out_capped_at_max_span", this::chart_zoom_out_capped_at_max_span);
         addTest("chart_value_axis_fit", this::chart_value_axis_fit); // BS-317
         addTest("chart_value_axis_fit_negative", this::chart_value_axis_fit_negative); // SM-441
+        addTest("chart_view_follows_clock_only_at_now", this::chart_view_follows_clock_only_at_now);
     }
 
     /** BS-317: the value-axis fit used by the Space option: data 100..200 gets 10 % below and 20 % total headroom; flat data gets a 100 range. */
@@ -85,6 +86,23 @@ public class BalanceHistoryTests extends TestSuite {
                 && Math.abs(low[0] + 3) < 1e-9; // never below -5 % of the height
         return assertTrue("fit " + java.util.Arrays.toString(a) + " / " + java.util.Arrays.toString(flat)
                 + " / " + java.util.Arrays.toString(low), ok);
+    }
+
+    /** A view whose right edge is at "now" follows the clock (right edge moves, width stays); a dragged-away view stays. */
+    private TestResult chart_view_follows_clock_only_at_now() {
+        long now = 1_700_000_000_000L;
+        double w = 3_600_000, tol = 4 * w / 800; // 4 px of an 800 px canvas
+        double x = now - w;
+        boolean atNow = BalanceHistoryChart.isAtNow(x, w, now, tol);
+        double moved = BalanceHistoryChart.followViewX(atNow, x, w, now + 60_000);
+        boolean nearNow = BalanceHistoryChart.isAtNow(now - w - tol / 2, w, now, tol); // 2 px short of now
+        double dragged = x - 600_000; // dragged 10 min into the past
+        boolean draggedAtNow = BalanceHistoryChart.isAtNow(dragged, w, now, tol);
+        double stays = BalanceHistoryChart.followViewX(draggedAtNow, dragged, w, now + 60_000);
+        boolean back = BalanceHistoryChart.isAtNow(now - w, w, now, tol); // dragged back to now: follows again
+        boolean ok = atNow && moved + w == now + 60_000 && nearNow && !draggedAtNow && stays == dragged && back;
+        return assertTrue("atNow " + atNow + " moved edge " + (moved + w - now) + " nearNow " + nearNow
+                + " draggedAtNow " + draggedAtNow + " stays " + (stays == dragged) + " back " + back, ok);
     }
 
     /** SM-441: with negative values allowed the fit includes losses and the 0 line; the default fit is unchanged. */

@@ -106,6 +106,18 @@ public class BalanceHistoryChart extends GuiElement {
 
     private double viewX = 0, viewY = 0, viewWidth = 1, viewHeight = 1;
 
+    /** Pixels the right edge may be away from "now" and still count as "at now". */
+    private static final int FOLLOW_TOLERANCE_PX = 4;
+    /** How often a following view tells the view-change listener about its shift (ms); the view itself moves every frame. */
+    private static final long FOLLOW_NOTIFY_MS = 1000;
+    /**
+     * Live mode: while the right edge of the view is at "now" the view follows the clock (same width). Set from the
+     * view position after every change ({@link #fireViewChanged}): dragging or zooming away from "now" ends it,
+     * dragging back (or any recenter / reset to now) resumes it.
+     */
+    private boolean following = false;
+    private long lastFollowNotifyMs = 0;
+
     private final Point lastDragMousePos = new Point();
     private boolean dragging = false;
     private int maxValueLabelWidth = 0;
@@ -233,7 +245,48 @@ public class BalanceHistoryChart extends GuiElement {
         markDirty();
     }
 
+    /**
+     * Pure: whether the right edge of a view is at "now" (not before it by more than the tolerance).
+     *
+     * @param viewX     left edge in ms
+     * @param viewWidth width in ms
+     * @param now       the clock in ms
+     * @param tolMs     tolerance in ms (a few pixels worth of time)
+     */
+    public static boolean isAtNow(double viewX, double viewWidth, long now, double tolMs) {
+        return viewX + viewWidth >= now - tolMs;
+    }
+
+    /**
+     * Pure: the left edge a view has after time moved on to {@code now}: a following view keeps its width and its
+     * right edge at {@code now}, any other view stays where it is.
+     */
+    public static double followViewX(boolean following, double viewX, double viewWidth, long now) {
+        return following ? now - viewWidth : viewX;
+    }
+
+    /** @return the "at now" tolerance of the current view in ms */
+    private double followToleranceMs() {
+        return FOLLOW_TOLERANCE_PX * viewWidth / Math.max(100, canvasRect.width);
+    }
+
+    /** Moves a following view with the clock; called once per frame. */
+    private void followClock() {
+        if (!following) return;
+        long now = System.currentTimeMillis();
+        double x = followViewX(true, viewX, viewWidth, now);
+        if (x == viewX) return;
+        viewX = x;
+        clampView();
+        markDirty();
+        if (now - lastFollowNotifyMs >= FOLLOW_NOTIFY_MS) {
+            lastFollowNotifyMs = now;
+            fireViewChanged();
+        }
+    }
+
     private void fireViewChanged() {
+        following = isAtNow(viewX, viewWidth, System.currentTimeMillis(), followToleranceMs());
         if (viewChangeListener != null) viewChangeListener.onViewChanged(viewX, viewWidth);
     }
 
@@ -675,6 +728,7 @@ public class BalanceHistoryChart extends GuiElement {
         }
 
         updateCanvasRect();
+        followClock();
 
         enableScissor(canvasScissorRect);
         int zeroY = toCanvasSpaceY(0);
