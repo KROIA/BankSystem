@@ -328,7 +328,8 @@ public class BankDisplayLuaTests extends TestSuite {
         if (tag.contains("Owner")) return fail("the owner must not be sent to clients");
         if (!tag.contains("drawFrame")) return fail("the frame must be in the client sync tag");
         BankSystemDisplayBlockEntity client = display(null);
-        client.loadWithComponents(tag, registries);
+        client.loadWithComponents(tag, registries); // mc<=1.21.5
+        //client.loadWithComponents(net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING, registries, tag)); // mc>=1.21.6
         if (!client.drawing().shown().equals(be.drawing().shown())) return fail("the client did not read the frame");
         return pass("update tag carries the frame, not the owner");
     }
