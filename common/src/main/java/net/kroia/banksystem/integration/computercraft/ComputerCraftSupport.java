@@ -45,7 +45,7 @@ public final class ComputerCraftSupport {
     public static final DisplayDrawing.Limits DISPLAY_LIMITS = new DisplayDrawing.Limits() {
         @Override public int maxDrawCallsPerFrame() {
             return BACKEND_INSTANCES != null && BACKEND_INSTANCES.SERVER_SETTINGS != null
-                    ? BACKEND_INSTANCES.SERVER_SETTINGS.INTEGRATIONS.DISPLAY_MAX_DRAW_CALLS.get() : 512;
+                    ? BACKEND_INSTANCES.SERVER_SETTINGS.INTEGRATIONS.DISPLAY_MAX_DRAW_CALLS.get() : 256;
         }
         @Override public int maxRendersPerSecond() {
             return BACKEND_INSTANCES != null && BACKEND_INSTANCES.SERVER_SETTINGS != null
