@@ -1,0 +1,186 @@
+package net.kroia.banksystem.integration.computercraft.settings;
+
+import net.kroia.banksystem.BankSystemMod;
+import net.kroia.banksystem.util.BankSystemGuiScreen;
+import net.kroia.modutilities.gui.Gui;
+import net.kroia.modutilities.gui.elements.Button;
+import net.kroia.modutilities.gui.elements.CheckBox;
+import net.kroia.modutilities.gui.elements.Label;
+import net.kroia.modutilities.gui.elements.TextBox;
+import net.kroia.modutilities.gui.elements.VerticalListView;
+import net.kroia.modutilities.gui.elements.base.GuiElement;
+import net.kroia.modutilities.gui.layout.LayoutVertical;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The settings screen of a computer block: per account of the owner an "exposed" toggle plus one toggle per right the
+ * block kind offers, then one number field per limit it offers. Save sends {@link UpdateInterfaceSettingsPacket}; the
+ * server checks again who may save.
+ */
+public class InterfaceSettingsScreen extends BankSystemGuiScreen {
+
+    private static final String PREFIX = "gui." + BankSystemMod.MOD_ID + ".interface_settings.";
+    private static final int COLUMN_WIDTH = 64;
+    private static final int ROW_HEIGHT = 20;
+    private static final int NAME_MIN_WIDTH = 150;
+    private static final int ROW_NOT_EXPOSED = 0x55E04040; // light, translucent red
+    private static final int ROW_EXPOSED = 0x5540C060;     // light, translucent green
+
+    private final BlockPos blockPos;
+    private final List<InterfaceRight> rights;
+    private final List<InterfaceLimit> limits;
+    private final List<Row> rows = new ArrayList<>();
+    private final Map<InterfaceLimit, TextBox> limitBoxes = new java.util.LinkedHashMap<>();
+
+    private final Label titleLabel;
+    private final Label accountHeader;
+    private final Label[] headers;
+    private final VerticalListView listView;
+    private final Button saveButton;
+
+    public InterfaceSettingsScreen(BlockPos blockPos, InterfaceSettingsHolder holder,
+                                   List<OpenInterfaceSettingsPacket.Account> accounts, InterfaceSettings settings) {
+        super(holder.settingsTitle());
+        this.blockPos = blockPos;
+        this.rights = holder.offeredRights();
+        this.limits = holder.offeredLimits();
+
+        titleLabel = new Label(holder.settingsTitle().getString());
+        titleLabel.setAlignment(GuiElement.Alignment.CENTER);
+        addElement(titleLabel);
+
+        accountHeader = new Label(Component.translatable(PREFIX + "account").getString());
+        addElement(accountHeader);
+        headers = new Label[rights.size() + 1];
+        headers[0] = new Label(Component.translatable(PREFIX + "exposed").getString());
+        for (int i = 0; i < rights.size(); i++)
+            headers[i + 1] = new Label(Component.translatable(PREFIX + "right." + rights.get(i).key()).getString());
+        for (Label header : headers) {
+            header.setAlignment(GuiElement.Alignment.CENTER);
+            addElement(header);
+        }
+
+        listView = new VerticalListView();
+        LayoutVertical layout = new LayoutVertical();
+        layout.stretchX = true;
+        listView.setLayout(layout);
+        addElement(listView);
+        if (accounts.isEmpty()) {
+            Label none = new Label(Component.translatable(PREFIX + "no_accounts").getString());
+            none.setAlignment(GuiElement.Alignment.CENTER);
+            listView.addChild(none);
+        }
+        for (OpenInterfaceSettingsPacket.Account account : accounts) {
+            Row row = new Row(account.number(), account.name() + " (#" + account.number() + ")", settings.rightsOf(account.number()));
+            rows.add(row);
+            listView.addChild(row);
+        }
+
+        for (InterfaceLimit limit : limits) {
+            TextBox box = new TextBox();
+            box.setMatchRegex(TextBox.createRegex_onlyNumerical(true, false, 15, 0));
+            box.setText(settings.limit(limit.key(), 0));
+            limitBoxes.put(limit, box);
+            addElement(box);
+        }
+
+        saveButton = new Button(Component.translatable(PREFIX + "save").getString());
+        saveButton.setOnFallingEdge(this::onSave);
+        addElement(saveButton);
+    }
+
+    @Override
+    protected void updateLayout(Gui gui) {
+        int p = 8;
+        int w = Math.min(getWidth() - 2 * p, NAME_MIN_WIDTH + COLUMN_WIDTH * headers.length + 60);
+        int x = (getWidth() - w) / 2;
+        int y = p;
+        titleLabel.setBounds(x, y, w, 18);
+        y += 24;
+        int nameW = w - COLUMN_WIDTH * headers.length;
+        accountHeader.setBounds(x + 4, y, Math.max(0, nameW - 4), 14);
+        for (int i = 0; i < headers.length; i++)
+            headers[i].setBounds(x + nameW + i * COLUMN_WIDTH, y, COLUMN_WIDTH, 14);
+        y += 16;
+        int limitsH = limits.size() * (ROW_HEIGHT + 4);
+        int listH = Math.max(40, getHeight() - y - limitsH - 22 - 3 * p);
+        listView.setBounds(x, y, w, listH);
+        y += listH + p;
+        for (Map.Entry<InterfaceLimit, TextBox> e : limitBoxes.entrySet()) {
+            e.getValue().setBounds(x + w / 2, y, w / 2, ROW_HEIGHT);
+            y += ROW_HEIGHT + 4;
+        }
+        int saveW = w / 2;
+        saveButton.setBounds(x + (w - saveW) / 2, y, saveW, 22);
+    }
+
+    private void onSave() {
+        InterfaceSettings out = new InterfaceSettings();
+        for (Row row : rows)
+            out.set(row.account, row.selected());
+        for (Map.Entry<InterfaceLimit, TextBox> e : limitBoxes.entrySet())
+            out.setLimit(e.getKey().key(), e.getValue().getLong());
+        UpdateInterfaceSettingsPacket.sendToServer(blockPos, out);
+        onClose();
+    }
+
+    /** One account: name, exposed toggle, one toggle per offered right. A right switches "exposed" on; "exposed" off clears them. */
+    private final class Row extends GuiElement {
+        final int account;
+        final Label nameLabel;
+        final CheckBox exposed = new CheckBox("");
+        final Map<InterfaceRight, CheckBox> boxes = new EnumMap<>(InterfaceRight.class);
+
+        Row(int account, String name, java.util.Set<InterfaceRight> current) {
+            super(0, 0, 100, ROW_HEIGHT);
+            this.account = account;
+            setEnableBackground(true);
+            setHoverTooltipSupplier(() -> exposed.isChecked() ? "" : Component.translatable(PREFIX + "not_exposed_tooltip").getString());
+            setEnableOutline(false);
+            nameLabel = new Label(name);
+            nameLabel.setEllipsisEnabled(true);
+            addChild(nameLabel);
+            exposed.setChecked(!current.isEmpty());
+            setBackgroundColor(exposed.isChecked() ? ROW_EXPOSED : ROW_NOT_EXPOSED);
+            exposed.setOnStateChanged(on -> {
+                setBackgroundColor(on ? ROW_EXPOSED : ROW_NOT_EXPOSED);
+                if (!on) boxes.values().forEach(b -> b.setChecked(false));
+            });
+            addChild(exposed);
+            for (InterfaceRight right : rights) {
+                CheckBox box = new CheckBox("");
+                box.setChecked(current.contains(right));
+                box.setOnChecked(() -> exposed.setChecked(true));
+                boxes.put(right, box);
+                addChild(box);
+            }
+        }
+
+        List<InterfaceRight> selected() {
+            List<InterfaceRight> out = new ArrayList<>();
+            if (!exposed.isChecked())
+                return out;
+            out.add(InterfaceRight.READ);
+            boxes.forEach((right, box) -> { if (box.isChecked()) out.add(right); });
+            return out;
+        }
+
+        @Override protected void render() {}
+
+        @Override
+        protected void layoutChanged() {
+            int nameW = getWidth() - COLUMN_WIDTH * (rights.size() + 1);
+            nameLabel.setBounds(2, 3, nameW - 4, 14);
+            exposed.setBounds(nameW + COLUMN_WIDTH / 2 - 8, 1, 18, 18);
+            int i = 1;
+            for (InterfaceRight right : rights)
+                boxes.get(right).setBounds(nameW + i++ * COLUMN_WIDTH + COLUMN_WIDTH / 2 - 8, 1, 18, 18);
+        }
+    }
+}

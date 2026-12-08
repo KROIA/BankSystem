@@ -109,6 +109,8 @@ public class BankSystemNetworking extends NetworkPacketManager {
         registerS2C(OpenStamperBindScreenPacket.TYPE, OpenStamperBindScreenPacket.STREAM_CODEC);
         registerS2C(net.kroia.banksystem.networking.entity.OpenDisplayConfigScreenPacket.TYPE,
                 net.kroia.banksystem.networking.entity.OpenDisplayConfigScreenPacket.STREAM_CODEC);
+        registerS2C(net.kroia.banksystem.integration.computercraft.settings.OpenInterfaceSettingsPacket.TYPE,
+                net.kroia.banksystem.integration.computercraft.settings.OpenInterfaceSettingsPacket.STREAM_CODEC);
         // Task #51 (v2.1.0) — Company Management screen open (S2C).
         registerS2C(net.kroia.banksystem.networking.general.S2COpenCompanyManagementPacket.TYPE,
                 net.kroia.banksystem.networking.general.S2COpenCompanyManagementPacket.STREAM_CODEC);
@@ -128,6 +130,8 @@ public class BankSystemNetworking extends NetworkPacketManager {
         registerC2S(UpdateBankUploadBlockEntityPacket.TYPE, UpdateBankUploadBlockEntityPacket.STREAM_CODEC);
         registerC2S(UpdateBankDownloadBlockEntityPacket.TYPE, UpdateBankDownloadBlockEntityPacket.STREAM_CODEC);
         registerC2S(UpdateDisplayBlockConfigPacket.TYPE, UpdateDisplayBlockConfigPacket.STREAM_CODEC);
+        registerC2S(net.kroia.banksystem.integration.computercraft.settings.UpdateInterfaceSettingsPacket.TYPE,
+                net.kroia.banksystem.integration.computercraft.settings.UpdateInterfaceSettingsPacket.STREAM_CODEC);
         registerC2S(WithdrawMoneyPacket.TYPE, WithdrawMoneyPacket.STREAM_CODEC);
         registerC2S(RegisterItemIDPacket.TYPE, RegisterItemIDPacket.STREAM_CODEC);
         // ATM Money Converter tab (Task #39, v2.0.7).
