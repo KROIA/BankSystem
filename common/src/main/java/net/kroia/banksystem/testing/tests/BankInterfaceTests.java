@@ -9,6 +9,9 @@ import net.kroia.banksystem.banking.User;
 import net.kroia.banksystem.banking.bankaccount.ServerBankAccount;
 import net.kroia.banksystem.integration.computercraft.ComputerCraftSupport;
 import net.kroia.banksystem.integration.computercraft.BankInterfaceLogic;
+import net.kroia.banksystem.integration.computercraft.settings.InterfaceRight;
+import net.kroia.banksystem.integration.computercraft.settings.InterfaceSettings;
+import net.kroia.banksystem.integration.computercraft.settings.InterfaceSettingsAccess;
 import net.kroia.banksystem.minecraft.block.BankSystemBlocks;
 import net.kroia.banksystem.minecraft.entity.custom.BankInterfaceBlockEntity;
 import net.kroia.banksystem.testing.BankSystemTestCategories;
@@ -65,6 +68,11 @@ public class BankInterfaceTests extends TestSuite {
         addTest("frozen_account_refused", this::frozen);
         addTest("transfer", this::transfer);
         addTest("item_variants_by_number", this::variants);
+        addTest("new_block_exposes_nothing", this::exposesNothing);
+        addTest("read_only_block", this::readOnly);
+        addTest("rights_gate_each_call", this::rightsGate);
+        addTest("settings_survive_save_load", this::settingsRoundTrip);
+        addTest("only_owner_or_admin_may_edit", this::mayEdit);
     }
 
     @Override
@@ -117,7 +125,18 @@ public class BankInterfaceTests extends TestSuite {
         return manager.getBankAccount(account).getBank(item).getRealBalance();
     }
 
+    /** A block that exposes the test accounts with every right, so the older tests see the full access they assume. */
     private BankInterfaceBlockEntity block(UUID owner) {
+        BankInterfaceBlockEntity be = bareBlock(owner);
+        InterfaceSettings all = new InterfaceSettings();
+        for (int nr : new int[]{full, depositOnly, withdrawOnly, stranger, 999_999_999})
+            all.set(nr, java.util.List.of(InterfaceRight.DEPOSIT, InterfaceRight.WITHDRAW, InterfaceRight.TRANSFER));
+        be.setSettings(all);
+        return be;
+    }
+
+    /** A new block as the player places it: nothing exposed. */
+    private BankInterfaceBlockEntity bareBlock(UUID owner) {
         BankInterfaceBlockEntity be = new BankInterfaceBlockEntity(BlockPos.ZERO, BankSystemBlocks.BANK_INTERFACE_BLOCK.get().defaultBlockState());
         be.setOwner(owner);
         return be;
@@ -389,5 +408,95 @@ public class BankInterfaceTests extends TestSuite {
             target.setFrozen(false);
         }
         return assertEquals("balance after the refusals", 6.0, balanceOf(withdrawOnly, gold));
+    }
+
+    // ---------------------------------------------------------------- BS-318: block settings
+
+    private TestResult exposesNothing() {
+        BankInterfaceBlockEntity be = bareBlock(OWNER);
+        be.input().setItem(0, new ItemStack(Items.DIAMOND, 2));
+        BankInterfaceLogic l = be.getLogic();
+        Object[] list = call(l.accounts());
+        if (list.length != 1 || !(list[0] instanceof java.util.Map<?, ?> t) || !t.isEmpty()) return fail("accounts() answered " + java.util.Arrays.deepToString(list));
+        String text = "account " + full + " is not exposed by this block";
+        if (!isError(call(l.balance(full, "minecraft:diamond")), text)) return fail("balance on a hidden account");
+        if (!isError(call(l.balances(full)), text)) return fail("balances on a hidden account");
+        if (!isError(call(l.deposit(full, null, null)), text)) return fail("deposit on a hidden account");
+        if (!isError(call(l.withdraw(full, "minecraft:diamond", 1)), text)) return fail("withdraw on a hidden account");
+        if (!isError(call(l.transfer(full, stranger, "minecraft:diamond", 1)), text)) return fail("transfer from a hidden account");
+        return assertEquals("input untouched", 2, count(be.input(), Items.DIAMOND));
+    }
+
+    private TestResult readOnly() {
+        BankInterfaceBlockEntity be = bareBlock(OWNER);
+        be.settings().set(full, java.util.List.of(InterfaceRight.READ));
+        fund(full, diamond, 1000);
+        be.input().setItem(0, new ItemStack(Items.DIAMOND, 2));
+        BankInterfaceLogic l = be.getLogic();
+        Object[] bal = call(l.balance(full, "minecraft:diamond"));
+        if (bal.length != 1 || !Double.valueOf(10.0).equals(bal[0])) return fail("balance answered " + java.util.Arrays.toString(bal));
+        Object[] list = call(l.accounts());
+        if (list.length != 1 || !(list[0] instanceof java.util.Map<?, ?> t) || t.size() != 1) return fail("accounts() answered " + java.util.Arrays.deepToString(list));
+        if (!isError(call(l.deposit(full, null, null)), "this block does not allow deposit on account " + full)) return fail("deposit read-only");
+        if (!isError(call(l.withdraw(full, "minecraft:diamond", 1)), "this block does not allow withdraw on account " + full)) return fail("withdraw read-only");
+        if (!isError(call(l.transfer(full, stranger, "minecraft:diamond", 1)), "this block does not allow transfer on account " + full)) return fail("transfer read-only");
+        TestResult r = assertEquals("input untouched", 2, count(be.input(), Items.DIAMOND));
+        if (!r.passed()) return r;
+        return assertEquals("balance untouched", 10.0, balanceOf(full, diamond));
+    }
+
+    /** Each of deposit / withdraw / transfer works only with its own right (the owner holds every account right here). */
+    private TestResult rightsGate() {
+        fund(full, diamond, 1000);
+        BankInterfaceBlockEntity be = bareBlock(OWNER);
+        BankInterfaceLogic l = be.getLogic();
+        be.input().setItem(0, new ItemStack(Items.DIAMOND, 1));
+
+        be.settings().set(full, java.util.List.of(InterfaceRight.DEPOSIT));
+        if (call(l.deposit(full, null, null)).length != 1) return fail("deposit with DEPOSIT");
+        if (!isError(call(l.withdraw(full, "minecraft:diamond", 1)), "this block does not allow withdraw on account " + full)) return fail("withdraw with only DEPOSIT");
+        if (!isError(call(l.transfer(full, stranger, "minecraft:diamond", 1)), "this block does not allow transfer on account " + full)) return fail("transfer with only DEPOSIT");
+
+        be.settings().set(full, java.util.List.of(InterfaceRight.WITHDRAW));
+        Object[] wd = call(l.withdraw(full, "minecraft:diamond", 1));
+        if (wd.length != 1 || !Integer.valueOf(1).equals(wd[0])) return fail("withdraw with WITHDRAW answered " + java.util.Arrays.toString(wd));
+        be.input().setItem(0, new ItemStack(Items.DIAMOND, 1));
+        if (!isError(call(l.deposit(full, null, null)), "this block does not allow deposit on account " + full)) return fail("deposit with only WITHDRAW");
+
+        be.settings().set(full, java.util.List.of(InterfaceRight.TRANSFER));
+        Object[] tr = call(l.transfer(full, stranger, "minecraft:diamond", 1)); // the target needs no exposure
+        if (tr.length != 1 || !Boolean.TRUE.equals(tr[0])) return fail("transfer with TRANSFER answered " + java.util.Arrays.toString(tr));
+        if (!isError(call(l.withdraw(full, "minecraft:diamond", 1)), "this block does not allow withdraw on account " + full)) return fail("withdraw with only TRANSFER");
+        // the owner's own rights still apply on top of the block's
+        be.settings().set(depositOnly, java.util.List.of(InterfaceRight.WITHDRAW));
+        return startsError(call(l.withdraw(depositOnly, "minecraft:diamond", 1)), "no permission to withdraw")
+                ? pass("each right gates its call; owner rights still apply") : fail("block right overrode the owner's missing WITHDRAW");
+    }
+
+    private TestResult settingsRoundTrip() {
+        BankInterfaceBlockEntity be = bareBlock(OWNER);
+        be.settings().set(full, java.util.List.of(InterfaceRight.DEPOSIT, InterfaceRight.TRANSFER));
+        be.settings().set(withdrawOnly, java.util.List.of(InterfaceRight.READ));
+        be.settings().setLimit("max_order_size", 250);
+        net.minecraft.nbt.CompoundTag tag = be.settings().save();
+        InterfaceSettings loaded = InterfaceSettings.load(tag);
+        net.minecraft.network.FriendlyByteBuf buf = new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
+        be.settings().write(buf);
+        InterfaceSettings sent = InterfaceSettings.read(buf);
+        for (InterfaceSettings s : new InterfaceSettings[]{loaded, sent}) {
+            if (!s.allows(full, InterfaceRight.DEPOSIT) || !s.allows(full, InterfaceRight.TRANSFER) || s.allows(full, InterfaceRight.WITHDRAW))
+                return fail("rights of the full account changed: " + s.rightsOf(full));
+            if (!s.isExposed(withdrawOnly) || s.allows(withdrawOnly, InterfaceRight.DEPOSIT)) return fail("read-only account changed");
+            if (s.isExposed(stranger)) return fail("hidden account appeared");
+            if (s.limit("max_order_size", 0) != 250) return fail("limit lost");
+        }
+        return pass("NBT and network round trip keep rights and limits");
+    }
+
+    private TestResult mayEdit() {
+        BankInterfaceBlockEntity be = bareBlock(OWNER);
+        if (!InterfaceSettingsAccess.mayEdit(OWNER, be).join()) return fail("the owner was refused");
+        if (InterfaceSettingsAccess.mayEdit(OTHER, be).join()) return fail("a non-owner non-admin was allowed");
+        return pass("owner allowed, other player refused");
     }
 }
