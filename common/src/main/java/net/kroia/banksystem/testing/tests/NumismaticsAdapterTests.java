@@ -1,6 +1,5 @@
 package net.kroia.banksystem.testing.tests;
 
-import dev.architectury.platform.Platform;
 import net.kroia.banksystem.BankSystemMod;
 import net.kroia.banksystem.BankSystemModBackend;
 import net.kroia.banksystem.api.BankSystemAPI;
@@ -43,13 +42,16 @@ import java.util.UUID;
  * <p>
  * <b>Server type:</b> MASTER_ONLY — bindings are master-authoritative.
  * <p>
- * <b>Numismatics presence:</b> every test checks {@code Platform.isModLoaded("numismatics")}
- * at the top and returns PASS with an INFO log if the mod is absent. No failures
- * when Numismatics isn't installed.
+ * <b>Mod presence:</b> {@link #requiredMods()} names "numismatics"; without it TestKit skips every test.
  *
  * @since 2.0.5
  */
 public class NumismaticsAdapterTests extends TestSuite {
+
+    @Override
+    public List<String> requiredMods() {
+        return List.of("numismatics");
+    }
 
     private static final UUID TEST_OWNER = UUID.fromString("00000000-0000-0000-0000-000000000034");
     private static final String TEST_OWNER_NAME = "NumismaticsTestOwner";
@@ -147,12 +149,10 @@ public class NumismaticsAdapterTests extends TestSuite {
     /**
      * Reflection helper: zeros the TEST_OWNER's Numismatics PLAYER account balance so
      * every test starts from a clean external state. Silently no-ops if Numismatics is
-     * absent or its API isn't reachable — the test bodies still skip themselves in that
-     * case via {@code Platform.isModLoaded} checks.
+     * absent or its API isn't reachable — the suite is skipped by TestKit without the mod.
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
     private void zeroPlayerNumismaticsAccount() {
-        if (!dev.architectury.platform.Platform.isModLoaded("numismatics")) return;
         try {
             Class<?> numismaticsClass = Class.forName("dev.ithundxr.createnumismatics.Numismatics");
             Object bankManager = numismaticsClass.getField("BANK").get(null);
@@ -185,9 +185,6 @@ public class NumismaticsAdapterTests extends TestSuite {
      * verify the balance routes through, withdraw, verify again.
      */
     private TestResult testPlayerRoundTrip() {
-        if (!Platform.isModLoaded("numismatics")) {
-            return pass("Numismatics not loaded — skipped");
-        }
         perTestReset();
 
         try {
@@ -265,9 +262,6 @@ public class NumismaticsAdapterTests extends TestSuite {
      * Verify that deposits that would exceed Integer.MAX_VALUE are refused.
      */
     private TestResult testOverflowGuard() {
-        if (!Platform.isModLoaded("numismatics")) {
-            return pass("Numismatics not loaded — skipped");
-        }
         perTestReset();
 
         try {
@@ -343,9 +337,6 @@ public class NumismaticsAdapterTests extends TestSuite {
      * perform round-trip deposit/withdraw, sync membership, verify trust list update.
      */
     private TestResult testBlazeBankerEnumerationAndBind() {
-        if (!Platform.isModLoaded("numismatics")) {
-            return pass("Numismatics not loaded — skipped");
-        }
         perTestReset();
 
         try {
@@ -493,9 +484,6 @@ public class NumismaticsAdapterTests extends TestSuite {
      * raw units, not create a per-variant bevel bank.
      */
     private TestResult testVariantDepositCreditsBoundSlot() {
-        if (!Platform.isModLoaded("numismatics")) {
-            return pass("Numismatics not loaded — skipped");
-        }
         perTestReset();
 
         try {
@@ -619,9 +607,6 @@ public class NumismaticsAdapterTests extends TestSuite {
     }
 
     private TestResult testNoBindingFallsBack() {
-        if (!Platform.isModLoaded("numismatics")) {
-            return pass("Numismatics not loaded — skipped");
-        }
         perTestReset();
 
         try {
