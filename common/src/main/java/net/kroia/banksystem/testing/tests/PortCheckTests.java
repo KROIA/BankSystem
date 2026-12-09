@@ -102,6 +102,7 @@ public class PortCheckTests extends TestSuite {
         addTest("block_entities_keep_data_on_save_load", this::blockEntityRoundTrip);
         addTest("display_sneak_use_opens_setup_screen", this::displaySneakOpensSetup);
         addTest("display_sneak_use_placed_in_world", this::displaySneakUsePlaced); // BS-295
+        addTest("display_member_finds_controller_off_thread", this::displayMemberOffThread); // BS-319
         addTest("break_terminal_drops_once", () -> breakDrops(BankSystemBlocks.BANK_TERMINAL_BLOCK.get(),
                 be -> ((BankTerminalBlockEntity) be).getInventory(UUID.randomUUID()).setItem(0, new ItemStack(Items.DIAMOND, 5)),
                 Map.of(BankSystemBlocks.BANK_TERMINAL_BLOCK.get().asItem(), 1, Items.DIAMOND, 5)));
@@ -425,6 +426,39 @@ public class PortCheckTests extends TestSuite {
      * empty hands through vanilla's block-use path. Plain use takes the interactive view (the editor lock), sneak +
      * use makes the server open the setup screen for that display.
      */
+    /**
+     * A computer next to any block of a multi-block display draws on the whole screen. Lua calls run on the computer
+     * thread, where level.getBlockEntity gives null, so a member block must still reach its controller's drawing there.
+     */
+    private TestResult displayMemberOffThread() {
+        ServerPlayer player = player();
+        if (player == null) return skip("no online player");
+        ServerLevel level = (ServerLevel) player.level();
+        BlockPos a = player.blockPosition().offset(2, 3, 0), b = a.east();
+        for (BlockPos p : new BlockPos[]{a, b})
+            if (!level.getBlockState(p).isAir()) return skip("no free air next to the player");
+        try {
+            level.setBlock(a, BankSystemBlocks.BANKSYSTEM_DISPLAY_BLOCK.get().defaultBlockState(), Block.UPDATE_ALL);
+            level.setBlock(b, BankSystemBlocks.BANKSYSTEM_DISPLAY_BLOCK.get().defaultBlockState(), Block.UPDATE_ALL);
+            if (!(level.getBlockEntity(a) instanceof BankSystemDisplayBlockEntity da) || !(level.getBlockEntity(b) instanceof BankSystemDisplayBlockEntity db))
+                return fail("placed blocks are not displays");
+            BankSystemDisplayBlockEntity ctrl = da.isController() ? da : db, member = da.isController() ? db : da;
+            if (!ctrl.isController() || member.isController()) return fail("the two blocks did not form one display");
+            member.serverTick();
+            java.util.concurrent.atomic.AtomicReference<Object> seen = new java.util.concurrent.atomic.AtomicReference<>();
+            Thread t = new Thread(() -> seen.set(member.drawing()), "bs-test-computer-thread");
+            t.start();
+            t.join(5000);
+            return assertTrue("member reaches the controller's drawing off the server thread", seen.get() == ctrl.drawing());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return fail("interrupted");
+        } finally {
+            level.setBlock(b, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+            level.setBlock(a, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+        }
+    }
+
     private TestResult displaySneakUsePlaced() {
         ServerPlayer player = player();
         if (player == null) return skip("no online player");

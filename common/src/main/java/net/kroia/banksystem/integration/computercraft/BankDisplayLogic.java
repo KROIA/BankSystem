@@ -8,8 +8,8 @@ import java.util.concurrent.CompletableFuture;
 /**
  * The Lua API of the Bank Display block as plain Java, so it runs (and is tested) without CC: Tweaked. The drawing methods
  * are the shared ones ({@link #drawing()}); the configuration methods give the script the options the Configure Display
- * window gives a player: the display type and the account. As for the Bank Interface, the owner and the ComputerCraft
- * setting are checked per call.
+ * window gives a player: the display type and the account. The ComputerCraft setting is checked on every call; the
+ * owner only for the configuration methods (they touch bank data). Drawing never checks the owner: it only shows things.
  */
 public final class BankDisplayLogic {
 
