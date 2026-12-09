@@ -39,6 +39,12 @@ public class BankSystemLuckPermsRemovedTests extends TestSuite {
             BankSystemPermissions.SOFTWARE, BankSystemPermissions.ADMIN};
     private static final UUID EXECUTOR = UUID.fromString("00000000-0000-0000-0000-00000000b109");
 
+    /** Belongs to the LuckPerms integration grid but runs without LuckPerms in phase 2, so no requiredMods. */
+    @Override
+    public List<String> integrations() {
+        return List.of("luckperms");
+    }
+
     @Override
     public TestCategory getCategory() {
         return BankSystemTestCategories.BANK_MANAGER;
