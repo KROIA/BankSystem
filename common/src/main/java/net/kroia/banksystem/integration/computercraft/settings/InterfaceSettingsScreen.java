@@ -37,6 +37,7 @@ public class InterfaceSettingsScreen extends BankSystemGuiScreen {
     private final List<InterfaceLimit> limits;
     private final List<Row> rows = new ArrayList<>();
     private final Map<InterfaceLimit, TextBox> limitBoxes = new java.util.LinkedHashMap<>();
+    private final Map<InterfaceLimit, Label> limitLabels = new java.util.HashMap<>();
 
     private final Label titleLabel;
     private final Label accountHeader;
@@ -83,6 +84,9 @@ public class InterfaceSettingsScreen extends BankSystemGuiScreen {
         }
 
         for (InterfaceLimit limit : limits) {
+            Label label = new Label(Component.translatable(limit.labelKey()).getString());
+            limitLabels.put(limit, label);
+            addElement(label);
             TextBox box = new TextBox();
             box.setMatchRegex(TextBox.createRegex_onlyNumerical(true, false, 15, 0));
             box.setText(settings.limit(limit.key(), 0));
@@ -113,6 +117,7 @@ public class InterfaceSettingsScreen extends BankSystemGuiScreen {
         listView.setBounds(x, y, w, listH);
         y += listH + p;
         for (Map.Entry<InterfaceLimit, TextBox> e : limitBoxes.entrySet()) {
+            limitLabels.get(e.getKey()).setBounds(x + 4, y, w / 2 - 8, ROW_HEIGHT);
             e.getValue().setBounds(x + w / 2, y, w / 2, ROW_HEIGHT);
             y += ROW_HEIGHT + 4;
         }
