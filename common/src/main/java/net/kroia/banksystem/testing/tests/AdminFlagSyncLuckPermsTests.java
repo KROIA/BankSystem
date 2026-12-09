@@ -37,7 +37,7 @@ import java.util.function.Supplier;
 
 /**
  * Task #108: {@link AdminFlagSync} against a real LuckPerms (dev runs with {@code -Pwith_luckperms=true}).
- * Every test skips without LuckPerms. Uses fake BankSystem users ({@code LpSyncTest_*}), temporary LuckPerms groups
+ * {@link #requiredMods()} names LuckPerms, so TestKit skips the suite without it. Uses fake BankSystem users ({@code LpSyncTest_*}), temporary LuckPerms groups
  * ({@code bs_test_*}) and, for the live listener test, the online test player; all are restored in {@code finally}
  * with the sync setting turned off first, so cleanup edits never flow back into flags.
  *
@@ -53,6 +53,11 @@ public class AdminFlagSyncLuckPermsTests extends TestSuite {
     private final List<UUID> fakeUsers = new ArrayList<>();
     private final List<String> groups = new ArrayList<>();
     private Boolean settingBefore;
+
+    @Override
+    public List<String> requiredMods() {
+        return List.of("luckperms");
+    }
 
     @Override
     public TestCategory getCategory() {
@@ -73,8 +78,6 @@ public class AdminFlagSyncLuckPermsTests extends TestSuite {
 
     private Supplier<TestResult> lp(Supplier<TestResult> test) {
         return () -> {
-            if (!LuckPermsBridge.isAvailable())
-                return skip("LuckPerms not installed");
             BankSystemModBackend.Instances inst = BankSystemModBackend.getInstances_forTesting();
             if (getServer() == null || inst.SERVER_SETTINGS == null || manager() == null || inst.isSlaveServer)
                 return skip("no master server");
