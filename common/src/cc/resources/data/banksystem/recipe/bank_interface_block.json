@@ -2,12 +2,12 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "key": {
-    "I": { "item": "minecraft:iron_nugget" },
-    "Y": { "item": "banksystem:metal_case_block" },
-    "T": { "item": "banksystem:bank_transmitter_module" },
-    "H": { "item": "minecraft:hopper" },
-    "R": { "item": "banksystem:bank_receiver_module" },
-    "C": { "item": "banksystem:circuit_board" }
+    "I": "minecraft:iron_nugget",
+    "Y": "banksystem:metal_case_block",
+    "T": "banksystem:bank_transmitter_module",
+    "H": "minecraft:hopper",
+    "R": "banksystem:bank_receiver_module",
+    "C": "banksystem:circuit_board"
   },
   "pattern": [
     "IYI",
