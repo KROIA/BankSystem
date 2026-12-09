@@ -1,5 +1,6 @@
 package net.kroia.banksystem.testing.tests;
 
+import net.kroia.banksystem.integration.computercraft.settings.InterfaceLimit;
 import net.kroia.banksystem.integration.computercraft.settings.InterfaceRight;
 import net.kroia.banksystem.integration.computercraft.settings.InterfaceSettings;
 import net.kroia.banksystem.integration.computercraft.settings.InterfaceSettingsHolder;
@@ -40,11 +41,31 @@ public class InterfaceSettingsGuiTests extends TestSuite {
     @Override
     public void registerTests() {
         addTest("screenshot", this::screenshot);
+        addTest("limit_has_label", this::limitHasLabel);
     }
 
     @Override
     public void teardown() {
         if (Gui.screen() instanceof InterfaceSettingsScreen) Gui.close();
+    }
+
+    /** Each limit field gets its label (a missing lang key renders as the key itself). */
+    private TestResult limitHasLabel() {
+        String key = "gui.banksystem.test.limit_label";
+        InterfaceSettings settings = new InterfaceSettings();
+        InterfaceSettingsHolder holder = new InterfaceSettingsHolder() {
+            @Override public @Nullable UUID owner() { return null; }
+            @Override public InterfaceSettings settings() { return settings; }
+            @Override public void setSettings(InterfaceSettings s) {}
+            @Override public List<InterfaceRight> offeredRights() { return List.of(InterfaceRight.DEPOSIT); }
+            @Override public List<InterfaceLimit> offeredLimits() { return List.of(new InterfaceLimit("test_limit", key)); }
+            @Override public Component settingsTitle() { return Component.translatable("gui.banksystem.interface_settings.title.bank_interface"); }
+        };
+        Gui.onClient(() -> net.kroia.modutilities.gui.client.ClientCompat.setScreen(
+                new InterfaceSettingsScreen(BlockPos.ZERO, holder, List.of(), settings)));
+        Gui.waitForScreen(InterfaceSettingsScreen.class, 20);
+        Gui.waitTicks(5);
+        return assertTrue("limit label shown", Gui.findAll(n -> n.visible() && key.equals(n.text())).size() == 1);
     }
 
     private TestResult screenshot() {
