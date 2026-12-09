@@ -60,7 +60,7 @@ public class DocsWorldShotsSuite extends DocsScreenshotSuite {
         addTest("automation_setup", () -> corner("banksystem/automation-setup.png", 11.5, -59, -3.5, 127, 13, this::automation));
         addTest("money_items", this::test_moneyItems);
         addTest("bank_interface_block", this::test_interfaceCloseUp);
-        addTest("bank_interface_setup", this::test_interfaceSetup);
+        addTest("bank_interface_setup", requiresMod("computercraft", this::test_interfaceSetup));
     }
 
     // ---------------------------------------------------------------- home corner
@@ -244,7 +244,6 @@ public class DocsWorldShotsSuite extends DocsScreenshotSuite {
      */
     private TestResult test_interfaceSetup() {
         if (fixture == null) return skip(String.valueOf(fixtureProblem));
-        if (!Platform.isModLoaded("computercraft")) return skip("needs CC: Tweaked (--extra-mods)");
         // the close-up pen would show in the background
         for (String command : List.of("fill 60 -60 -32 72 -50 -20 minecraft:air", "fill 60 -61 -32 72 -61 -20 minecraft:grass_block",
                 "fill 36 -60 -3 56 -52 4 minecraft:air",
