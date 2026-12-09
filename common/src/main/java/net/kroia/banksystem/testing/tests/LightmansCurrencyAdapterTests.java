@@ -1,6 +1,5 @@
 package net.kroia.banksystem.testing.tests;
 
-import dev.architectury.platform.Platform;
 import net.kroia.banksystem.BankSystemMod;
 import net.kroia.banksystem.BankSystemModSettings;
 import net.kroia.banksystem.api.bank.BankStatus;
@@ -42,9 +41,7 @@ import java.util.UUID;
  * <p>
  * <b>Server type:</b> MASTER_ONLY — bindings are master-authoritative.
  * <p>
- * <b>LC presence:</b> every test checks {@code Platform.isModLoaded("lightmanscurrency")}
- * at the top and returns PASS with an INFO log if the mod is absent. No failures
- * when LC isn't installed.
+ * <b>Mod presence:</b> {@link #requiredMods()} names "lightmanscurrency"; without it TestKit skips every test.
  * <p>
  * <b>Scope:</b> Personal accounts fully covered; a single shared-account
  * (team) enumeration + bind test runs when a live {@code ServerPlayer} is
@@ -53,6 +50,11 @@ import java.util.UUID;
  * @since 2.0.5
  */
 public class LightmansCurrencyAdapterTests extends TestSuite {
+
+    @Override
+    public List<String> requiredMods() {
+        return List.of("lightmanscurrency");
+    }
 
     private static final UUID TEST_OWNER = UUID.fromString("00000000-0000-0000-0000-000000000036");
     private static final String TEST_OWNER_NAME = "LCTestOwner";
@@ -171,7 +173,6 @@ public class LightmansCurrencyAdapterTests extends TestSuite {
      * account yet.
      */
     private Object resolveLcAccount() {
-        if (!Platform.isModLoaded("lightmanscurrency")) return null;
         try {
             Class<?> playerRefClass = Class.forName(
                     "io.github.lightman314.lightmanscurrency.api.money.bank.reference.builtin.PlayerBankReference");
@@ -238,14 +239,12 @@ public class LightmansCurrencyAdapterTests extends TestSuite {
     /**
      * Reflection helper: zeros TEST_OWNER's personal LC account balance so every
      * test starts from a clean external state. Silently no-ops if LC is absent or
-     * its API surface is unreachable — the test bodies still skip themselves via
-     * {@code Platform.isModLoaded} guards.
+     * its API surface is unreachable — the suite is skipped by TestKit without the mod.
      * <p>
      * Iterates {@code MoneyStorage.allValues()} and calls
      * {@code MoneyStorage.extractMoney(value, false)} for every coin-chain value.
      */
     private void zeroLightmansAccount() {
-        if (!Platform.isModLoaded("lightmanscurrency")) return;
         Object lcAccount = resolveLcAccount();
         if (lcAccount == null) return;
         try {
@@ -285,7 +284,6 @@ public class LightmansCurrencyAdapterTests extends TestSuite {
      * push the LC balance near Long.MAX_VALUE.
      */
     private boolean preFillLightmansAccount(long targetCore) {
-        if (!Platform.isModLoaded("lightmanscurrency")) return false;
         Object lcAccount = resolveLcAccount();
         if (lcAccount == null) return false;
         Object seed = sourceCoinSeed(lcAccount);
@@ -307,9 +305,6 @@ public class LightmansCurrencyAdapterTests extends TestSuite {
      * verify the balance routes through, withdraw, verify again.
      */
     private TestResult testPersonalRoundTrip() {
-        if (!Platform.isModLoaded("lightmanscurrency")) {
-            return pass("Lightman's Currency not loaded — skipped");
-        }
         perTestReset();
 
         try {
@@ -388,9 +383,6 @@ public class LightmansCurrencyAdapterTests extends TestSuite {
      * LC uses long internally, so the cap is at Long.MAX_VALUE.
      */
     private TestResult testOverflowGuard() {
-        if (!Platform.isModLoaded("lightmanscurrency")) {
-            return pass("Lightman's Currency not loaded — skipped");
-        }
         perTestReset();
 
         try {
@@ -465,9 +457,6 @@ public class LightmansCurrencyAdapterTests extends TestSuite {
      * Mirrors {@link ExternalCurrencyBindingTests#testLockedBalanceProtocol()}.
      */
     private TestResult testTransactionalLockProtocol() {
-        if (!Platform.isModLoaded("lightmanscurrency")) {
-            return pass("Lightman's Currency not loaded — skipped");
-        }
         perTestReset();
 
         try {
@@ -545,9 +534,6 @@ public class LightmansCurrencyAdapterTests extends TestSuite {
      * {@link ExternalCurrencyBindingTests#testBindPreservesLocked()}.
      */
     private TestResult testBindPreservesLocked() {
-        if (!Platform.isModLoaded("lightmanscurrency")) {
-            return pass("Lightman's Currency not loaded — skipped");
-        }
         perTestReset();
 
         try {
@@ -628,9 +614,6 @@ public class LightmansCurrencyAdapterTests extends TestSuite {
      * {@link ExternalCurrencyBindingTests#testBindOverflowAtomicity()}.
      */
     private TestResult testBindOverflowAtomicity() {
-        if (!Platform.isModLoaded("lightmanscurrency")) {
-            return pass("Lightman's Currency not loaded — skipped");
-        }
         perTestReset();
 
         try {
@@ -712,9 +695,6 @@ public class LightmansCurrencyAdapterTests extends TestSuite {
      * {@link ExternalCurrencyBindingTests#testWithdrawRefusedByExternal()}.
      */
     private TestResult testWithdrawRefusedByExternal() {
-        if (!Platform.isModLoaded("lightmanscurrency")) {
-            return pass("Lightman's Currency not loaded — skipped");
-        }
         perTestReset();
 
         try {
@@ -785,7 +765,6 @@ public class LightmansCurrencyAdapterTests extends TestSuite {
      * seed MoneyValue cannot be sourced.
      */
     private boolean drainLightmansAccountTo(long targetCore) {
-        if (!Platform.isModLoaded("lightmanscurrency")) return false;
         Object lcAccount = resolveLcAccount();
         if (lcAccount == null) return false;
         try {
@@ -847,9 +826,6 @@ public class LightmansCurrencyAdapterTests extends TestSuite {
      * </ol>
      */
     private TestResult testTeamEnumerationAndBind() {
-        if (!Platform.isModLoaded("lightmanscurrency")) {
-            return pass("Lightman's Currency not loaded — skipped");
-        }
         perTestReset();
 
         try {
@@ -974,9 +950,6 @@ public class LightmansCurrencyAdapterTests extends TestSuite {
      * config is honored — if an admin edited the ratio, the assertion follows the edit.
      */
     private TestResult testVariantDepositCreditsBoundSlot() {
-        if (!Platform.isModLoaded("lightmanscurrency")) {
-            return pass("Lightman's Currency not loaded — skipped");
-        }
         perTestReset();
 
         try {
@@ -1059,9 +1032,6 @@ public class LightmansCurrencyAdapterTests extends TestSuite {
      * and the bound slot's balance is unchanged.
      */
     private TestResult testNoBindingFallsBack() {
-        if (!Platform.isModLoaded("lightmanscurrency")) {
-            return pass("Lightman's Currency not loaded — skipped");
-        }
         perTestReset();
 
         try {
@@ -1128,9 +1098,6 @@ public class LightmansCurrencyAdapterTests extends TestSuite {
      * Physical coin count is invariant: 1 gold in → 1 gold out, zero dust.
      */
     private TestResult testVariantDepositFullRoundTrip() {
-        if (!Platform.isModLoaded("lightmanscurrency")) {
-            return pass("Lightman's Currency not loaded — skipped");
-        }
         try {
             ExternalCurrencyProvider provider = BankSystemMod.getAPI().getCurrencyProviders().stream()
                     .filter(p -> "lightmanscurrency".equals(p.providerId()))
@@ -1224,9 +1191,6 @@ public class LightmansCurrencyAdapterTests extends TestSuite {
      * denominations.
      */
     private TestResult testAllVariantDepositsNoDrift() {
-        if (!Platform.isModLoaded("lightmanscurrency")) {
-            return pass("Lightman's Currency not loaded — skipped");
-        }
         try {
             ExternalCurrencyProvider provider = BankSystemMod.getAPI().getCurrencyProviders().stream()
                     .filter(p -> "lightmanscurrency".equals(p.providerId()))
@@ -1318,9 +1282,6 @@ public class LightmansCurrencyAdapterTests extends TestSuite {
      * cross-denomination round-trip through the bound slot without drift.
      */
     private TestResult testMultiVariantDepositThenGoldWithdraw() {
-        if (!Platform.isModLoaded("lightmanscurrency")) {
-            return pass("Lightman's Currency not loaded — skipped");
-        }
         try {
             ExternalCurrencyProvider provider = BankSystemMod.getAPI().getCurrencyProviders().stream()
                     .filter(p -> "lightmanscurrency".equals(p.providerId()))
@@ -1415,9 +1376,6 @@ public class LightmansCurrencyAdapterTests extends TestSuite {
      * core value.
      */
     private TestResult testBindWithExistingBalanceRatioConversion() {
-        if (!Platform.isModLoaded("lightmanscurrency")) {
-            return pass("Lightman's Currency not loaded — skipped");
-        }
         try {
             ExternalCurrencyProvider provider = BankSystemMod.getAPI().getCurrencyProviders().stream()
                     .filter(p -> "lightmanscurrency".equals(p.providerId()))
@@ -1481,7 +1439,6 @@ public class LightmansCurrencyAdapterTests extends TestSuite {
      * reflection. Returns 0 on any failure (LC unavailable, API mismatch).
      */
     private long readLightmansCoreBalance() {
-        if (!Platform.isModLoaded("lightmanscurrency")) return 0L;
         Object lcAccount = resolveLcAccount();
         if (lcAccount == null) return 0L;
         try {
