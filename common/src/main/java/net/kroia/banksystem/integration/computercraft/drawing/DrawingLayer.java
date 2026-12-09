@@ -30,7 +30,9 @@ public class DrawingLayer extends GuiElement {
 
     public DrawingLayer() {
         setId(ID);
-        setInteractive(false);
+        // no background, outline or non-interactive dimming: the layer must not tint the display
+        setEnableBackground(false);
+        setEnableOutline(false);
     }
 
     /** @param drawing the display's drawing state (its shown frame is drawn); mapper: the display's chart view right now, or null */
