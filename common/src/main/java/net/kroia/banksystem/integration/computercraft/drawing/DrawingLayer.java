@@ -33,6 +33,7 @@ public class DrawingLayer extends GuiElement {
         // no background, outline or non-interactive dimming: the layer must not tint the display
         setEnableBackground(false);
         setEnableOutline(false);
+        setOverlay(true); // drawn over its siblings on purpose: the layout overlap check skips it
     }
 
     /** @param drawing the display's drawing state (its shown frame is drawn); mapper: the display's chart view right now, or null */
