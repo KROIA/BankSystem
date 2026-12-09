@@ -189,8 +189,20 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity imp
 
     // ── BankDisplayHost (Lua side): a multi-block screen answers with its controller ──
 
+    /** The controller, noted every server tick: Lua calls run on the computer thread, where level.getBlockEntity gives null. */
+    private volatile @Nullable BankSystemDisplayBlockEntity controllerRef;
+
+    @Override
+    public void serverTick() {
+        super.serverTick();
+        controllerRef = isController() ? null
+                : getControllerEntity() instanceof BankSystemDisplayBlockEntity ctrl ? ctrl : null;
+    }
+
     private BankSystemDisplayBlockEntity target() {
-        return getControllerEntity() instanceof BankSystemDisplayBlockEntity ctrl ? ctrl : this;
+        if (getControllerEntity() instanceof BankSystemDisplayBlockEntity ctrl) return ctrl;
+        BankSystemDisplayBlockEntity c = controllerRef; // off the server thread
+        return c != null && !c.isRemoved() && c.getBlockPos().equals(getControllerPos()) ? c : this;
     }
 
     @Override public BlockEntity blockEntity() { return this; }

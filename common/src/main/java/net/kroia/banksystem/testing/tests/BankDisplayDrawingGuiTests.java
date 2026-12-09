@@ -59,6 +59,7 @@ public class BankDisplayDrawingGuiTests extends TestSuite {
     @Override
     public void registerTests() {
         addTest("screenshot", this::screenshot);
+        addTest("layer_does_not_tint_display", this::layerNoTint);
     }
 
     @Override
@@ -91,5 +92,12 @@ public class BankDisplayDrawingGuiTests extends TestSuite {
         Gui.waitTicks(10);
         Path file = Screenshots.take("banksystem/bank-display-drawing.png");
         return assertTrue("screenshot written: " + file, Files.isRegularFile(file));
+    }
+
+    /** The layer covers the whole display: no default background, outline or non-interactive dimming. */
+    private TestResult layerNoTint() {
+        net.kroia.banksystem.integration.computercraft.drawing.DrawingLayer layer = new net.kroia.banksystem.integration.computercraft.drawing.DrawingLayer();
+        return assertTrue("no background, interactive (background " + layer.isBackgroundEnabled() + ", interactive " + layer.isInteractive() + ")",
+                !layer.isBackgroundEnabled() && layer.isInteractive());
     }
 }
