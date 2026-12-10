@@ -102,13 +102,13 @@ public class BankCcPeripheralTests extends TestSuite {
         return account.getAccountNumber();
     }
 
-    private IPeripheral place(net.minecraft.world.level.block.Block block, int index, UUID owner) {
+    private IPeripheral place(net.minecraft.world.level.block.Block block, UUID owner) {
         var server = getServer();
         if (server == null || server.getPlayerList().getPlayers().isEmpty())
             return null;
         ServerPlayer player = server.getPlayerList().getPlayers().get(0);
         level = (ServerLevel) player.level();
-        BlockPos pos = player.blockPosition().offset(2 + 2 * index, 3, 0);
+        BlockPos pos = player.blockPosition().offset(2 + 2 * placed.size(), 3, 0) // a new spot per block, all removed in teardown;
         if (!level.getBlockState(pos).isAir())
             return null;
         level.setBlock(pos, block.defaultBlockState(), Block.UPDATE_ALL);
@@ -126,11 +126,11 @@ public class BankCcPeripheralTests extends TestSuite {
     }
 
     private IPeripheral placeInterface(UUID owner) {
-        return place(BankSystemBlocks.BANK_INTERFACE_BLOCK.get(), 0, owner);
+        return place(BankSystemBlocks.BANK_INTERFACE_BLOCK.get(), owner);
     }
 
     private IPeripheral placeDisplay(UUID owner) {
-        return place(BankSystemBlocks.BANKSYSTEM_DISPLAY_BLOCK.get(), 1, owner);
+        return place(BankSystemBlocks.BANKSYSTEM_DISPLAY_BLOCK.get(), owner);
     }
 
     private static Object[] lua(IPeripheral p, String method, Object... args) {
