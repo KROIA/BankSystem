@@ -108,7 +108,7 @@ public class BankCcPeripheralTests extends TestSuite {
             return null;
         ServerPlayer player = server.getPlayerList().getPlayers().get(0);
         level = (ServerLevel) player.level();
-        BlockPos pos = player.blockPosition().offset(2 + 2 * placed.size(), 3, 0) // a new spot per block, all removed in teardown;
+        BlockPos pos = player.blockPosition().offset(2 + 2 * placed.size(), 3, 0); // a new spot per block, all removed in teardown
         if (!level.getBlockState(pos).isAir())
             return null;
         level.setBlock(pos, block.defaultBlockState(), Block.UPDATE_ALL);
