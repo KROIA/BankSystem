@@ -111,7 +111,12 @@ public class LightmansCurrencyAdapterTests extends TestSuite {
             manager.addUser(new User(TEST_OWNER, TEST_OWNER_NAME));
         }
 
-        slotItem = ItemIDManager.registerItemStackServerSide_direct(Items.EMERALD.getDefaultInstance());
+        // The LC provider declares coin_gold as its base currency; bind refuses any other slot item.
+        Item lcCoin = BuiltInRegistries.ITEM.getOptional(
+                ResourceLocation.fromNamespaceAndPath("lightmanscurrency", "coin_gold")).orElse(null); // mc<=1.21.10
+                //Identifier.fromNamespaceAndPath("lightmanscurrency", "coin_gold")).orElse(null); // mc>=1.21.11
+        slotItem = ItemIDManager.registerItemStackServerSide_direct(
+                (lcCoin != null ? lcCoin : Items.EMERALD).getDefaultInstance());
         manager.allowItemID(slotItem);
 
         IServerBankAccount existing = manager.getBankAccountByName("LCTestAccount");
