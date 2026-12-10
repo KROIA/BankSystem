@@ -141,6 +141,8 @@ public class BankSystemTestRegistration {
         TestRegistry.register(new net.kroia.banksystem.testing.tests.UploadHopperWorldTests()); // TK-5 (scenario side)
         if (net.kroia.banksystem.integration.computercraft.ComputerCraftBuild.INCLUDED)
             TestRegistry.register(new net.kroia.banksystem.testing.tests.BankInterfaceTests()); // BS-300 (MASTER_ONLY)
+        if (net.kroia.banksystem.integration.computercraft.ComputerCraftBuild.INCLUDED)
+            registerByName("net.kroia.banksystem.testing.tests.BankCcPeripheralTests"); // BS-323 (src/cc; needs CC: Tweaked)
         TestRegistry.register(new net.kroia.banksystem.testing.tests.BankDisplayLuaTests()); // BS-319 (MASTER_ONLY, plain classes)
         TestRegistry.register(new net.kroia.banksystem.testing.tests.DisplayDrawingBenchmark()); // BS-319 (on demand)
         // TK-3/TK-4 GUI suite: registered by DevBootstrap on the client only (no loader in the offline JUnit run)
@@ -148,5 +150,14 @@ public class BankSystemTestRegistration {
         // Last: the removed-suite's phase 1 leaves the sync setting on (autotest runs only).
         TestRegistry.register(new net.kroia.banksystem.testing.tests.AdminFlagSyncLuckPermsTests());
         TestRegistry.register(new net.kroia.banksystem.testing.tests.BankSystemLuckPermsRemovedTests());
+    }
+
+    /** Registers a suite that exists only in the CC source set (src/cc); by name so the nocc build still compiles. */
+    private static void registerByName(String className) {
+        try {
+            TestRegistry.register((net.kroia.testkit.TestSuite) Class.forName(className).getDeclaredConstructor().newInstance());
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("cannot register " + className, e);
+        }
     }
 }
