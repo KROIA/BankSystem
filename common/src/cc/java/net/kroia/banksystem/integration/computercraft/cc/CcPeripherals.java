@@ -39,7 +39,8 @@ public final class CcPeripherals {
         try {
             try {
                 Class<?> lookup = Class.forName("net.fabricmc.fabric.api.lookup.v1.block.BlockApiLookup");
-                Object api = lookup.getMethod("get", net.minecraft.resources.ResourceLocation.class, Class.class, Class.class).invoke(null,
+                Object api = lookup.getMethod("get", net.minecraft.resources.ResourceLocation.class, Class.class, Class.class).invoke(null, // mc<=1.21.10
+                //Object api = lookup.getMethod("get", net.minecraft.resources.Identifier.class, Class.class, Class.class).invoke(null, // mc>=1.21.11
                         net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("computercraft", "peripheral"), // mc<=1.21.10
                         //net.minecraft.resources.Identifier.fromNamespaceAndPath("computercraft", "peripheral"), // mc>=1.21.11
                         IPeripheral.class, Direction.class);
