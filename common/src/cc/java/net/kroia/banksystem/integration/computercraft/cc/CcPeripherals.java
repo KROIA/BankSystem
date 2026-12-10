@@ -114,7 +114,8 @@ public final class CcPeripherals {
                     ILuaCallback callback = result.getCallback();
                     result = callback.resume(event);
                 }
-                return result.getResult();
+                Object[] values = result.getResult();
+                return values != null ? values : new Object[0];
             } catch (InvocationTargetException e) {
                 if (e.getCause() instanceof LuaException le) throw le;
                 throw new IllegalStateException(method + " threw " + e.getCause(), e.getCause());

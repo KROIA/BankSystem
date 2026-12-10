@@ -158,6 +158,8 @@ public class BankSystemTestRegistration {
             TestRegistry.register((net.kroia.testkit.TestSuite) Class.forName(className).getDeclaredConstructor().newInstance());
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("cannot register " + className, e);
+        } catch (LinkageError e) {
+            // CC: Tweaked is compileOnly: absent in the offline JUnit run, so the suite is skipped there.
         }
     }
 }
