@@ -60,7 +60,10 @@ public class LightmansCurrencyAdapterTests extends TestSuite {
     private static final String TEST_OWNER_NAME = "LCTestOwner";
 
     private ServerBankManager manager;
+    /** Personal account of TEST_OWNER: personal LC accounts bind only to personal bank accounts. */
     private int testAccountNr = ServerBankAccount.INVALID_ACCOUNT_NUMBER;
+    /** Shared account: LC team accounts bind only to shared bank accounts. */
+    private int sharedAccountNr = ServerBankAccount.INVALID_ACCOUNT_NUMBER;
     private ItemID slotItem;
     /** Snapshot of the live allow-list / blacklist, restored in teardown. */
     private LiveStateGuard stateGuard;
@@ -115,10 +118,15 @@ public class LightmansCurrencyAdapterTests extends TestSuite {
         if (existing != null) {
             manager.deleteBankAccount(existing.getAccountNumber());
         }
-        IServerBankAccount account = manager.createBankAccount("LCTestAccount");
+        IServerBankAccount account = manager.createPersonalBankAccount(TEST_OWNER);
         if (account != null) {
             testAccountNr = account.getAccountNumber();
             account.createBank(slotItem, 0);
+        }
+        IServerBankAccount shared = manager.createBankAccount("LCTestAccount");
+        if (shared != null) {
+            sharedAccountNr = shared.getAccountNumber();
+            shared.createBank(slotItem, 0);
         }
     }
 
@@ -133,6 +141,12 @@ public class LightmansCurrencyAdapterTests extends TestSuite {
             if (testAccountNr != ServerBankAccount.INVALID_ACCOUNT_NUMBER) {
                 manager.deleteBankAccount(testAccountNr);
                 testAccountNr = ServerBankAccount.INVALID_ACCOUNT_NUMBER;
+            }
+            if (sharedAccountNr != ServerBankAccount.INVALID_ACCOUNT_NUMBER) {
+                BankAccountBindings b = BankAccountBindings.get();
+                if (b != null) b.removeAllForAccount(sharedAccountNr);
+                manager.deleteBankAccount(sharedAccountNr);
+                sharedAccountNr = ServerBankAccount.INVALID_ACCOUNT_NUMBER;
             }
             manager.removeUser(TEST_OWNER);
         } finally {
@@ -400,7 +414,8 @@ public class LightmansCurrencyAdapterTests extends TestSuite {
                 return fail("No bindable LC accounts");
             }
 
-            ExternalAccountRef personalRef = refs.get(0);
+            ExternalAccountRef personalRef = refs.stream().filter(r -> !r.shared()).findFirst().orElse(null);
+            if (personalRef == null) return fail("No personal LC account");
             BankAccountBindings bindings = BankAccountBindings.get();
             if (bindings == null) {
                 return fail("BankAccountBindings unavailable");
@@ -899,12 +914,12 @@ public class LightmansCurrencyAdapterTests extends TestSuite {
             // Bind the team to a fresh test slot so we don't collide with earlier personal-account tests.
             BankAccountBindings bindings = BankAccountBindings.get();
             if (bindings == null) return fail("BankAccountBindings unavailable");
-            IServerBankAccount account = manager.getBankAccount(testAccountNr);
+            IServerBankAccount account = manager.getBankAccount(sharedAccountNr);
             if (account == null) return fail("Test account not found");
             ISyncServerBank bank = account.getBank(slotItem);
             if (bank == null) return fail("Test bank slot not found");
 
-            BankStatus bindStatus = manager.bindExternalAccount(testAccountNr, slotItem, teamRef);
+            BankStatus bindStatus = manager.bindExternalAccount(sharedAccountNr, slotItem, teamRef);
             if (bindStatus != BankStatus.SUCCESS) {
                 return fail("bind returned " + bindStatus + " (expected SUCCESS)");
             }
@@ -933,7 +948,7 @@ public class LightmansCurrencyAdapterTests extends TestSuite {
 
             // Cleanup: unbind. LC exposes no team-delete API in api-dump — the test team is
             // left behind (cheap; one row keyed by teamID with an empty bank after unbind).
-            manager.unbindExternalAccount(testAccountNr, slotItem, false);
+            manager.unbindExternalAccount(sharedAccountNr, slotItem, false);
 
             return pass("Team enumeration + bind + round-trip: teamID=" + teamID
                     + ", owner=" + livePlayerUuid + ", members=" + members.size());
