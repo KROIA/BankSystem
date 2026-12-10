@@ -447,7 +447,8 @@ public class LightmansCurrencyAdapterTests extends TestSuite {
                 else hi = mid - 1;
             }
             long max = lo;
-            bank.setBalance(max);
+            long lcBefore = provider.open(personalRef).getBalance();
+            boolean setOk = bank.setBalance(max);
             long balance = bank.getBalance();
             if (balance != max) {
                 return fail("Failed to set balance to LC's max " + max + ": got " + balance);
@@ -456,7 +457,14 @@ public class LightmansCurrencyAdapterTests extends TestSuite {
             // One more unit is beyond what LC can hold: the adapter must refuse it, not truncate.
             BankStatus depositStatus = bank.deposit(1);
             if (depositStatus == BankStatus.SUCCESS) {
-                return fail("Deposit should have failed due to overflow");
+                // BS-324 diagnostics: which limit was found and which path the slot took.
+                return fail("Deposit should have failed due to overflow: max=" + max
+                        + " canHold(max)=" + net.kroia.banksystem.integration.lightmanscurrency.LightmansCurrencyAccount.canHoldExactly(max)
+                        + " canHold(max+1)=" + net.kroia.banksystem.integration.lightmanscurrency.LightmansCurrencyAccount.canHoldExactly(max + 1)
+                        + " bound=" + (bindings.getBinding(testAccountNr, slotItem) != null)
+                        + " setOk=" + setOk + " lcBefore=" + lcBefore
+                        + " lcAfter=" + provider.open(personalRef).getBalance()
+                        + " bankAfter=" + bank.getBalance());
             }
 
             // Balance should be unchanged
