@@ -22,9 +22,9 @@ import java.util.function.Consumer;
  * balance ops, then discarded. No caching; every {@link #getBalance()} reads
  * live from the Numismatics account.
  * <p>
- * <b>Balance cap.</b> Numismatics balances are {@code int} spurs (max
- * {@link Integer#MAX_VALUE}). {@link #deposit(long)} refuses amounts that would
- * overflow the 32-bit ceiling and returns {@code false} with no state change.
+ * <b>Balance cap.</b> Numismatics shows at most {@link #MAX_SPURS} spurs and moves
+ * anything above into a hidden balance. {@link #deposit(long)} refuses amounts that
+ * would pass that limit and returns {@code false} with no state change.
  * <p>
  * <b>Scale factor.</b> 1 spur = 100 BankSystem raw units (matching
  * {@link BankSystemModSettings#ITEM_FRACTION_SCALE_FACTOR}). The adapter converts
@@ -61,6 +61,8 @@ public final class NumismaticsAccount implements ExternalAccount {
      * Must match {@link BankSystemModSettings#ITEM_FRACTION_SCALE_FACTOR}.
      */
     static final long SCALE_FACTOR = BankSystemModSettings.ITEM_FRACTION_SCALE_FACTOR;
+    /** Numismatics' standard maximum balance (BankAccount.deposit): more is stored hidden, not shown. */
+    public static final int MAX_SPURS = 1_073_741_823;
 
     /** The underlying Numismatics BankAccount, accessed via reflection. */
     private final Object numismaticsAccount;
@@ -124,8 +126,8 @@ public final class NumismaticsAccount implements ExternalAccount {
         }
         try {
             int currentSpurs = (int) numismaticsAccount.getClass().getMethod("getBalance").invoke(numismaticsAccount);
-            if (Integer.MAX_VALUE - currentSpurs < spursToDeposit) {
-                logDebug("Deposit refused: " + spursToDeposit + " spurs would overflow 32-bit cap for account " + ref.accountKey());
+            if (MAX_SPURS - currentSpurs < spursToDeposit) {
+                logDebug("Deposit refused: " + spursToDeposit + " spurs would pass the Numismatics maximum for account " + ref.accountKey());
                 return false;
             }
 
