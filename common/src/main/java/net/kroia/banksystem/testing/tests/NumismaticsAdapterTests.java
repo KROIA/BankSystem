@@ -302,7 +302,8 @@ public class NumismaticsAdapterTests extends TestSuite {
             // (SCALE_FACTOR = 100 in NumismaticsAccount). To push the account to
             // (MAX_SPURS - 10) we need (MAX_SPURS - 10) * 100 BS units, and to trigger
             // overflow the deposit must be at least 11 spurs = 1100 BS units.
-            long nearMaxBSUnits = ((long) (Integer.MAX_VALUE - 10)) * (long) net.kroia.banksystem.BankSystemModSettings.ITEM_FRACTION_SCALE_FACTOR;
+            // BS-324: the real limit is Numismatics' standard maximum (above it, coins go to a hidden balance).
+            long nearMaxBSUnits = ((long) net.kroia.banksystem.integration.numismatics.NumismaticsAccount.MAX_SPURS) * (long) net.kroia.banksystem.BankSystemModSettings.ITEM_FRACTION_SCALE_FACTOR;
             bank.setBalance(nearMaxBSUnits);
             long balance = bank.getBalance();
             if (balance != nearMaxBSUnits) {
@@ -310,10 +311,8 @@ public class NumismaticsAdapterTests extends TestSuite {
                         + ", got " + balance);
             }
 
-            // Try to deposit 20 — should fail (would overflow)
-            // Deposit 1100 BS units = 11 spurs. External is (MAX-10) spurs, so this would
-            // require MAX+1 spurs — Numismatics's 32-bit cap must refuse.
-            BankStatus depositStatus = bank.deposit(1100L);
+            // One more spur would pass the maximum: the adapter must refuse it, not let it vanish.
+            BankStatus depositStatus = bank.deposit(100L);
             if (depositStatus == BankStatus.SUCCESS) {
                 return fail("Deposit should have failed due to overflow");
             }
@@ -325,7 +324,7 @@ public class NumismaticsAdapterTests extends TestSuite {
                         + nearMaxBSUnits + ", got " + balanceAfter);
             }
 
-            return pass("Overflow guard prevented deposit above Numismatics's 32-bit spur cap");
+            return pass("Overflow guard refused a deposit above the Numismatics maximum");
         } catch (Exception e) {
             return fail("Exception: " + e.getMessage());
         }
