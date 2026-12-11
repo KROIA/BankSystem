@@ -442,7 +442,7 @@ public class LightmansCurrencyAdapterTests extends TestSuite {
             // form one range [0, max]): binary search with the adapter's own check.
             long lo = 0, hi = Long.MAX_VALUE;
             while (lo < hi) {
-                long mid = lo + (hi - lo + 1) / 2;
+                long mid = lo + (hi - lo) / 2 + 1; // upper midpoint, no overflow (lo >= 0)
                 if (net.kroia.banksystem.integration.lightmanscurrency.LightmansCurrencyAccount.canHoldExactly(mid)) lo = mid;
                 else hi = mid - 1;
             }
