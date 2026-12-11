@@ -28,6 +28,17 @@ public interface StartupRefusalContributor {
 
     List<StartupRefusalContributor> CONTRIBUTORS = new CopyOnWriteArrayList<>();
 
+    /** The world folder being loaded, set by BankSystem just before the contributors run (SM-469); null otherwise. */
+    java.util.concurrent.atomic.AtomicReference<java.nio.file.Path> WORLD_DIR = new java.util.concurrent.atomic.AtomicReference<>();
+
+    /**
+     * @return the world folder whose load is being refused, for contributors that read their own files. Use this
+     *         instead of the server object: it is not guaranteed to be set while the world loads.
+     */
+    static java.nio.file.Path worldDir() {
+        return WORLD_DIR.get();
+    }
+
     static void register(StartupRefusalContributor contributor) {
         CONTRIBUTORS.add(contributor);
     }

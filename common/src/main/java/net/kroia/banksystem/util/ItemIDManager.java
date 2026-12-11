@@ -3677,6 +3677,9 @@ public class ItemIDManager implements ServerSaveable {
                 for (String line : capLines(merges, 20))
                     mergeList.append("\n  ").append(line);
             }
+            if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.SERVER_DATA_HANDLER != null) // SM-469
+                net.kroia.banksystem.api.StartupRefusalContributor.WORLD_DIR.set(
+                        BACKEND_INSTANCES.SERVER_DATA_HANDLER.getLevelSavePath());
             String extraText = net.kroia.banksystem.api.StartupRefusalContributor.collect( // BS-327
                     net.kroia.banksystem.api.StartupRefusalContributor.CONTRIBUTORS, items, msg -> {
                         if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null)
