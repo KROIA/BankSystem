@@ -193,6 +193,15 @@ public final class LightmansCurrencyAccount implements ExternalAccount {
         }
     }
 
+    /**
+     * Whether LC can hold {@code total} without losing part of it. LC splits an amount into coins and caps each
+     * coin count at {@link Integer#MAX_VALUE}, dropping the rest, so the amount must survive the round trip.
+     */
+    public static boolean canHoldExactly(long total) {
+        Object value = buildCoinMoneyValue(total);
+        return value != null && readCoreValue(value) == total;
+    }
+
     /** Reflective read of {@code MoneyValue.getUniqueName()}. Returns {@code null} on failure. */
     private static String readUniqueName(Object moneyValue) {
         try {
@@ -254,6 +263,11 @@ public final class LightmansCurrencyAccount implements ExternalAccount {
         long currentBalance = getBalance();
         if (Long.MAX_VALUE - currentBalance < amount) {
             logDebug("Deposit refused: amount " + amount + " would overflow for account " + ref.accountKey());
+            return false;
+        }
+
+        if (!canHoldExactly(currentBalance + amount)) {
+            logDebug("Deposit refused: balance " + (currentBalance + amount) + " is more than LC can hold for account " + ref.accountKey());
             return false;
         }
 
