@@ -79,6 +79,8 @@ public final class StartupRefusalClient {
             message.append("\n\n").append(Component.translatable("gui.banksystem.load_refused.missing_merges"));
             appendCapped(message, refusal.pendingMerges());
         }
+        if (!refusal.extraText().isEmpty()) // BS-327
+            message.append("\n\n").append(refusal.extraText());
         message.append("\n\n").append(Component.translatable(refusal.kind() == StartupRefusal.Kind.MISSING_MODS
                 ? "gui.banksystem.load_refused.missing_hint" : "gui.banksystem.load_refused.merge_hint"));
         it.unimi.dsi.fastutil.booleans.BooleanConsumer callback = confirmed -> {

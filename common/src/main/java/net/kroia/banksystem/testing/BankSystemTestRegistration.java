@@ -138,6 +138,7 @@ public class BankSystemTestRegistration {
         TestRegistry.register(new net.kroia.banksystem.testing.tests.DownloadLockFailureTests()); // Issue #87
         TestRegistry.register(new net.kroia.banksystem.testing.tests.CompanyReadAsyncTests()); // Issue #93
         TestRegistry.register(new net.kroia.banksystem.testing.tests.PortCheckTests()); // BS-210
+        TestRegistry.register(new net.kroia.banksystem.testing.tests.StartupRefusalContributorTests()); // BS-327
         TestRegistry.register(new net.kroia.banksystem.testing.tests.UploadHopperWorldTests()); // TK-5 (scenario side)
         if (net.kroia.banksystem.integration.computercraft.ComputerCraftBuild.INCLUDED)
             TestRegistry.register(new net.kroia.banksystem.testing.tests.BankInterfaceTests()); // BS-300 (MASTER_ONLY)
