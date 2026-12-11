@@ -438,26 +438,42 @@ public class LightmansCurrencyAdapterTests extends TestSuite {
 
             bindings.bind(testAccountNr, slotItem, personalRef);
 
-            // Set balance near max
-            bank.setBalance(Long.MAX_VALUE - 10);
+            // BS-324: the largest amount LC can hold exactly (LC caps each coin count, so holdable amounts
+            // form one range [0, max]): binary search with the adapter's own check.
+            long lo = 0, hi = Long.MAX_VALUE;
+            while (lo < hi) {
+                long mid = lo + (hi - lo) / 2 + 1; // upper midpoint, no overflow (lo >= 0)
+                if (net.kroia.banksystem.integration.lightmanscurrency.LightmansCurrencyAccount.canHoldExactly(mid)) lo = mid;
+                else hi = mid - 1;
+            }
+            long max = lo;
+            long lcBefore = provider.open(personalRef).getBalance();
+            boolean setOk = bank.setBalance(max);
             long balance = bank.getBalance();
-            if (balance != Long.MAX_VALUE - 10) {
-                return fail("Failed to set balance near max");
+            if (balance != max) {
+                return fail("Failed to set balance to LC's max " + max + ": got " + balance);
             }
 
-            // Try to deposit 20 — should fail (would overflow)
-            BankStatus depositStatus = bank.deposit(20);
+            // One more unit is beyond what LC can hold: the adapter must refuse it, not truncate.
+            BankStatus depositStatus = bank.deposit(1);
             if (depositStatus == BankStatus.SUCCESS) {
-                return fail("Deposit should have failed due to overflow");
+                // BS-324 diagnostics: which limit was found and which path the slot took.
+                return fail("Deposit should have failed due to overflow: max=" + max
+                        + " canHold(max)=" + net.kroia.banksystem.integration.lightmanscurrency.LightmansCurrencyAccount.canHoldExactly(max)
+                        + " canHold(max+1)=" + net.kroia.banksystem.integration.lightmanscurrency.LightmansCurrencyAccount.canHoldExactly(max + 1)
+                        + " bound=" + (bindings.getBinding(testAccountNr, slotItem) != null)
+                        + " setOk=" + setOk + " lcBefore=" + lcBefore
+                        + " lcAfter=" + provider.open(personalRef).getBalance()
+                        + " bankAfter=" + bank.getBalance());
             }
 
             // Balance should be unchanged
             long balanceAfter = bank.getBalance();
-            if (balanceAfter != Long.MAX_VALUE - 10) {
-                return fail("Balance changed after failed overflow deposit");
+            if (balanceAfter != max) {
+                return fail("Balance changed after failed overflow deposit: expected " + max + ", got " + balanceAfter);
             }
 
-            return pass("Overflow guard prevented deposit above Long.MAX_VALUE");
+            return pass("Overflow guard refused a deposit above LC's max " + max);
         } catch (Exception e) {
             return fail("Exception: " + e.getMessage());
         }
