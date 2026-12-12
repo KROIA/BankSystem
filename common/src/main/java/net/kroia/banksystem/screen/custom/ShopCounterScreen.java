@@ -192,8 +192,8 @@ public class ShopCounterScreen extends BankSystemGuiScreen {
                 accountLabel, accountButton, itemLabel, itemChooseButton, itemResetButton, workersLabel, workerAddButton,
                 workerList, openButton, amountBox, sendButton, cancelButton, newSaleButton, payLabel, cardLabel, balanceLabel,
                 limitLabel, usageBar, usedLabel, acceptButton, declineButton, doneButton})
-            addElement(e);
-        keys.forEach(this::addElement);
+            panel.addChild(e); // the panel contains its content (bounds are panel-local, see updateLayout)
+        keys.forEach(panel::addChild);
 
         configElements = List.of(accountLabel, accountButton, itemLabel, itemChooseButton, itemResetButton, workersLabel,
                 workerAddButton, workerList, openButton);
@@ -414,8 +414,9 @@ public class ShopCounterScreen extends BankSystemGuiScreen {
         };
         int ph = Math.min(sh - 10, contentH);
         int px = (sw - pw) / 2, py = (sh - ph) / 2;
-        int x = px + PAD;
         panel.setBounds(px, py, pw, ph);
+        px = 0; py = 0; // children are laid out relative to the panel
+        int x = px + PAD;
         closeButton.setBounds(px + pw - ROW - PAD, py + PAD, ROW, ROW);
         int setW = Math.min(70, closeButton.getTextWidth(settingsButton.getText()) + 10);
         settingsButton.setBounds(closeButton.getLeft() - SP - setW, py + PAD, setW, ROW);

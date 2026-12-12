@@ -170,10 +170,14 @@ public class ShopCounterGuiFixtureRequest extends BankSystemGenericRequest<ShopC
         if (op == Op.CLEANUP) {
             deleteShop(m);
             m.removeUser(WORKER_UUID);
+            restoreAdmin(m, playerUuid);
             return Output.NONE;
         }
         if (op == Op.PREPARE) {
             deleteShop(m);
+            // runs as a plain owner; an aborted earlier run keeps its saved value
+            if (savedAdmin == null) savedAdmin = m.isBanksystemAdmin(playerUuid);
+            m.setBanksystemAdminMode(playerUuid, false);
             if (!m.userExists(WORKER_UUID)) m.addUser(new User(WORKER_UUID, WORKER));
             if (!(m.createBankAccount(SHOP_ACCOUNT) instanceof ServerBankAccount created)) return Output.NONE;
             created.addUser(m.getUserByUUID(playerUuid), BankPermission.getAllPermissions());
@@ -185,6 +189,16 @@ public class ShopCounterGuiFixtureRequest extends BankSystemGenericRequest<ShopC
         if (!(m.getBankAccountByName(SHOP_ACCOUNT) instanceof ServerBankAccount shop)) return Output.NONE;
         var bank = shop.getBank(MoneyItem.getItemID());
         return new Output(false, false, -1, 0, 0, 0, false, "", false, false, shop.getAccountNumber(), bank == null ? 0 : bank.getBalance());
+    }
+
+    /** The test player's admin flag before PREPARE (null = nothing to restore); master only. */
+    private static volatile Boolean savedAdmin;
+
+    private static void restoreAdmin(ServerBankManager m, UUID playerUuid) {
+        Boolean was = savedAdmin;
+        if (was == null) return;
+        savedAdmin = null;
+        m.setBanksystemAdminMode(playerUuid, was);
     }
 
     private static void deleteShop(ServerBankManager m) {
