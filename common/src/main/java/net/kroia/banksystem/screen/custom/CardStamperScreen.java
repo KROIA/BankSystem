@@ -82,12 +82,18 @@ public class CardStamperScreen extends BankSystemGuiContainerScreen<CardStamperC
     }
 
     private void onStamp() {
-        if (form.accountNr() == 0) { openForm(); return; }
-        if (form.refuseUntrusted()) { openForm(); return; }
+        if (form.accountNr() == 0) { stampSkipped("no account chosen"); openForm(); return; }
+        if (form.refuseUntrusted()) { stampSkipped("untrusted slave"); openForm(); return; }
         boolean link = form.cardId() != 0;
         net.kroia.banksystem.networking.general.PaymentRequest.CardEdit edit = link ? CardStamperFormScreen.emptyEdit() : form.toEdit();
-        if (edit == null) { openForm(); return; }
+        if (edit == null) { stampSkipped("a limit amount is unreadable"); openForm(); return; }
+        BACKEND_INSTANCES.LOGGER.info("[CardStamperScreen] stamp sent: account " + form.accountNr()
+                + (link ? ", copy of card " + form.cardId() : ", new card") + " at " + menu.getBlockPos());
         StampCardRequest.send(menu.getBlockPos(), form.accountNr(), form.cardId(), form.tint(), edit);
+    }
+
+    private static void stampSkipped(String why) {
+        BACKEND_INSTANCES.LOGGER.warn("[CardStamperScreen] stamp not sent: " + why);
     }
 
     @Override
