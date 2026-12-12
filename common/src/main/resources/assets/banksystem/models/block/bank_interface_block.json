@@ -1,9 +1,12 @@
 {
-  "parent": "minecraft:block/orientable_with_bottom",
+  "parent": "minecraft:block/cube",
   "textures": {
-    "front": "banksystem:block/bank_interface_block",
-    "side": "banksystem:block/bank_interface_block_side",
-    "top": "banksystem:block/bank_interface_block_top",
-    "bottom": "banksystem:block/bank_interface_block_bottom"
+    "particle": "banksystem:block/bank_interface_block_side",
+    "down": "banksystem:block/bank_interface_block_bottom",
+    "up": "banksystem:block/bank_interface_block_bottom",
+    "north": "banksystem:block/bank_interface_block",
+    "south": "banksystem:block/bank_interface_block_back",
+    "east": "banksystem:block/bank_interface_block_side",
+    "west": "banksystem:block/bank_interface_block_side"
   }
 }
