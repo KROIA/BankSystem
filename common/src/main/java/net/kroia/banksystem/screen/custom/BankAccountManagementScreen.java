@@ -12,10 +12,13 @@ import net.kroia.banksystem.banking.payment.PaymentResult;
 import net.kroia.banksystem.networking.BankSystemNetworking;
 import net.kroia.banksystem.networking.general.PaymentRequest;
 import net.kroia.banksystem.networking.general.UpdateBankAccountRequest;
+import net.kroia.banksystem.banking.card.CardSpec;
+import net.kroia.banksystem.util.MoneyFormat;
 import net.kroia.banksystem.screen.uiElements.InfoPopupScreen;
 import net.kroia.banksystem.screen.uiElements.AskPopupScreen;
 import net.kroia.banksystem.screen.uiElements.BankAccountManagementItem;
 import net.kroia.banksystem.screen.uiElements.BankUserWidget;
+import net.kroia.banksystem.screen.uiElements.CardUsageBar;
 import net.kroia.banksystem.util.BankSystemGuiScreen;
 import net.kroia.banksystem.util.BankSystemTextMessages;
 import net.kroia.banksystem.util.ItemID;
@@ -65,6 +68,18 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
     /** Task #105: shown when the master refuses this server's writes (untrusted slave). */
     public static final Component UNTRUSTED_SERVER = Component.translatable(PREFIX+"untrusted_server");
     private static final int GRAY_TEXT_COLOR = 0xFF808080;
+    // BS-330 C4: card list
+    private static final Component CARDS_LABEL = Component.translatable(PREFIX+"cards_label");
+    private static final Component CARDS_TOOLTIP = Component.translatable(PREFIX+"cards_tooltip");
+    private static final Component CARD_ON = Component.translatable(PREFIX+"card_on");
+    private static final Component CARD_OFF = Component.translatable(PREFIX+"card_off");
+    private static final Component CARD_ENABLE = Component.translatable(PREFIX+"card_enable");
+    private static final Component CARD_DISABLE = Component.translatable(PREFIX+"card_disable");
+    private static final Component CARD_RESET_USED = Component.translatable(PREFIX+"card_reset_used");
+    private static final Component CARD_RESET_TOOLTIP = Component.translatable(PREFIX+"card_reset_tooltip");
+    private static final Component CARD_DELETE_BUTTON = Component.translatable(PREFIX+"card_delete");
+    private static final int CARD_ROW_HEIGHT = 28;
+    private static final int CARD_REFRESH_TICKS = 100;
 
     private static class ItemViewButton extends Button{
 
@@ -137,8 +152,15 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
     private Integer companyIdForPayouts = null;
     private ListView userElementListView;
     private ListView bankElementListView;
+    /** BS-330 C4: credit cards of the shown account; the section is hidden while the account has none. */
+    private Label cardsLabel;
+    private VerticalListView cardListView;
+    private final List<PaymentRequest.CardView> cardViews = new ArrayList<>();
+    private String cardSignature = null;
+    private int cardsGen = 0;
 
     private int lastTickCount = 0;
+    private int cardTickCount = 0;
     private final Map<ItemID, BankAccountManagementItem> bankAccountManagementItems = new HashMap<>();
     private final Map<ItemID, BankAccountManagementItem> createBankData = new HashMap<>();
     private final Map<UUID, BankUserWidget> bankUserWidgets = new HashMap<>();
@@ -233,6 +255,7 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
         updateBankData(bankAccountData);
         updateAccountData(bankAccountData);
         updateLayout(getGui());
+        loadCards();
     }
     private void setupCommon(BankAccountData data)
     {
@@ -339,10 +362,28 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
 
 
 
+        cardsLabel = new Label(CARDS_LABEL.getString());
+        cardsLabel.setHoverTooltipSupplier(CARDS_TOOLTIP::getString);
+        cardListView = new VerticalListView();
+        LayoutGrid cardLayout = new LayoutGrid();
+        cardLayout.columns = 1;
+        cardLayout.spacing = 2;
+        cardLayout.padding = 0;
+        cardLayout.stretchX = true;
+        cardLayout.stretchY = false;
+        cardLayout.alignment = GuiElement.Alignment.TOP;
+        cardListView.setLayout(cardLayout);
+        cardsLabel.setEnabled(false);
+        cardListView.setEnabled(false);
+        cardViews.clear();
+        cardSignature = null;
+
         addElement(selectAccountButton);
         addElement(closeButton);
         addElement(userElementListView);
         addElement(bankElementListView);
+        addElement(cardsLabel);
+        addElement(cardListView);
         addElement(saveChangesButton);
         addElement(addUserButton);
         addElement(transfersButton);
@@ -555,7 +596,167 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
             rowX += w + spacing;
         }
         if (!secondRow.isEmpty()) bankListTop += 24;
-        bankElementListView.setBounds(rowLeft, bankListTop, rightWidth, height-bankListTop+padding);
+        int listHeight = height-bankListTop+padding;
+        boolean hasCards = !cardViews.isEmpty();
+        cardsLabel.setEnabled(hasCards);
+        cardListView.setEnabled(hasCards);
+        if (hasCards) {
+            // Card section under the bank list: its rows, at most 40 % of the column but always one full row.
+            int cardsAreaMax = Math.max(Label.DEFAULT_HEIGHT + CARD_ROW_HEIGHT + 2, listHeight * 2 / 5);
+            int cardsListH = Math.min(cardViews.size() * (CARD_ROW_HEIGHT + 2), cardsAreaMax - Label.DEFAULT_HEIGHT);
+            int sectionH = Label.DEFAULT_HEIGHT + cardsListH + spacing;
+            bankElementListView.setBounds(rowLeft, bankListTop, rightWidth, Math.max(0, listHeight - sectionH));
+            int sectionTop = bankElementListView.getBottom() + spacing;
+            cardsLabel.setBounds(rowLeft, sectionTop, rightWidth, Label.DEFAULT_HEIGHT);
+            cardListView.setBounds(rowLeft, sectionTop + Label.DEFAULT_HEIGHT, rightWidth, cardsListH);
+        } else {
+            bankElementListView.setBounds(rowLeft, bankListTop, rightWidth, listHeight);
+        }
+    }
+
+    // ---- BS-330 C4: credit cards -------------------------------------------------------------------------------
+
+    /** Reloads the card list of the shown account; rebuilds the rows only when something changed. */
+    private void loadCards() {
+        int nr = accountNumber;
+        int gen = ++cardsGen;
+        BankSystemNetworking.PAYMENT_REQUEST.sendRequestToServer(PaymentRequest.Input.of(PaymentRequest.Op.CARD_LIST, nr))
+                .thenAccept(out -> runLater(() -> {
+                    if (!screenIsOpen || gen != cardsGen || nr != accountNumber || cardListView == null) return;
+                    List<PaymentRequest.CardView> cards = out.result() == PaymentResult.OK ? out.cards() : List.of();
+                    StringBuilder sig = new StringBuilder();
+                    for (PaymentRequest.CardView c : cards)
+                        sig.append(new PaymentRequest.CardView(c.accountNr(), c.accountName(), c.cardId(), c.name(), c.tint(),
+                                c.enabled(), c.users(), c.limits(), c.periodMs(), c.nextResetMs(), 0L)).append(';');
+                    if (sig.toString().equals(cardSignature)) return;
+                    cardSignature = sig.toString();
+                    cardViews.clear();
+                    cardViews.addAll(cards);
+                    cardListView.removeChilds();
+                    for (PaymentRequest.CardView c : cards) cardListView.addChild(new CardRow(c));
+                    updateLayout(getGui());
+                }));
+    }
+
+    /** Sends one card change (edit / reset / delete); a refusal is shown, the list reloads either way. */
+    private void sendCardOp(PaymentRequest.Input input) {
+        int nr = accountNumber;
+        BankSystemNetworking.PAYMENT_REQUEST.sendRequestToServer(input).thenAccept(out -> runLater(() -> {
+            if (!screenIsOpen) return;
+            if (out.result() != PaymentResult.OK && nr == accountNumber)
+                net.kroia.modutilities.gui.client.ClientCompat.setScreen(new InfoPopupScreen(this, CARDS_LABEL.getString(),
+                        BankSystemTextMessages.getPaymentResultMessage(out.result(), "", "", "")));
+            if (nr == accountNumber) loadCards();
+        }));
+    }
+
+    private void onCardToggle(PaymentRequest.CardView c) {
+        List<UUID> users = new ArrayList<>();
+        for (PaymentRequest.CardUser u : c.users()) users.add(u.uuid());
+        List<CardSpec.ItemLimit> limits = new ArrayList<>();
+        for (PaymentRequest.CardLimitView l : c.limits()) limits.add(new CardSpec.ItemLimit(l.item(), l.limit(), l.used()));
+        sendCardOp(new PaymentRequest.Input(PaymentRequest.Op.CARD_EDIT, accountNumber, 0, c.cardId(), ItemID.INVALID_ID, 0, 0, 0,
+                false, "", 0, 0, new PaymentRequest.CardEdit(c.name(), c.tint(), !c.enabled(), users, limits, c.periodMs())));
+    }
+
+    private void onCardReset(PaymentRequest.CardView c) {
+        sendCardOp(new PaymentRequest.Input(PaymentRequest.Op.CARD_RESET, accountNumber, 0, c.cardId(), ItemID.INVALID_ID, 0, 0, 0,
+                false, "", 0, 0));
+    }
+
+    private void onCardDelete(PaymentRequest.CardView c) {
+        String label = c.name().isEmpty() ? "#" + c.cardId() : c.name() + " (#" + c.cardId() + ")";
+        AskPopupScreen popup = new AskPopupScreen(this,
+                () -> sendCardOp(new PaymentRequest.Input(PaymentRequest.Op.CARD_DELETE, accountNumber, 0, c.cardId(),
+                        ItemID.INVALID_ID, 0, 0, 0, false, "", 0, 0)),
+                () -> {},
+                Component.translatable(PREFIX+"card_delete_title", label).getString(),
+                Component.translatable(PREFIX+"card_delete_message", label).getString());
+        popup.setSize(460, 140);
+        popup.setColors(0xFFe8711c, 0xFFe04c12, 0xFFf22718, 0xFF70e815);
+        net.kroia.modutilities.gui.client.ClientCompat.setScreen(popup);
+    }
+
+    /**
+     * One card: color swatch, name, on/off, the manage buttons (MANAGE only) and below them a usage bar. A card has
+     * one limit per item and amounts of different items cannot be added, so the bar shows the item closest to its
+     * limit (the one that decides when a payment is refused); the tooltip lists every item.
+     */
+    private class CardRow extends GuiElement {
+        private final Frame swatch = new Frame();
+        private final Label nameLabel;
+        private final Label stateLabel;
+        private final CardUsageBar bar = new CardUsageBar();
+        private final Button toggleButton, resetButton, deleteButton;
+
+        CardRow(PaymentRequest.CardView c) {
+            setId("card_row_" + c.cardId());
+            setEnableBackground(false);
+            setEnableOutline(false);
+            swatch.setBackgroundColor(0xFF000000 | (c.tint() & 0xFFFFFF));
+            swatch.setEnableBackground(true);
+            swatch.setOutlineColor(0xFFDDDDDD);
+            swatch.setEnableOutline(true);
+            nameLabel = new Label(c.name().isEmpty() ? "#" + c.cardId() : c.name() + " (#" + c.cardId() + ")");
+            nameLabel.setId("card_name_" + c.cardId());
+            stateLabel = new Label((c.enabled() ? CARD_ON : CARD_OFF).getString());
+            stateLabel.setId("card_state_" + c.cardId());
+            stateLabel.setTextColor(c.enabled() ? 0xFF55FF55 : 0xFFFF6655);
+            bar.setId("card_bar_" + c.cardId());
+            bar.setRatio(CardUsageBar.maxRatio(c.limits()));
+            bar.setHoverTooltipSupplier(() -> {
+                if (c.limits().isEmpty()) return "";
+                StringBuilder sb = new StringBuilder();
+                for (PaymentRequest.CardLimitView l : c.limits())
+                    sb.append(sb.length() == 0 ? "" : "; ").append(l.item().getName()).append(": ")
+                            .append(MoneyFormat.format(l.used())).append(" / ").append(MoneyFormat.format(l.limit()));
+                return sb.toString();
+            });
+            addChild(swatch);
+            addChild(nameLabel);
+            addChild(stateLabel);
+            addChild(bar);
+            if (canManage) {
+                toggleButton = new Button((c.enabled() ? CARD_DISABLE : CARD_ENABLE).getString(), () -> onCardToggle(c));
+                resetButton = new Button(CARD_RESET_USED.getString(), () -> onCardReset(c));
+                resetButton.setHoverTooltipSupplier(CARD_RESET_TOOLTIP::getString);
+                deleteButton = new Button(CARD_DELETE_BUTTON.getString(), () -> onCardDelete(c));
+                toggleButton.setId("card_toggle_" + c.cardId());
+                resetButton.setId("card_reset_" + c.cardId());
+                deleteButton.setId("card_delete_" + c.cardId());
+                addChild(toggleButton);
+                addChild(resetButton);
+                addChild(deleteButton);
+                if (!canEdit()) lockForUntrusted(toggleButton, resetButton, deleteButton);
+            } else {
+                toggleButton = resetButton = deleteButton = null;
+            }
+            setHeight(CARD_ROW_HEIGHT);
+        }
+
+        @Override
+        protected void render() {}
+
+        @Override
+        protected void layoutChanged() {
+            if (bar == null) return; // super constructor
+            int w = getWidth();
+            int x = w;
+            if (deleteButton != null) {
+                for (Button b : new Button[]{deleteButton, resetButton, toggleButton}) {
+                    int bw = getTextWidth(b.getText()) + 10;
+                    x -= bw;
+                    b.setBounds(x, 0, bw, 16);
+                    x -= 2;
+                }
+            }
+            int stateW = Math.max(getTextWidth(CARD_ON.getString()), getTextWidth(CARD_OFF.getString())) + 6;
+            x = Math.max(16 + stateW, x);
+            swatch.setBounds(1, 2, 12, 12);
+            stateLabel.setBounds(x - stateW, 0, stateW, 16);
+            nameLabel.setBounds(16, 0, Math.max(0, x - stateW - 16), 16);
+            bar.setBounds(1, 19, Math.max(0, w - 2), 7);
+        }
     }
 
     /** Width of a header / second-row button; the freeze button fits all of its labels so it does not jump. */
@@ -1089,6 +1290,10 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
         {
             lastTickCount = 0;
             BACKEND_INSTANCES.CLIENT_BANK_MANAGER.getBankAccountDataAsync(accountNumber).thenAccept(this::updateBankData);
+        }
+        if (++cardTickCount >= CARD_REFRESH_TICKS) {
+            cardTickCount = 0;
+            loadCards();
         }
     }
 }

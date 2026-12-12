@@ -38,6 +38,11 @@ public class BankSystemClientHooks {
         });
     }
 
+    /** BS-330 C4: right-click on a stamped card opens its info screen. */
+    public static void openCardInfo(net.kroia.banksystem.minecraft.component.CardRef ref) {
+        net.kroia.modutilities.gui.client.ClientCompat.setScreen(new net.kroia.banksystem.screen.custom.CardInfoScreen(ref));
+    }
+
     /** BS-330 C5: a shop counter snapshot arrived: open, update or close the counter screen. */
     public static void applyShopCounterView(net.kroia.banksystem.networking.entity.ShopCounterViewPacket.View view) {
         Minecraft.getInstance().execute(() -> {
