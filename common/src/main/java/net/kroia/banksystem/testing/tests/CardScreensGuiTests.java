@@ -115,10 +115,11 @@ public class CardScreensGuiTests extends TestSuite {
         Output fx = fixture(Op.PREPARE, 0, 0, 0);
         if (fx.account() == 0) return fx;
         fixture(Op.GIVE, fx.account(), fx.card(), 0);
-        Gui.waitUntil(() -> Gui.onClient(() -> {
+        // waitUntil already evaluates the condition on the client thread
+        Gui.waitUntil(() -> {
             CardRef ref = StampedCardItem.getCardRef(Minecraft.getInstance().player.getMainHandItem());
             return ref != null && ref.cardId() == fx.card();
-        }), WAIT_TICKS);
+        }, WAIT_TICKS);
         return fx;
     }
 

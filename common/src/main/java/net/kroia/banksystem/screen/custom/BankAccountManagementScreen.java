@@ -78,7 +78,7 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
     private static final Component CARD_RESET_USED = Component.translatable(PREFIX+"card_reset_used");
     private static final Component CARD_RESET_TOOLTIP = Component.translatable(PREFIX+"card_reset_tooltip");
     private static final Component CARD_DELETE_BUTTON = Component.translatable(PREFIX+"card_delete");
-    private static final int CARD_ROW_HEIGHT = 28;
+    private static final int CARD_ROW_HEIGHT = 36;
     private static final int CARD_REFRESH_TICKS = 100;
 
     private static class ItemViewButton extends Button{
@@ -741,21 +741,21 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
         protected void layoutChanged() {
             if (bar == null) return; // super constructor
             int w = getWidth();
+            // line 1: swatch, name (all the remaining width), on/off. line 2: usage bar, then the manage buttons.
+            int stateW = Math.max(getTextWidth(CARD_ON.getString()), getTextWidth(CARD_OFF.getString())) + 6;
+            swatch.setBounds(1, 2, 12, 12);
+            stateLabel.setBounds(w - stateW, 0, stateW, 16);
+            nameLabel.setBounds(16, 0, Math.max(0, w - stateW - 16), 16);
             int x = w;
             if (deleteButton != null) {
                 for (Button b : new Button[]{deleteButton, resetButton, toggleButton}) {
                     int bw = getTextWidth(b.getText()) + 10;
                     x -= bw;
-                    b.setBounds(x, 0, bw, 16);
+                    b.setBounds(x, 17, bw, 16);
                     x -= 2;
                 }
             }
-            int stateW = Math.max(getTextWidth(CARD_ON.getString()), getTextWidth(CARD_OFF.getString())) + 6;
-            x = Math.max(16 + stateW, x);
-            swatch.setBounds(1, 2, 12, 12);
-            stateLabel.setBounds(x - stateW, 0, stateW, 16);
-            nameLabel.setBounds(16, 0, Math.max(0, x - stateW - 16), 16);
-            bar.setBounds(1, 19, Math.max(0, w - 2), 7);
+            bar.setBounds(1, 21, Math.max(0, x - 3), 7);
         }
     }
 

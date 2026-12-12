@@ -113,11 +113,15 @@ public class CardScreensGuiFixtureRequest extends BankSystemGenericRequest<CardS
             return Output.NONE;
         if (in.op() == Op.CLEANUP) {
             deleteAccount(m);
+            restoreAdmin(m, playerUuid);
             return Output.NONE;
         }
         ItemID money = MoneyItem.getItemID();
         if (in.op() == Op.PREPARE) {
             deleteAccount(m);
+            // the management tests run as a plain account owner; an aborted earlier run keeps its saved value
+            if (savedAdmin == null) savedAdmin = m.isBanksystemAdmin(playerUuid);
+            m.setBanksystemAdminMode(playerUuid, false);
             if (!(m.createBankAccount(ACCOUNT) instanceof ServerBankAccount created)) return Output.NONE;
             created.addUser(m.getUserByUUID(playerUuid), BankPermission.getAllPermissions());
             created.addCard(CardSpec.create(created.allocateCardId(), CARD_NAME, TINT, List.of(playerUuid),
@@ -134,6 +138,16 @@ public class CardScreensGuiFixtureRequest extends BankSystemGenericRequest<CardS
         CardSpec.ItemLimit limit = spec.getLimit(money);
         int pct = limit == null || limit.limit() <= 0 ? 0 : (int) (limit.used() * 100 / limit.limit());
         return new Output(acc.getAccountNumber(), spec.cardId(), true, spec.enabled(), pct, acc.getCards().size());
+    }
+
+    /** The test player's admin flag before PREPARE (null = nothing to restore); master only. */
+    private static volatile Boolean savedAdmin;
+
+    private static void restoreAdmin(ServerBankManager m, UUID playerUuid) {
+        Boolean was = savedAdmin;
+        if (was == null) return;
+        savedAdmin = null;
+        m.setBanksystemAdminMode(playerUuid, was);
     }
 
     private static void deleteAccount(ServerBankManager m) {
