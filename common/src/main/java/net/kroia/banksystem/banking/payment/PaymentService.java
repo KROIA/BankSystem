@@ -467,7 +467,8 @@ public final class PaymentService {
 
     private static BankStatus move(@Nullable UUID actor, @Nullable String note, java.util.function.Supplier<BankStatus> body) {
         return TransactionLedger.withActor(TransactionLedger.player(actor),
-                () -> TransactionLedger.tagged(LedgerType.TRANSFER, actor, note, body));
+                () -> TransactionLedger.withTransferType(new TransactionLedger.Resolved(LedgerType.TRANSFER, note), // master: the tag is ignored, ServerBank.logTransferLedger reads this
+                        () -> TransactionLedger.tagged(LedgerType.TRANSFER, actor, note, body)));
     }
 
     private static PaymentResult statusToResult(BankStatus status, PaymentResult success) {

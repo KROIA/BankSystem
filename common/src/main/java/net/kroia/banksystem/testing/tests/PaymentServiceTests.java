@@ -180,6 +180,8 @@ public class PaymentServiceTests extends TestSuite {
         if (!r.passed()) return r;
         r = assertEquals("TRANSFER rows: receiver", 300L, transferSum(b.getAccountNumber(), lastB));
         if (!r.passed()) return r;
+        r = assertTrue("accept row note", hasTransferNote(a.getAccountNumber(), lastA, "payment accepted"));
+        if (!r.passed()) return r;
         return pass("queue then accept");
     }
 
@@ -318,11 +320,14 @@ public class PaymentServiceTests extends TestSuite {
         TestResult r = assertEquals("created", PaymentResult.OK, c.result());
         if (!r.passed()) return r;
         long base = PaymentService.getLastTick();
+        long lastRowA = lastRowId(a.getAccountNumber());
         PaymentService.runDue(base + INTERVAL - 1);
         r = assertEquals("not due yet", 0L, free(b));
         if (!r.passed()) return r;
         PaymentService.runDue(base + INTERVAL);
         r = assertTrue("run 1", free(b) == 100L && a.getStandingOrder(c.id()).remainingRuns() == 1);
+        if (!r.passed()) return r;
+        r = assertTrue("run 1 row note", hasTransferNote(a.getAccountNumber(), lastRowA, "standing order " + c.id()));
         if (!r.passed()) return r;
         PaymentService.runDue(base + 2 * INTERVAL);
         r = assertTrue("run 2 pays and the order is removed", free(b) == 200L && a.getStandingOrder(c.id()) == null);
@@ -467,6 +472,12 @@ public class PaymentServiceTests extends TestSuite {
     }
 
     /** Sum of TRANSFER rows of the money item on this account written after {@code last}. */
+    private boolean hasTransferNote(int nr, long last, String note) {
+        for (TransactionLogRecord r : rows(nr, last))
+            if (r.type() == net.kroia.banksystem.api.ledger.LedgerType.TRANSFER && note.equals(r.note())) return true;
+        return false;
+    }
+
     private long transferSum(int nr, long last) {
         long sum = 0;
         for (TransactionLogRecord r : rows(nr, last))
