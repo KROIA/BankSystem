@@ -60,6 +60,7 @@ public class CardScreensGuiTests extends TestSuite {
     public void registerTests() {
         addTest("info_screen_opens_from_held_card", this::infoOpens);
         addTest("info_screen_usage_bar_and_label", this::infoUsage);
+        addTest("info_screen_shows_account_balance", this::infoBalance);
         addTest("info_screen_layout_scale_2_and_3", this::infoLayout);
         addTest("card_tooltip_has_account_and_id_only", this::tooltip);
         addTest("management_card_list_shows_the_card", this::listShows);
@@ -161,6 +162,17 @@ public class CardScreensGuiTests extends TestSuite {
         String later = byId("card_info_reset").text();
         if (first.isEmpty() || later.equals(first)) return fail("countdown does not tick: '" + first + "' -> '" + later + "'");
         return pass("info screen of card " + fx.card() + ": " + name.text() + ", " + account.text() + ", " + later);
+    }
+
+    private TestResult infoBalance() {
+        if (skipsHere()) return skip("untrusted slave or master down");
+        Output fx = prepareHeld();
+        if (fx.account() == 0) return fail("fixture not prepared");
+        openInfo();
+        GuiNode balance = byId("card_info_balance_0");
+        String want = Gui.onClient(() -> Component.translatable(PREFIX + "card_info.balance", MoneyFormat.format(0L),
+                net.kroia.banksystem.util.ItemDisplayName.of(net.kroia.banksystem.minecraft.item.custom.money.MoneyItem.getItemID())).getString());
+        return assertTrue("balance line '" + balance.text() + "' = '" + want + "'", want.equals(balance.text()));
     }
 
     private TestResult infoUsage() {

@@ -116,7 +116,10 @@ public class ShopCounterBlock extends Block implements EntityBlock {
         return InteractionResult.SUCCESS;
     }
 
+    /** A refusal is shown over an open screen and, because opening has no screen yet, also in the action bar. */
     private static void notice(ServerPlayer player, @Nullable Component refusal) {
-        if (refusal != null) ScreenNotice.send(player, refusal);
+        if (refusal == null) return;
+        ScreenNotice.send(player, refusal);
+        player.displayClientMessage(refusal, true);
     }
 }

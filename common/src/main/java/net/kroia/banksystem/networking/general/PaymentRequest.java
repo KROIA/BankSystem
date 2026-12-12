@@ -9,6 +9,7 @@ import net.kroia.banksystem.banking.bankmanager.ServerBankManager;
 import net.kroia.banksystem.banking.clientdata.BankUserData;
 import net.kroia.banksystem.banking.company.Company;
 import net.kroia.banksystem.banking.company.CompanyManager;
+import net.kroia.banksystem.banking.bank.ServerBank;
 import net.kroia.banksystem.banking.card.CardSpec;
 import net.kroia.banksystem.banking.payment.PaymentResult;
 import net.kroia.banksystem.banking.payment.PaymentService;
@@ -115,7 +116,7 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
 
     /** Card settings sent by CARD_CREATE / CARD_EDIT. {@code limits} used values are ignored. */
     public record CardEdit(String name, int tint, boolean enabled, List<UUID> users, List<CardSpec.ItemLimit> limits,
-                           long periodMs) {
+                           long periodMs, boolean onlyListed) {
         static final StreamCodec<RegistryFriendlyByteBuf, CardSpec.ItemLimit> LIMIT_CODEC = StreamCodec.of(
                 (buf, l) -> {
                     ItemID.STREAM_CODEC.encode(buf, l.itemID());
@@ -132,14 +133,16 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
                     ExtraCodecUtils.listStreamCodec(UUIDUtil.STREAM_CODEC).encode(buf, c.users);
                     ExtraCodecUtils.listStreamCodec(LIMIT_CODEC).encode(buf, c.limits);
                     ByteBufCodecs.VAR_LONG.encode(buf, c.periodMs);
+                    ByteBufCodecs.BOOL.encode(buf, c.onlyListed);
                 },
                 buf -> new CardEdit(ByteBufCodecs.STRING_UTF8.decode(buf), ByteBufCodecs.INT.decode(buf),
                         ByteBufCodecs.BOOL.decode(buf), ExtraCodecUtils.listStreamCodec(UUIDUtil.STREAM_CODEC).decode(buf),
-                        ExtraCodecUtils.listStreamCodec(LIMIT_CODEC).decode(buf), ByteBufCodecs.VAR_LONG.decode(buf)));
+                        ExtraCodecUtils.listStreamCodec(LIMIT_CODEC).decode(buf), ByteBufCodecs.VAR_LONG.decode(buf),
+                        ByteBufCodecs.BOOL.decode(buf)));
     }
 
-    /** One limit of a {@link CardView}; amounts x100. */
-    public record CardLimitView(ItemID item, long limit, long used) {}
+    /** One limit of a {@link CardView}; amounts x100. {@code balance}: the account's balance of the item, -1 = not shown to this viewer. */
+    public record CardLimitView(ItemID item, long limit, long used, long balance) {}
 
     /** A card user: uuid and the last known name ("" if unknown). */
     public record CardUser(UUID uuid, String name) {}
@@ -150,7 +153,7 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
      */
     public record CardView(int accountNr, String accountName, int cardId, String name, int tint, boolean enabled,
                            List<CardUser> users, List<CardLimitView> limits, long periodMs, long nextResetMs,
-                           long serverNowMs) {
+                           long serverNowMs, boolean onlyListed) {
         static final StreamCodec<RegistryFriendlyByteBuf, CardUser> USER_CODEC = StreamCodec.of(
                 (buf, u) -> {
                     UUIDUtil.STREAM_CODEC.encode(buf, u.uuid);
@@ -162,9 +165,10 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
                     ItemID.STREAM_CODEC.encode(buf, l.item);
                     ByteBufCodecs.VAR_LONG.encode(buf, l.limit);
                     ByteBufCodecs.VAR_LONG.encode(buf, l.used);
+                    ByteBufCodecs.VAR_LONG.encode(buf, l.balance);
                 },
                 buf -> new CardLimitView(ItemID.STREAM_CODEC.decode(buf), ByteBufCodecs.VAR_LONG.decode(buf),
-                        ByteBufCodecs.VAR_LONG.decode(buf)));
+                        ByteBufCodecs.VAR_LONG.decode(buf), ByteBufCodecs.VAR_LONG.decode(buf)));
         static final StreamCodec<RegistryFriendlyByteBuf, CardView> CODEC = StreamCodec.of(
                 (buf, c) -> {
                     ByteBufCodecs.INT.encode(buf, c.accountNr);
@@ -178,12 +182,13 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
                     ByteBufCodecs.VAR_LONG.encode(buf, c.periodMs);
                     ByteBufCodecs.VAR_LONG.encode(buf, c.nextResetMs);
                     ByteBufCodecs.VAR_LONG.encode(buf, c.serverNowMs);
+                    ByteBufCodecs.BOOL.encode(buf, c.onlyListed);
                 },
                 buf -> new CardView(ByteBufCodecs.INT.decode(buf), ByteBufCodecs.STRING_UTF8.decode(buf),
                         ByteBufCodecs.INT.decode(buf), ByteBufCodecs.STRING_UTF8.decode(buf), ByteBufCodecs.INT.decode(buf),
                         ByteBufCodecs.BOOL.decode(buf), ExtraCodecUtils.listStreamCodec(USER_CODEC).decode(buf),
                         ExtraCodecUtils.listStreamCodec(LIMIT_CODEC).decode(buf), ByteBufCodecs.VAR_LONG.decode(buf),
-                        ByteBufCodecs.VAR_LONG.decode(buf), ByteBufCodecs.VAR_LONG.decode(buf)));
+                        ByteBufCodecs.VAR_LONG.decode(buf), ByteBufCodecs.VAR_LONG.decode(buf), ByteBufCodecs.BOOL.decode(buf)));
     }
 
     public record Input(Op op, int accountNr, int targetNr, long id, ItemID item, long amount, long intervalTicks,
@@ -365,9 +370,9 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
                     CardSpec spec = acc.getCard((int) in.id());
                     allowed |= spec != null && sender != null && spec.isUser(sender);
                     if (allowed && spec == null) return done(PaymentResult.CARD_NOT_FOUND);
-                    if (allowed) return done(cards(manager, acc, List.of(spec)));
+                    if (allowed) return done(cards(manager, acc, List.of(spec), canReadAccount(sender, slaveID, account)));
                 } else if (allowed) {
-                    return done(cards(manager, acc, acc.getCards()));
+                    return done(cards(manager, acc, acc.getCards(), true));
                 }
                 debug("Denied " + in.op() + " of account " + in.accountNr() + " to " + sender
                         + (slaveID.isEmpty() ? "" : " via slave " + slaveID));
@@ -437,14 +442,14 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
                 CardEdit c = in.card();
                 if (c == null) return Output.of(PaymentResult.CARD_INVALID);
                 PaymentService.CardCreated r = PaymentService.createCard(actor, from, c.name(), c.tint(), c.users(),
-                        c.limits(), c.periodMs());
+                        c.limits(), c.periodMs(), c.onlyListed());
                 return new Output(r.result(), r.cardId(), false, List.of(), List.of(), List.of(), List.of(), List.of(), false);
             }
             case CARD_EDIT: {
                 CardEdit c = in.card();
                 if (c == null) return Output.of(PaymentResult.CARD_INVALID);
                 return Output.of(PaymentService.editCard(actor, from, (int) in.id(), c.name(), c.tint(), c.enabled(),
-                        c.users(), c.limits(), c.periodMs()));
+                        c.users(), c.limits(), c.periodMs(), c.onlyListed()));
             }
             case CARD_DELETE:
                 return Output.of(PaymentService.deleteCard(actor, from, (int) in.id()));
@@ -459,7 +464,7 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
                 CardEdit c = in.card();
                 if (c == null) return Output.of(PaymentResult.CARD_INVALID);
                 PaymentService.CardCreated r = PaymentService.createCard(actor, from, c.name(), c.tint(), c.users(),
-                        c.limits(), c.periodMs());
+                        c.limits(), c.periodMs(), c.onlyListed());
                 return new Output(r.result(), r.cardId(), false, List.of(), List.of(), List.of(), List.of(), List.of(), false);
             }
             case CARD_CHARGE:
@@ -470,7 +475,8 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
         }
     }
 
-    private Output cards(ISyncServerBankManager manager, ServerBankAccount acc, List<CardSpec> specs) {
+    /** @param showBalances false = the limit rows carry balance -1 (a listed card user who may not read the account) */
+    private Output cards(ISyncServerBankManager manager, ServerBankAccount acc, List<CardSpec> specs, boolean showBalances) {
         long now = PaymentService.now();
         List<CardView> out = new ArrayList<>(specs.size());
         for (CardSpec raw : specs) {
@@ -481,9 +487,12 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
                 users.add(new CardUser(u, user == null ? "" : user.getName()));
             }
             List<CardLimitView> limits = new ArrayList<>();
-            for (CardSpec.ItemLimit l : c.limits()) limits.add(new CardLimitView(l.itemID(), l.limit(), l.used()));
+            for (CardSpec.ItemLimit l : c.limits()) {
+                ServerBank bank = showBalances ? acc.getBank(l.itemID()) : null;
+                limits.add(new CardLimitView(l.itemID(), l.limit(), l.used(), !showBalances ? -1L : bank == null ? 0L : bank.getBalance()));
+            }
             out.add(new CardView(acc.getAccountNumber(), acc.getAccountName(), c.cardId(), c.name(), c.tint(),
-                    c.enabled(), users, limits, c.periodMs(), c.nextResetMs(now), now));
+                    c.enabled(), users, limits, c.periodMs(), c.nextResetMs(now), now, c.onlyListed()));
         }
         return new Output(PaymentResult.OK, 0, false, List.of(), List.of(), List.of(), List.of(), List.of(), false, out);
     }

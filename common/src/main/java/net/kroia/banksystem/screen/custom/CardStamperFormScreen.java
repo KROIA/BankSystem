@@ -86,6 +86,7 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
     private final VerticalListView userList = newList();
     private final Label limitsLabel = new Label(t("limits"));
     private final Button addItemButton = new Button(t("add_item"), this::onAddItem);
+    private final CheckBox onlyListedBox = new CheckBox(t("only_listed"));
     private final VerticalListView limitList = newList();
     private final Button saveButton = new Button(t("save"), this::onSave);
     private final Button doneButton = new Button(t("done"), this::onClose);
@@ -128,6 +129,9 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
         nameBox.setId("card_name");
         nameBox.setMaxChars(PaymentServiceLimits.MAX_NAME);
         nameBox.setText("");
+        onlyListedBox.setId("card_only_listed");
+        onlyListedBox.setChecked(true);
+        onlyListedBox.setHoverTooltipSupplier(() -> t("only_listed_tooltip"));
         saveButton.setId("card_save");
         doneButton.setId("card_done");
         addItemButton.setId("card_add_item");
@@ -147,7 +151,7 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
 
         for (GuiElement e : new GuiElement[]{titleLabel, closeButton, statusLabel, accountLabel, accountList, cardsLabel,
                 cardList, newCardButton, nameLabel, nameBox, tintLabel, periodLabel, usersLabel, userList, limitsLabel,
-                addItemButton, limitList, saveButton, doneButton})
+                addItemButton, onlyListedBox, limitList, saveButton, doneButton})
             addElement(e);
         for (EmptyButton b : swatches) addElement(b);
         for (Button b : periodButtons) addElement(b);
@@ -200,12 +204,12 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
         List<UUID> users = new ArrayList<>();
         for (Map.Entry<UUID, CheckBox> e : userBoxes.entrySet())
             if (e.getValue().isChecked()) users.add(e.getKey());
-        return new PaymentRequest.CardEdit(cardName(), tint(), enabled, users, limits, PERIODS[periodIdx]);
+        return new PaymentRequest.CardEdit(cardName(), tint(), enabled, users, limits, PERIODS[periodIdx], onlyListedBox.isChecked());
     }
 
     /** Settings of nothing: what a link stamp sends (the server ignores it). */
     public static PaymentRequest.CardEdit emptyEdit() {
-        return new PaymentRequest.CardEdit("", 0xFFFFFF, true, List.of(), List.of(), CardSpec.PERIOD_NEVER);
+        return new PaymentRequest.CardEdit("", 0xFFFFFF, true, List.of(), List.of(), CardSpec.PERIOD_NEVER, true);
     }
 
     /** Loads an existing card (copy slot): switches to its account first if needed. */
@@ -231,6 +235,7 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
         cardId = 0;
         pendingCardId = 0;
         enabled = true;
+        onlyListedBox.setChecked(true);
         nameBox.setText("");
         periodIdx = 0;
         refreshPeriods();
@@ -344,6 +349,7 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
     private void apply(PaymentRequest.CardView c) {
         cardId = c.cardId();
         enabled = c.enabled();
+        onlyListedBox.setChecked(c.onlyListed());
         nameBox.setText(c.name());
         // the stamped copy keeps the tint chosen in the stamper (or the slot); the palette starts at the card's own
         if (account == null || tint == PALETTE[0]) tint = c.tint();
@@ -533,6 +539,8 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
         int limW = closeButton.getTextWidth(limitsLabel.getText()) + 4;
         limitsLabel.setBounds(rx, y + 4, limW, Label.DEFAULT_HEIGHT);
         addItemButton.setBounds(rx + limW + 4, y, bw(addItemButton) + 10, rowH);
+        int obx = addItemButton.getRight() + sp * 2;
+        onlyListedBox.setBounds(obx, y, Math.max(0, rx + rw - obx), rowH);
         y += rowH + sp;
         saveButton.setBounds(rx + rw - bw(doneButton) - sp - bw(saveButton) - 10, bottom - rowH, bw(saveButton) + 10, rowH);
         doneButton.setBounds(rx + rw - bw(doneButton), bottom - rowH, bw(doneButton), rowH);

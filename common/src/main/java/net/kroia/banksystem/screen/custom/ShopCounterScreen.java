@@ -348,8 +348,9 @@ public class ShopCounterScreen extends BankSystemGuiScreen {
         cardLabel.setText(t("card", view.cardName().isEmpty() ? "-" : view.cardName()));
         balanceLabel.setText(view.balance() < 0 ? t("balance_unknown") : t("balance", MoneyFormat.format(view.balance()), name));
         boolean limited = view.cardLimit() >= 0;
-        limitLabel.setText(limited ? t("limit", MoneyFormat.format(view.cardLimit())) : t("no_limit"));
-        limitLabel.setTextColor(limited ? 0xFFFFFFFF : ERROR_COLOR);
+        boolean unlimited = view.cardLimit() == ShopCounterBlockEntity.LIMIT_NONE;
+        limitLabel.setText(limited ? t("limit", MoneyFormat.format(view.cardLimit())) : t(unlimited ? "limit_none" : "no_limit"));
+        limitLabel.setTextColor(limited || unlimited ? 0xFFFFFFFF : ERROR_COLOR);
         usageBar.setEnabled(limited);
         usedLabel.setEnabled(limited);
         usageBar.setRatio(limited && view.cardLimit() > 0 && view.cardUsed() >= 0 ? (float) ((double) view.cardUsed() / view.cardLimit()) : 0f);

@@ -53,6 +53,7 @@ public class CardStamperGuiTests extends TestSuite {
         addTest("copy_slot_stamps_the_same_ref", this::copySameRef);
         addTest("edit_changes_the_spec", this::edit);
         addTest("personal_account_can_have_cards", this::personalAccount);
+        addTest("only_listed_checkbox_checked_by_default", this::onlyListedDefault);
         addTest("screenshot", this::screenshot);
     }
 
@@ -126,6 +127,18 @@ public class CardStamperGuiTests extends TestSuite {
         Gui.waitForScreen(CardStamperScreen.class, 20);
         // the stamper's summary line shows the name once the form's settings are applied
         waitFor(n -> "card_summary".equals(n.name()) && n.text().contains(name), "summary with " + name);
+    }
+
+    private TestResult onlyListedDefault() {
+        if (skipsHere()) return skip("untrusted slave (the master refuses its card requests) or master down");
+        Output fx = openStamper();
+        if (fx.account() == 0) return fail("fixture not prepared");
+        Gui.click(byId("card_configure"));
+        Gui.waitForScreen(CardStamperFormScreen.class, 20);
+        GuiNode box = byId("card_only_listed");
+        boolean checked = Gui.onClient(() -> ((net.kroia.modutilities.gui.elements.CheckBox) box.handle()).isChecked());
+        Gui.click(byId("card_done"));
+        return assertTrue("'only listed items' is checked for a new card", checked);
     }
 
     private TestResult stampNew() {

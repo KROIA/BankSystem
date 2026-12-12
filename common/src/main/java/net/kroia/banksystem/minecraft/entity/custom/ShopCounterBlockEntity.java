@@ -53,8 +53,7 @@ import java.util.function.Predicate;
  * and passes the card the player holds.
  * <p>
  * <b>Sessions</b> end on close, logout, distance (checked lazily whenever someone touches a slot, see {@link #alive}) and
- * when the block is removed. Redstone is level-triggered: no signal blocks opening as customer and accepting; a pending
- * payment stays.
+ * when the block is removed.
  * <p>
  * Amounts are fixed-point (x100). Methods returning {@code Component} return a refusal text (null = done); the caller
  * shows it as a screen notice. Async methods complete on the server thread.
@@ -145,10 +144,6 @@ public class ShopCounterBlockEntity extends BlockEntity {
         return state != State.ENTRY && !offerItem.equals(ItemID.INVALID_ID) ? offerItem : paymentItem();
     }
 
-    public boolean isPowered() {
-        return level != null && level.hasNeighborSignal(worldPosition);
-    }
-
     public boolean isWorker(UUID u) {
         if (u.equals(owner)) return true;
         for (Worker w : workers) if (w.uuid().equals(u)) return true;
@@ -204,7 +199,6 @@ public class ShopCounterBlockEntity extends BlockEntity {
     public @Nullable Component openCustomer(UUID u, @Nullable CardRef ref) {
         if (ref == null) return msg("need_card");
         if (configMode || targetAccount == 0) return msg("closed_config");
-        if (!isPowered()) return msg("no_signal");
         freeDeadSessions();
         if (customer != null && !customer.equals(u)) return msg("busy_customer");
         customer = u;
@@ -404,14 +398,13 @@ public class ShopCounterBlockEntity extends BlockEntity {
 
     /**
      * The customer accepts: charges the card on the master. {@code held} is the card the player holds right now; it must
-     * be the one he opened with. Redstone and config mode are checked here; the owner's DEPOSIT on the target is checked
+     * be the one he opened with. Config mode is checked here; the owner's DEPOSIT on the target is checked
      * again, then {@link PaymentService#chargeCard}. The outcome arrives later as the RESULT state.
      */
     public @Nullable Component accept(UUID u, @Nullable CardRef held) {
         if (!u.equals(customer) || !alive(u) || customerRef == null) return msg("no_session");
         if (state != State.PENDING || chargeInFlight) return msg("bad_state");
         if (configMode) return msg("config_mode");
-        if (!isPowered()) return msg("no_signal");
         if (held == null || held.accountNr() != customerRef.accountNr() || held.cardId() != customerRef.cardId())
             return msg("need_card");
         if (targetAccount == 0 || owner == null) return msg("not_configured");
@@ -547,15 +540,19 @@ public class ShopCounterBlockEntity extends BlockEntity {
         return balance.thenCombine(cardLimit(viewer, ref, pay), (b, l) -> new long[]{b, l[0], l[1]});
     }
 
+    /** cardLimit of the view: the card pays this item without a limit (not {@code onlyListed}). */
+    public static final long LIMIT_NONE = -2;
+
     private CompletableFuture<long[]> cardLimit(UUID viewer, CardRef ref, ItemID pay) {
         if (BACKEND_INSTANCES == null || !BACKEND_INSTANCES.isSlaveServer) {
             CardSpec spec = localCard(ref);
             CardSpec.ItemLimit l = spec == null ? null : spec.resetIfDue(PaymentService.now()).getLimit(pay);
-            return CompletableFuture.completedFuture(l == null ? new long[]{-1, -1} : new long[]{l.limit(), l.used()});
+            return CompletableFuture.completedFuture(l != null ? new long[]{l.limit(), l.used()}
+                    : spec != null && !spec.onlyListed() ? new long[]{LIMIT_NONE, LIMIT_NONE} : new long[]{-1, -1});
         }
         return cardView(viewer, ref).thenApply(v -> {
             if (v != null) for (PaymentRequest.CardLimitView l : v.limits()) if (l.item().equals(pay)) return new long[]{l.limit(), l.used()};
-            return new long[]{-1, -1};
+            return v != null && !v.onlyListed() ? new long[]{LIMIT_NONE, LIMIT_NONE} : new long[]{-1, -1};
         });
     }
 

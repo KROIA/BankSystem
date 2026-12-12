@@ -18,7 +18,6 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.level.block.Blocks;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.UUID;
@@ -26,7 +25,7 @@ import java.util.concurrent.CompletableFuture;
 
 /**
  * BS-330 C6, test only: fixture of {@code ShopCounterGuiTests}. The requesting player owns a shop counter placed two
- * blocks in front of them, with a redstone block next to it. PREPARE places it, creates the shop account (all rights
+ * blocks in front of them. PREPARE places it, creates the shop account (all rights
  * for the player), a registered second user ({@link #WORKER}) and funds the card account of
  * {@link CardScreensGuiFixtureRequest} ({@link #CARD_FUNDS}); OPEN_STAFF / OPEN_CUSTOMER start a session like a right
  * click; CONFIGURE sets the target account {@code account} and leaves config mode; SET_OFFER sets and sends an offer of
@@ -130,7 +129,6 @@ public class ShopCounterGuiFixtureRequest extends BankSystemGenericRequest<ShopC
             clearBlock(player);
             BlockPos pos = player.blockPosition().relative(player.getDirection(), 2);
             player.level().setBlockAndUpdate(pos, BankSystemBlocks.SHOP_COUNTER_BLOCK.get().defaultBlockState());
-            player.level().setBlockAndUpdate(pos.above(), Blocks.REDSTONE_BLOCK.defaultBlockState());
             counterPos = pos;
             if (player.level().getBlockEntity(pos) instanceof ShopCounterBlockEntity b) b.setOwner(u, player.getGameProfile().getName());
         }
@@ -156,7 +154,6 @@ public class ShopCounterGuiFixtureRequest extends BankSystemGenericRequest<ShopC
 
     private void clearBlock(ServerPlayer player) {
         if (counterPos != null) {
-            player.level().removeBlock(counterPos.above(), false);
             player.level().removeBlock(counterPos, false);
         }
         counterPos = null;

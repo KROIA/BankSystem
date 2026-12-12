@@ -40,8 +40,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * BS-330 C5: the shop counter's server logic, driven through the block entity without a GUI (sessions are UUIDs; the
- * test replaces the online/distance check with {@code alive_forTesting}). Redstone is real: a redstone block next to the
- * counter powers it.
+ * test replaces the online/distance check with {@code alive_forTesting}).
  * <p>
  * <b>Configs / server type:</b> category BOTH. The bank tests (state machine, charge, refusals, config, admin) need the
  * master and skip on a slave. {@code default_item_follows_bridge_each_call}, {@code trading_currency_real_bridge},
@@ -80,7 +79,6 @@ public class ShopCounterTests extends TestSuite {
         addTest("state_machine_cancel_keeps_amount", this::stateMachine);
         addTest("card_charge_happy_path", this::happyPath);
         addTest("config_mode_blocks_customer_and_payments", this::configMode);
-        addTest("redstone_gates_open_and_accept", this::redstone);
         addTest("session_locks", this::sessionLocks);
         addTest("charge_refusals_limit_frozen_wrong_card_not_user", this::refusals);
         addTest("target_needs_owner_deposit_and_is_rechecked", this::targetDeposit);
@@ -125,7 +123,6 @@ public class ShopCounterTests extends TestSuite {
         PaymentService.setClock(null);
         if (level != null) {
             level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
-            level.setBlockAndUpdate(pos.east(), Blocks.AIR.defaultBlockState());
         }
         try {
             if (manager == null) return;
@@ -150,10 +147,9 @@ public class ShopCounterTests extends TestSuite {
         return acc;
     }
 
-    /** Places a fresh counter (owner ALICE, in config mode, unpowered) and, on the master, the accounts and the card. */
+    /** Places a fresh counter (owner ALICE, in config mode) and, on the master, the accounts and the card. */
     private boolean place(boolean withBank) {
         views.clear();
-        level.setBlockAndUpdate(pos.east(), Blocks.AIR.defaultBlockState());
         level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
         level.setBlockAndUpdate(pos, BankSystemBlocks.SHOP_COUNTER_BLOCK.get().defaultBlockState());
         if (!(level.getBlockEntity(pos) instanceof ShopCounterBlockEntity b)) return false;
@@ -176,19 +172,14 @@ public class ShopCounterTests extends TestSuite {
         return c.result() == PaymentResult.OK && cardId > 0;
     }
 
-    /** place() + target set + config off + staff session closed; powered when asked. */
-    private boolean ready(boolean powered) {
+    /** place() + target set + config off + staff session closed. */
+    private boolean ready() {
         if (!place(true)) return false;
         if (be.openStaff(ALICE) != null) return false;
         if (await(be.setTarget(ALICE, shop.getAccountNumber()), 5_000) != null) return false;
         if (be.setConfigMode(ALICE, false) != null) return false;
         be.close(ALICE);
-        if (powered) power(true);
         return true;
-    }
-
-    private void power(boolean on) {
-        level.setBlockAndUpdate(pos.east(), (on ? Blocks.REDSTONE_BLOCK : Blocks.AIR).defaultBlockState());
     }
 
     private CardRef ref() { return new CardRef(cust.getAccountNumber(), cardId, 0xFFFFFF); }
@@ -212,7 +203,7 @@ public class ShopCounterTests extends TestSuite {
 
     private TestResult stateMachine() {
         if (manager == null) return skip("needs the master");
-        if (!ready(true)) return fail("fixture");
+        if (!ready()) return fail("fixture");
         TestResult r = ok("open staff", be.openStaff(ALICE));
         if (!r.passed()) return r;
         r = assertEquals("ENTRY", State.ENTRY, be.getState());
@@ -241,7 +232,7 @@ public class ShopCounterTests extends TestSuite {
 
     private TestResult happyPath() {
         if (manager == null) return skip("needs the master");
-        if (!ready(true)) return fail("fixture");
+        if (!ready()) return fail("fixture");
         be.openStaff(ALICE);
         be.setAmount(ALICE, 500);
         be.sendOffer(ALICE);
@@ -283,7 +274,7 @@ public class ShopCounterTests extends TestSuite {
 
     private TestResult configMode() {
         if (manager == null) return skip("needs the master");
-        if (!ready(true)) return fail("fixture");
+        if (!ready()) return fail("fixture");
         be.openStaff(ALICE);
         be.setAmount(ALICE, 300);
         be.sendOffer(ALICE);
@@ -316,31 +307,9 @@ public class ShopCounterTests extends TestSuite {
         return ok("config off", be.setConfigMode(ALICE, false));
     }
 
-    private TestResult redstone() {
-        if (manager == null) return skip("needs the master");
-        if (!ready(false)) return fail("fixture");
-        be.openStaff(ALICE);
-        be.setAmount(ALICE, 200);
-        be.sendOffer(ALICE);
-        TestResult r = refused("no signal: customer cannot open", be.openCustomer(CAROL, ref()));
-        if (!r.passed()) return r;
-        power(true);
-        r = ok("signal: open", be.openCustomer(CAROL, ref()));
-        if (!r.passed()) return r;
-        power(false);
-        r = refused("signal dropped: accept blocked", be.accept(CAROL, ref()));
-        if (!r.passed()) return r;
-        r = assertEquals("pending payment kept", State.PENDING, be.getState());
-        if (!r.passed()) return r;
-        power(true);
-        r = ok("signal back: accept", be.accept(CAROL, ref()));
-        if (!r.passed()) return r;
-        return assertEquals("paid", 200L, balance(shop));
-    }
-
     private TestResult sessionLocks() {
         if (manager == null) return skip("needs the master");
-        if (!ready(true)) return fail("fixture");
+        if (!ready()) return fail("fixture");
         be.setConfigMode(ALICE, false);
         // BOB becomes a worker
         be.openStaff(ALICE);
@@ -373,7 +342,7 @@ public class ShopCounterTests extends TestSuite {
 
     private TestResult refusals() {
         if (manager == null) return skip("needs the master");
-        if (!ready(true)) return fail("fixture");
+        if (!ready()) return fail("fixture");
         be.openStaff(ALICE);
         be.setAmount(ALICE, 2_000); // over the 1000 limit
         be.sendOffer(ALICE);
@@ -435,7 +404,6 @@ public class ShopCounterTests extends TestSuite {
         r = ok("own account", await(be.setTarget(ALICE, shop.getAccountNumber()), 5_000));
         if (!r.passed()) return r;
         be.setConfigMode(ALICE, false);
-        power(true);
         be.setAmount(ALICE, 100);
         be.sendOffer(ALICE);
         be.openCustomer(CAROL, ref());
@@ -449,7 +417,7 @@ public class ShopCounterTests extends TestSuite {
 
     private TestResult adminAndWorkers() {
         if (manager == null) return skip("needs the master");
-        if (!ready(false)) return fail("fixture");
+        if (!ready()) return fail("fixture");
         TestResult r = refused("stranger", be.openStaff(EVE));
         if (!r.passed()) return r;
         r = ok("admin opens", be.openStaff(ADMIN));
@@ -474,7 +442,7 @@ public class ShopCounterTests extends TestSuite {
 
     private TestResult removed() {
         if (manager == null) return skip("needs the master");
-        if (!ready(true)) return fail("fixture");
+        if (!ready()) return fail("fixture");
         be.openStaff(ALICE);
         be.openCustomer(CAROL, ref());
         views.clear();
@@ -499,7 +467,7 @@ public class ShopCounterTests extends TestSuite {
 
     private TestResult offerFreezesItem() {
         if (manager == null) return skip("needs the master");
-        if (!ready(true)) return fail("fixture");
+        if (!ready()) return fail("fixture");
         ItemID iron = ItemID.getFromItemStack(new ItemStack(Items.IRON_INGOT));
         StockMarketBridge.setTradingCurrencyTestHook(() -> money);
         be.openStaff(ALICE);
@@ -607,7 +575,6 @@ public class ShopCounterTests extends TestSuite {
         in.putString("State", "PENDING");
         in.putLong("Amount", 100L);
         be.readState(in);
-        power(true);
         CardRef ref = new CardRef(2_000_000_001, 1, 0);
         TestResult r = ok("customer opens", be.openCustomer(CAROL, ref));
         if (!r.passed()) return r;

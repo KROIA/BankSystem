@@ -28,12 +28,13 @@ import java.util.List;
 /**
  * BS-330 C4: the card info dialog (right-click on a stamped card). Card name with its color, the account, enabled /
  * disabled, a countdown to the next reset and, per limited item, a usage bar. The bar is empty when nothing is used;
- * the used amount is written below the bar at the tip of the filled part, the limit above it on the right.
+ * the used amount is written below the bar at the tip of the filled part, the limit above it on the right, and the
+ * account's balance of the item on a line below (only if the server shows account data to this viewer).
  * A player the server refuses (not listed, not a member) sees the refusal text instead.
  */
 public class CardInfoScreen extends BankSystemGuiScreen {
     private static final String PREFIX = "gui." + BankSystemMod.MOD_ID + ".card_info.";
-    private static final int BLOCK_HEIGHT = 42;
+    private static final int BLOCK_HEIGHT = 54;
     private static final int OK_COLOR = 0xFF55FF55;
     private static final int ERROR_COLOR = 0xFFFF6655;
 
@@ -147,8 +148,9 @@ public class CardInfoScreen extends BankSystemGuiScreen {
         limitCount = view.limits().size();
         for (int i = 0; i < limitCount; i++)
             limitList.addChild(new LimitBlock(i, view.limits().get(i)));
-        if (limitCount == 0) {
-            Label none = new Label(t("no_limits"));
+        if (limitCount == 0 || !view.onlyListed()) {
+            Label none = new Label(t(view.onlyListed() ? "no_limits" : "other_unlimited"));
+            none.setId("card_info_other");
             none.setHeight(Label.DEFAULT_HEIGHT);
             limitList.addChild(none);
         }
@@ -165,6 +167,7 @@ public class CardInfoScreen extends BankSystemGuiScreen {
         private final Label limitLabel;
         private final CardUsageBar bar = new CardUsageBar();
         private final Label usedLabel;
+        private final Label balanceLabel;
 
         LimitBlock(int index, CardLimitView l) {
             icon.setItemStack(l.item().getStack());
@@ -174,6 +177,11 @@ public class CardInfoScreen extends BankSystemGuiScreen {
             usedLabel = new Label(MoneyFormat.format(l.used()));
             usedLabel.setAlignment(Alignment.CENTER);
             usedLabel.setId("card_info_used_" + index);
+            // balance -1: the server hides the account data from this viewer
+            balanceLabel = new Label(l.balance() < 0 ? "" : t("balance", MoneyFormat.format(l.balance()),
+                    net.kroia.banksystem.util.ItemDisplayName.of(l.item())));
+            balanceLabel.setId("card_info_balance_" + index);
+            balanceLabel.setEnabled(l.balance() >= 0);
             bar.setId("card_info_bar_" + index);
             limitLabel.setId("card_info_limit_" + index);
             nameLabel.setId("card_info_item_" + index);
@@ -181,7 +189,7 @@ public class CardInfoScreen extends BankSystemGuiScreen {
             bar.setHoverTooltipSupplier(() -> Math.round(bar.getRatio() * 100) + " %");
             setEnableBackground(false);
             setEnableOutline(false);
-            for (GuiElement e : new GuiElement[]{icon, nameLabel, limitLabel, bar, usedLabel}) addChild(e);
+            for (GuiElement e : new GuiElement[]{icon, nameLabel, limitLabel, bar, usedLabel, balanceLabel}) addChild(e);
             setHeight(BLOCK_HEIGHT);
         }
 
@@ -190,7 +198,7 @@ public class CardInfoScreen extends BankSystemGuiScreen {
 
         @Override
         protected void layoutChanged() {
-            if (usedLabel == null) return; // super constructor
+            if (balanceLabel == null) return; // super constructor
             int w = getWidth();
             icon.setBounds(0, 0, 16, 16);
             int limitW = Math.min(w / 2, getTextWidth(limitLabel.getText()) + 6);
@@ -201,6 +209,7 @@ public class CardInfoScreen extends BankSystemGuiScreen {
             int usedW = Math.min(w, getTextWidth(usedLabel.getText()) + 6);
             int x = bar.getLeft() + bar.tipX() - usedW / 2;
             usedLabel.setBounds(Math.max(bar.getLeft(), Math.min(x, bar.getRight() - usedW)), 28, usedW, 12);
+            balanceLabel.setBounds(2, 41, Math.max(0, w - 4), 12);
         }
     }
 
@@ -220,7 +229,7 @@ public class CardInfoScreen extends BankSystemGuiScreen {
             return;
         }
         int fixedH = pad + 20 + sp + 3 * rowH + sp;
-        int limitsH = limitCount == 0 ? rowH : limitCount * (BLOCK_HEIGHT + 2);
+        int limitsH = limitCount * (BLOCK_HEIGHT + 2) + (limitCount == 0 || !view.onlyListed() ? rowH : 0);
         int ph = Math.min(getHeight() - 10, fixedH + limitsH + pad);
         int py = (getHeight() - ph) / 2;
         panel.setBounds(px, py, pw, ph);

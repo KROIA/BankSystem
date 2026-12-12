@@ -275,7 +275,7 @@ public final class PaymentService {
      * never waits in the auto-accept queue). Master only; the caller must have checked that {@code payer} really
      * holds the physical card ({@code ref} is read from the stack). Checked on every call, in this order: account and
      * card exist, card enabled, payer listed, payer still has WITHDRAW on the account (so is still a member), neither
-     * account frozen, item has a limit entry, period reset (written back even if the charge is then refused),
+     * account frozen, item has a limit entry (unless the card is not {@code onlyListed}), period reset (written back even if the charge is then refused),
      * used + amount within the limit, funds, receiver accepts the item. The used counter only grows after the move.
      *
      * @param detail optional text for the ledger note (e.g. the counter position), may be null
@@ -304,8 +304,8 @@ public final class PaymentService {
             spec = due;
         }
         CardSpec.ItemLimit limit = spec.getLimit(item);
-        if (limit == null) return PaymentResult.CARD_ITEM_NOT_ALLOWED;
-        if (amount > limit.limit() - limit.used()) return PaymentResult.CARD_LIMIT;
+        if (limit == null && spec.onlyListed()) return PaymentResult.CARD_ITEM_NOT_ALLOWED;
+        if (limit != null && amount > limit.limit() - limit.used()) return PaymentResult.CARD_LIMIT; // unlisted on an open card: no limit
         if (!manager.isItemIDAllowed(item)) return PaymentResult.ITEM_NOT_ALLOWED;
         ServerBank fromBank = from.getBank(item);
         if (fromBank == null || fromBank.getBalance() < amount) return PaymentResult.NOT_ENOUGH_FUNDS;
@@ -314,7 +314,7 @@ public final class PaymentService {
         String note = "card " + ref.cardId() + (detail == null || detail.isEmpty() ? "" : " " + detail);
         BankStatus status = move(payer, note, () -> fromBank.transfer(amount, toBank));
         if (status != BankStatus.SUCCESS) return statusToResult(status, PaymentResult.PAID);
-        from.replaceCard(spec.withUsed(item, limit.used() + amount));
+        if (limit != null) from.replaceCard(spec.withUsed(item, limit.used() + amount));
         return PaymentResult.PAID;
     }
 
@@ -325,6 +325,11 @@ public final class PaymentService {
      */
     public static CardCreated createCard(UUID actor, int accountNr, String name, int tint, List<UUID> users,
                                          List<CardSpec.ItemLimit> limits, long periodMs) {
+        return createCard(actor, accountNr, name, tint, users, limits, periodMs, true);
+    }
+
+    public static CardCreated createCard(UUID actor, int accountNr, String name, int tint, List<UUID> users,
+                                         List<CardSpec.ItemLimit> limits, long periodMs, boolean onlyListed) {
         ServerBankAccount acc = account(accountNr);
         if (acc == null) return new CardCreated(PaymentResult.NO_SENDER_ACCOUNT, 0);
         if (!canManageCards(actor, acc)) return new CardCreated(PaymentResult.NO_PERMISSION, 0);
@@ -332,16 +337,21 @@ public final class PaymentService {
         if (check != PaymentResult.OK) return new CardCreated(check, 0);
         int id = acc.allocateCardId();
         acc.addCard(CardSpec.create(id, name.trim(), tint & 0xFFFFFF, users, cleanLimits(limits, null), periodMs,
-                now(), actor));
+                now(), actor, onlyListed));
         return new CardCreated(PaymentResult.OK, id);
     }
 
     /**
-     * Replaces name, tint, enabled, users, limits and period; same rights as {@link #createCard}. Used counters of
+     * Replaces name, tint, enabled, users, limits, period and onlyListed; same rights as {@link #createCard}. Used counters of
      * items that stay on the card are kept; the period anchor is kept (the reset grid only re-spaces).
      */
     public static PaymentResult editCard(UUID actor, int accountNr, int cardId, String name, int tint, boolean enabled,
                                          List<UUID> users, List<CardSpec.ItemLimit> limits, long periodMs) {
+        return editCard(actor, accountNr, cardId, name, tint, enabled, users, limits, periodMs, true);
+    }
+
+    public static PaymentResult editCard(UUID actor, int accountNr, int cardId, String name, int tint, boolean enabled,
+                                         List<UUID> users, List<CardSpec.ItemLimit> limits, long periodMs, boolean onlyListed) {
         ServerBankAccount acc = account(accountNr);
         if (acc == null) return PaymentResult.NO_SENDER_ACCOUNT;
         if (!canManageCards(actor, acc)) return PaymentResult.NO_PERMISSION;
@@ -351,7 +361,7 @@ public final class PaymentService {
         if (check != PaymentResult.OK) return check;
         spec = spec.resetIfDue(now()); // so the kept used counters are those of the current period
         acc.replaceCard(spec.withName(name.trim()).withTint(tint & 0xFFFFFF).withEnabled(enabled).withUsers(users)
-                .withLimits(cleanLimits(limits, spec)).withPeriod(periodMs));
+                .withLimits(cleanLimits(limits, spec)).withPeriod(periodMs).withOnlyListed(onlyListed));
         return PaymentResult.OK;
     }
 

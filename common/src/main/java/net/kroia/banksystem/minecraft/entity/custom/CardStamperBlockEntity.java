@@ -76,7 +76,7 @@ public class CardStamperBlockEntity extends BaseContainerBlockEntity {
             PaymentResult r;
             if (id == 0) {
                 PaymentService.CardCreated c = PaymentService.createCard(actor, accountNr, form.name(), tint, form.users(),
-                        form.limits(), form.periodMs());
+                        form.limits(), form.periodMs(), form.onlyListed());
                 r = c.result();
                 id = c.cardId();
             } else {

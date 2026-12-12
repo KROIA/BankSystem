@@ -26,14 +26,16 @@ import java.util.UUID;
  * @param tint        default card color 0xRRGGBB (the stamped item carries its own tint)
  * @param enabled     false = card refused everywhere (lost / stolen)
  * @param users       players allowed to pay with the card
- * @param limits      per-item limit and used counter; an item without an entry cannot be charged
+ * @param limits      per-item limit and used counter; an item without an entry cannot be charged unless {@code onlyListed} is false
  * @param periodMs    reset period in real time, {@link #PERIOD_NEVER} = never
  * @param anchorMs    start of the period grid (stamp time, epoch ms); resets happen at {@code anchor + n * period}
  * @param lastResetMs start of the period in which {@code used} was last zeroed (epoch ms)
  * @param creator     player who stamped the card (informational)
+ * @param onlyListed  true = only items in {@code limits} can be charged; false = every other item of the account
+ *                    can be charged too, without a limit and without a used counter
  */
 public record CardSpec(int cardId, String name, int tint, boolean enabled, List<UUID> users, List<ItemLimit> limits,
-                       long periodMs, long anchorMs, long lastResetMs, UUID creator) {
+                       long periodMs, long anchorMs, long lastResetMs, UUID creator, boolean onlyListed) {
 
     public static final long PERIOD_NEVER = 0L;
     public static final long PERIOD_HOUR = 3_600_000L;
@@ -51,17 +53,24 @@ public record CardSpec(int cardId, String name, int tint, boolean enabled, List<
 
     /** New spec stamped at {@code nowMs}: enabled, nothing used. */
     public static CardSpec create(int cardId, String name, int tint, List<UUID> users, List<ItemLimit> limits,
-                                  long periodMs, long nowMs, UUID creator) {
-        return new CardSpec(cardId, name, tint, true, users, limits, periodMs, nowMs, nowMs, creator);
+                                  long periodMs, long nowMs, UUID creator, boolean onlyListed) {
+        return new CardSpec(cardId, name, tint, true, users, limits, periodMs, nowMs, nowMs, creator, onlyListed);
     }
 
-    public CardSpec withName(String n) { return new CardSpec(cardId, n, tint, enabled, users, limits, periodMs, anchorMs, lastResetMs, creator); }
-    public CardSpec withTint(int t) { return new CardSpec(cardId, name, t, enabled, users, limits, periodMs, anchorMs, lastResetMs, creator); }
-    public CardSpec withEnabled(boolean e) { return new CardSpec(cardId, name, tint, e, users, limits, periodMs, anchorMs, lastResetMs, creator); }
-    public CardSpec withUsers(List<UUID> u) { return new CardSpec(cardId, name, tint, enabled, u, limits, periodMs, anchorMs, lastResetMs, creator); }
-    public CardSpec withLimits(List<ItemLimit> l) { return new CardSpec(cardId, name, tint, enabled, users, l, periodMs, anchorMs, lastResetMs, creator); }
+    /** Like above with {@code onlyListed} true (the default of a new card). */
+    public static CardSpec create(int cardId, String name, int tint, List<UUID> users, List<ItemLimit> limits,
+                                  long periodMs, long nowMs, UUID creator) {
+        return create(cardId, name, tint, users, limits, periodMs, nowMs, creator, true);
+    }
+
+    public CardSpec withName(String n) { return new CardSpec(cardId, n, tint, enabled, users, limits, periodMs, anchorMs, lastResetMs, creator, onlyListed); }
+    public CardSpec withTint(int t) { return new CardSpec(cardId, name, t, enabled, users, limits, periodMs, anchorMs, lastResetMs, creator, onlyListed); }
+    public CardSpec withEnabled(boolean e) { return new CardSpec(cardId, name, tint, e, users, limits, periodMs, anchorMs, lastResetMs, creator, onlyListed); }
+    public CardSpec withOnlyListed(boolean o) { return new CardSpec(cardId, name, tint, enabled, users, limits, periodMs, anchorMs, lastResetMs, creator, o); }
+    public CardSpec withUsers(List<UUID> u) { return new CardSpec(cardId, name, tint, enabled, u, limits, periodMs, anchorMs, lastResetMs, creator, onlyListed); }
+    public CardSpec withLimits(List<ItemLimit> l) { return new CardSpec(cardId, name, tint, enabled, users, l, periodMs, anchorMs, lastResetMs, creator, onlyListed); }
     /** Changes the period; the anchor stays, so the reset grid is only re-spaced. */
-    public CardSpec withPeriod(long p) { return new CardSpec(cardId, name, tint, enabled, users, limits, p, anchorMs, lastResetMs, creator); }
+    public CardSpec withPeriod(long p) { return new CardSpec(cardId, name, tint, enabled, users, limits, p, anchorMs, lastResetMs, creator, onlyListed); }
 
     public boolean isUser(UUID player) { return users.contains(player); }
 
@@ -96,7 +105,7 @@ public record CardSpec(int cardId, String name, int tint, boolean enabled, List<
         if (periodMs <= 0 || start <= lastResetMs) return this;
         List<ItemLimit> out = new ArrayList<>(limits.size());
         for (ItemLimit l : limits) out.add(new ItemLimit(l.itemID(), l.limit(), 0L));
-        return new CardSpec(cardId, name, tint, enabled, users, out, periodMs, anchorMs, start, creator);
+        return new CardSpec(cardId, name, tint, enabled, users, out, periodMs, anchorMs, start, creator, onlyListed);
     }
 
     public CompoundTag save() {
@@ -129,6 +138,7 @@ public record CardSpec(int cardId, String name, int tint, boolean enabled, List<
         tag.putLong("anchor", anchorMs);
         tag.putLong("lastReset", lastResetMs);
         NbtCompat.putUUID(tag, "creator", creator);
+        tag.putBoolean("onlyListed", onlyListed);
         return tag;
     }
 
@@ -163,6 +173,7 @@ public record CardSpec(int cardId, String name, int tint, boolean enabled, List<
                 tag.contains("period") ? NbtCompat.getLong(tag, "period") : PERIOD_NEVER,
                 anchor,
                 tag.contains("lastReset") ? NbtCompat.getLong(tag, "lastReset") : anchor,
-                NbtCompat.getUUID(tag, "creator"));
+                NbtCompat.getUUID(tag, "creator"),
+                !tag.contains("onlyListed") || NbtCompat.getBoolean(tag, "onlyListed")); // missing = old card = listed only
     }
 }

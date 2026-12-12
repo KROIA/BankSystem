@@ -47,7 +47,7 @@ public class ShopCounterViewPacket extends BankSystemNetworkPacket {
      * @param workers       owner first, then the other workers (config view only, else empty)
      * @param result        lang key of the result text (RESULT state), "" otherwise; {item_name}/{amount} are filled by the client
      * @param balance       customer view: balance of {@code item} on the card's account, -1 unknown
-     * @param cardLimit     customer view: card limit of {@code item}, -1 unknown / none
+     * @param cardLimit     customer view: card limit of {@code item}, -1 unknown / card cannot pay it, -2 ({@code ShopCounterBlockEntity.LIMIT_NONE}) the card pays it without a limit
      * @param cardUsed      customer view: used part of the limit, -1 unknown
      * @param cardName      customer view: name of the card, ""
      */

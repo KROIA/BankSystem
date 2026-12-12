@@ -78,6 +78,7 @@ public class CardServiceTests extends TestSuite {
         addTest("period_reset_with_injected_clock", this::periodReset);
         addTest("limit_exceeded_and_exact_limit", this::limitExceeded);
         addTest("item_not_on_card_refused", this::itemNotOnCard);
+        addTest("only_listed_off_pays_unlisted_item_without_limit", this::onlyListed);
         addTest("refusals_change_nothing", this::refusalsChangeNothing);
         addTest("charge_writes_transfer_rows", this::ledgerRows);
         addTest("manage_rights_and_member_check", this::manageRights);
@@ -280,6 +281,53 @@ public class CardServiceTests extends TestSuite {
         return r;
     }
 
+    /** BS-330: onlyListed=false lets an item without a limit through (no counter), listed items keep their limit. */
+    private TestResult onlyListed() {
+        if (!fixture()) return fail("fixture");
+        ItemID other = null;
+        for (ItemID id : manager.getAllowedItems())
+            if (!id.equals(money)) { other = id; break; }
+        if (other == null) return pass("no second item available, skipped");
+        if (a.getOrCreateBank(other) == null || a.getBank(other).deposit(500L) != BankStatus.SUCCESS) return fail("fund other");
+        final ItemID unlisted = other;
+        TestResult r = assertTrue("a new card is onlyListed", a.getCard(cardId).onlyListed());
+        if (!r.passed()) return r;
+        r = assertEquals("listed only: unlisted refused", PaymentResult.CARD_ITEM_NOT_ALLOWED,
+                PaymentService.chargeCard(BOB, ref(1), b.getAccountNumber(), unlisted, 50L, null));
+        if (!r.passed()) return r;
+        CardSpec spec = a.getCard(cardId);
+        r = assertEquals("edit to open", PaymentResult.OK, PaymentService.editCard(ALICE, a.getAccountNumber(), cardId,
+                spec.name(), spec.tint(), true, spec.users(), spec.limits(), spec.periodMs(), false));
+        if (!r.passed()) return r;
+        r = assertEquals("open: unlisted pays", PaymentResult.PAID,
+                PaymentService.chargeCard(BOB, ref(1), b.getAccountNumber(), unlisted, 50L, null));
+        if (!r.passed()) return r;
+        r = assertEquals("open: unlisted has no limit", PaymentResult.PAID,
+                PaymentService.chargeCard(BOB, ref(1), b.getAccountNumber(), unlisted, 400L, null));
+        if (!r.passed()) return r;
+        r = assertEquals("open: no counter for the unlisted item", 1, a.getCard(cardId).limits().size());
+        if (!r.passed()) return r;
+        r = assertEquals("open: funds still checked", PaymentResult.NOT_ENOUGH_FUNDS,
+                PaymentService.chargeCard(BOB, ref(1), b.getAccountNumber(), unlisted, 100L, null));
+        if (!r.passed()) return r;
+        r = assertEquals("open: listed item over its limit", PaymentResult.CARD_LIMIT, charge(BOB, 1_001L));
+        if (!r.passed()) return r;
+        r = assertEquals("open: listed item within its limit", PaymentResult.PAID, charge(BOB, 1_000L));
+        if (!r.passed()) return r;
+        CardSpec stored = a.getCard(cardId);
+        net.minecraft.nbt.CompoundTag tag = stored.save();
+        r = assertTrue("the flag is saved and loaded", !CardSpec.load(tag).onlyListed());
+        if (!r.passed()) return r;
+        tag.remove("onlyListed");
+        r = assertTrue("NBT without the key is onlyListed", CardSpec.load(tag).onlyListed());
+        if (!r.passed()) return r;
+        r = assertEquals("edit back to listed only", PaymentResult.OK, PaymentService.editCard(ALICE, a.getAccountNumber(),
+                cardId, stored.name(), stored.tint(), true, stored.users(), stored.limits(), stored.periodMs(), true));
+        if (!r.passed()) return r;
+        return assertEquals("listed only again: unlisted refused", PaymentResult.CARD_ITEM_NOT_ALLOWED,
+                PaymentService.chargeCard(BOB, ref(1), b.getAccountNumber(), unlisted, 1L, null));
+    }
+
     private TestResult refusalsChangeNothing() {
         if (!fixture()) return fail("fixture");
         long aBefore = a.getBank(money).getBalance(), bBefore = b.getBank(money).getBalance();
@@ -414,7 +462,7 @@ public class CardServiceTests extends TestSuite {
 
     private CardEdit edit(boolean enabled) {
         return new CardEdit("req", 0x010203, enabled, List.of(BOB), List.of(new CardSpec.ItemLimit(money, 500L, 0L)),
-                CardSpec.PERIOD_DAY);
+                CardSpec.PERIOD_DAY, true);
     }
 
     private Input cardInput(Op op, long id) {

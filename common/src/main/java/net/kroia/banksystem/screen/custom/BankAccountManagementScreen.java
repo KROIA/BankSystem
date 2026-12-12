@@ -627,7 +627,7 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
                     StringBuilder sig = new StringBuilder();
                     for (PaymentRequest.CardView c : cards)
                         sig.append(new PaymentRequest.CardView(c.accountNr(), c.accountName(), c.cardId(), c.name(), c.tint(),
-                                c.enabled(), c.users(), c.limits(), c.periodMs(), c.nextResetMs(), 0L)).append(';');
+                                c.enabled(), c.users(), c.limits(), c.periodMs(), c.nextResetMs(), 0L, c.onlyListed())).append(';');
                     if (sig.toString().equals(cardSignature)) return;
                     cardSignature = sig.toString();
                     cardViews.clear();
@@ -656,7 +656,7 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
         List<CardSpec.ItemLimit> limits = new ArrayList<>();
         for (PaymentRequest.CardLimitView l : c.limits()) limits.add(new CardSpec.ItemLimit(l.item(), l.limit(), l.used()));
         sendCardOp(new PaymentRequest.Input(PaymentRequest.Op.CARD_EDIT, accountNumber, 0, c.cardId(), ItemID.INVALID_ID, 0, 0, 0,
-                false, "", 0, 0, new PaymentRequest.CardEdit(c.name(), c.tint(), !c.enabled(), users, limits, c.periodMs())));
+                false, "", 0, 0, new PaymentRequest.CardEdit(c.name(), c.tint(), !c.enabled(), users, limits, c.periodMs(), c.onlyListed())));
     }
 
     private void onCardReset(PaymentRequest.CardView c) {
