@@ -121,7 +121,9 @@ public class CardStamperGuiTests extends TestSuite {
     private static void fillForm(Output fx, String name) {
         Gui.click(byId("card_configure"));
         Gui.waitForScreen(CardStamperFormScreen.class, 20);
-        byId("card_account_" + fx.account());
+        // the personal account is listed first and preselected: pick the fixture account explicitly
+        Gui.click(byId("card_account_" + fx.account()));
+        Gui.waitTicks(10);
         setText(byId("card_name"), name);
         Gui.click(byId("card_done"));
         Gui.waitForScreen(CardStamperScreen.class, 20);

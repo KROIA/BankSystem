@@ -534,7 +534,8 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
         y += rowH + sp;
         usersLabel.setBounds(rx, y, rw, Label.DEFAULT_HEIGHT);
         int userH = Math.min(Math.max(1, userBoxes.size()) * 15 + 4, (bottom - y) / 4 + 10);
-        userList.setBounds(rx, usersLabel.getBottom() + 2, rw, Math.max(20, userH));
+        // at least two rows (2 * 15 + 4); the limits list below gives up the space (it takes the remainder)
+        userList.setBounds(rx, usersLabel.getBottom() + 2, rw, Math.max(2 * 15 + 4, userH));
         y = userList.getBottom() + sp;
         int limW = closeButton.getTextWidth(limitsLabel.getText()) + 4;
         limitsLabel.setBounds(rx, y + 4, limW, Label.DEFAULT_HEIGHT);
