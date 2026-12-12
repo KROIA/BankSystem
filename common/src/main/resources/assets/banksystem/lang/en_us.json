@@ -894,6 +894,7 @@
   "gui.banksystem.transfers_screen.save_order": "Save standing order",
   "gui.banksystem.transfers_screen.cancel_edit": "Cancel edit",
   "gui.banksystem.transfers_screen.orders": "Standing orders of this account",
+  "gui.banksystem.transfers_screen.orders_tab": "Standing orders",
   "gui.banksystem.transfers_screen.orders_tooltip": "Paid from this account on a schedule. A run is missed when the account cannot cover it.",
   "gui.banksystem.transfers_screen.no_orders": "No standing orders",
   "gui.banksystem.transfers_screen.runs_left": "runs left:",

@@ -877,6 +877,7 @@
   "gui.banksystem.transfers_screen.save_order": "Dauerauftrag speichern",
   "gui.banksystem.transfers_screen.cancel_edit": "Bearbeiten abbrechen",
   "gui.banksystem.transfers_screen.orders": "Daueraufträge dieses Kontos",
+  "gui.banksystem.transfers_screen.orders_tab": "Dauerufträg",
   "gui.banksystem.transfers_screen.orders_tooltip": "Werden nach Zeitplan von diesem Konto bezahlt. Ein Lauf entfällt, wenn das Konto ihn nicht decken kann.",
   "gui.banksystem.transfers_screen.no_orders": "Keine Daueraufträge",
   "gui.banksystem.transfers_screen.runs_left": "Läufe übrig:",

@@ -65,8 +65,8 @@ public class TransfersScreen extends BankSystemGuiScreen {
     // chrome
     private final Label titleLabel = new Label(TITLE.getString());
     private final CloseButton closeButton = new CloseButton(this::onClose);
-    private final Button[] tabButtons = new Button[3];
-    private final Frame[] tabFrames = {new Frame(), new Frame(), new Frame()};
+    private final Button[] tabButtons = new Button[4];
+    private final Frame[] tabFrames = {new Frame(), new Frame(), new Frame(), new Frame()};
     private final Label statusLabel = new Label("");
 
     // tab 0: new transfer
@@ -132,8 +132,8 @@ public class TransfersScreen extends BankSystemGuiScreen {
         closeButton.setPressedColor(0xFFde2b10);
         closeButton.setOutlineColor(0xFFde2510);
 
-        String[] tabNames = {t("tab_new"), t("tab_queue"), t("tab_history")};
-        for (int i = 0; i < 3; i++) {
+        String[] tabNames = {t("tab_new"), t("tab_queue"), t("tab_history"), t("orders_tab")};
+        for (int i = 0; i < 4; i++) {
             final int idx = i;
             tabButtons[i] = new Button(tabNames[i], () -> selectTab(idx));
             addElement(tabButtons[i]);
@@ -149,6 +149,7 @@ public class TransfersScreen extends BankSystemGuiScreen {
         itemButton.setId("transfers_item");
         amountBox.setId("transfers_amount");
         submitButton.setId("transfers_submit");
+        ordersList.setId("transfers_orders");
         lookupBox.setMaxChars(PaymentRequest.MAX_RESOLVE_TEXT);
         lookupBox.setHoverTooltipSupplier(() -> t("lookup_tooltip"));
         itemButton.addChild(itemIcon);
@@ -179,11 +180,13 @@ public class TransfersScreen extends BankSystemGuiScreen {
         Frame f = tabFrames[0];
         for (GuiElement e : new GuiElement[]{targetLabel, pickPlayerButton, pickCompanyButton, lookupBox, lookupButton,
                 itemButton, amountBox, repeatCheckBox, customMinutesBox, foreverCheckBox, runsBox, submitButton,
-                cancelEditButton, ordersLabel, ordersList})
+                cancelEditButton})
             f.addChild(e);
         for (Button b : intervalButtons) f.addChild(b);
         for (GuiElement e : new GuiElement[]{incomingLabel, incomingList, outgoingLabel, outgoingList})
             tabFrames[1].addChild(e);
+        tabFrames[3].addChild(ordersLabel);
+        tabFrames[3].addChild(ordersList); // BS-329: own tab, the form leaves it no room on tab 0
         tabFrames[2].addChild(historyList);
         tabFrames[2].addChild(moreHistoryButton);
 
@@ -196,7 +199,7 @@ public class TransfersScreen extends BankSystemGuiScreen {
 
     private void selectTab(int idx) {
         tab = idx;
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 4; i++) {
             tabFrames[i].setEnabled(i == idx);
             setButtonColor(tabButtons[i], i == idx ? SELECTED_COLOR : 0);
         }
@@ -510,9 +513,10 @@ public class TransfersScreen extends BankSystemGuiScreen {
         submitButton.setBounds(sp, y, closeButton.getTextWidth(submitButton.getText()) + 30, rowH);
         cancelEditButton.setBounds(submitButton.getRight() + sp, y, bw(cancelEditButton), rowH);
         y += rowH + sp;
-        ordersLabel.setBounds(sp, y, iw, Label.DEFAULT_HEIGHT);
-        y += Label.DEFAULT_HEIGHT + 2;
-        ordersList.setBounds(sp, y, iw, Math.max(0, bodyH - y - sp));
+
+        // tab 3
+        ordersLabel.setBounds(sp, sp, iw, Label.DEFAULT_HEIGHT);
+        ordersList.setBounds(sp, ordersLabel.getBottom() + 2, iw, Math.max(0, bodyH - ordersLabel.getBottom() - 2 - sp));
 
         // tab 1
         int half = (bodyH - 3 * sp) / 2;

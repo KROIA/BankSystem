@@ -167,10 +167,20 @@ public class TransfersGuiTests extends TestSuite {
         Gui.click(byId("transfers_submit"));
         Output created = waitState(o -> o.srcOrders() == 1);
         if (created.srcOrders() != 1) return fail("no standing order created: " + created);
+        Gui.click(byText(tr(TRANSFERS + "orders_tab"))); // BS-329: standing orders have their own tab
         waitFor(n -> n.text().contains("(#" + fx.dst() + ")"), "order row"); // listed in the screen
+        for (int scale : new int[]{2, 3}) {
+            for (net.kroia.testkit.gui.Layout.Problem p : Gui.layoutProblems(1280, 720, scale)) {
+                if (isTransfersNode(p.node()) || isTransfersNode(p.other())) return fail("GUI scale " + scale + ": " + p);
+            }
+        }
         Gui.click(byText(tr(TRANSFERS + "delete")));
         Output deleted = waitState(o -> o.srcOrders() == 0);
         return assertEquals(0, deleted.srcOrders());
+    }
+
+    private static boolean isTransfersNode(GuiNode n) {
+        return n != null && n.name() != null && n.name().startsWith("transfers_");
     }
 
     private TestResult queueAndAccept() {

@@ -877,6 +877,7 @@
   "gui.banksystem.transfers_screen.save_order": "保存定期订单",
   "gui.banksystem.transfers_screen.cancel_edit": "取消编辑",
   "gui.banksystem.transfers_screen.orders": "此账户的定期订单",
+  "gui.banksystem.transfers_screen.orders_tab": "定期订单",
   "gui.banksystem.transfers_screen.orders_tooltip": "按计划从此账户付款。账户无法支付时该次将被跳过。",
   "gui.banksystem.transfers_screen.no_orders": "没有定期订单",
   "gui.banksystem.transfers_screen.runs_left": "剩余次数：",
