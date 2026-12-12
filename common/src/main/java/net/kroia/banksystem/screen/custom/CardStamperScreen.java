@@ -48,8 +48,15 @@ public class CardStamperScreen extends BankSystemGuiContainerScreen<CardStamperC
     public CardStamperScreen(CardStamperContainerMenu pMenu, Inventory pPlayerInventory, Component pTitle) {
         super(pMenu, pPlayerInventory, pTitle);
         setHideJeiOverlay(true);
-        inventoryView = new ContainerView<>(pMenu, pPlayerInventory, INVENTORY_NAME_TEXT, BACKGROUND_TEXTURE);
-        inventoryView.setSize(176, 166);
+        // 12 px taller than vanilla so the "Inventory" label sits below the copy-slot label
+        inventoryView = new ContainerView<>(pMenu, pPlayerInventory, INVENTORY_NAME_TEXT, BACKGROUND_TEXTURE) {
+            @Override
+            protected void layoutChanged() {
+                super.layoutChanged();
+                this.inventoryLabelY = 84; // player slots start at 96 (see CardStamperContainerMenu)
+            }
+        };
+        inventoryView.setSize(176, 178);
         form = new CardStamperFormScreen(this);
 
         settingsButton.setId("card_configure");

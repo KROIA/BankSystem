@@ -38,9 +38,9 @@ public class CardStamperContainerMenu extends AbstractContainerMenu {
         });
         for (int row = 0; row < 3; row++)
             for (int col = 0; col < 9; col++)
-                addSlot(new Slot(playerInv, 9 + col + row * 9, 8 + col * 18, 84 + row * 18));
+                addSlot(new Slot(playerInv, 9 + col + row * 9, 8 + col * 18, 96 + row * 18));
         for (int col = 0; col < 9; col++)
-            addSlot(new Slot(playerInv, col, 8 + col * 18, 142));
+            addSlot(new Slot(playerInv, col, 8 + col * 18, 154));
     }
 
     public CardStamperBlockEntity getBlockEntity() { return blockEntity; }
