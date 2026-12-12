@@ -52,7 +52,7 @@ public class PaymentRequestTests extends TestSuite {
 
     @Override
     public TestCategory getCategory() {
-        return BankSystemTestCategories.NETWORKING;
+        return BankSystemTestCategories.BANK_MANAGER;
     }
 
     @Override
