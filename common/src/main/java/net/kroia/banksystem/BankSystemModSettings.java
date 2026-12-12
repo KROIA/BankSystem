@@ -445,6 +445,8 @@ public final class BankSystemModSettings extends ModSettings {
         public final Setting<Integer> DISPLAY_MAX_RENDERS_PER_SECOND = registerSetting("DISPLAY_MAX_RENDERS_PER_SECOND", 5, Integer.class);
         /** Display drawing interface: draw calls a script may collect per frame (between two render() calls). Read live. */
         public final Setting<Integer> DISPLAY_MAX_DRAW_CALLS = registerSetting("DISPLAY_MAX_DRAW_CALLS", 256, Integer.class);
+        /** Display drawing interface: points one drawLineSeries() call may hold. Read live. */
+        public final Setting<Integer> DISPLAY_MAX_SERIES_POINTS = registerSetting("DISPLAY_MAX_SERIES_POINTS", 1024, Integer.class);
         /** Discord webhook feed of bank events (master / standalone only). */
         public final Setting<Boolean> DISCORD_ENABLED = registerSetting("DISCORD_ENABLED", false, Boolean.class);
 

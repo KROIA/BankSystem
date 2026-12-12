@@ -44,6 +44,11 @@ public final class DrawingLogic {
         return run(() -> { host.drawing().drawLine(x1, y1, x2, y2, color, space); return LuaResult.ok(true); });
     }
 
+    /** drawLineSeries(points, color [, space]): points = list of {x, y}; a nil or NaN point breaks the line */
+    public Object[] drawLineSeries(java.util.Map<?, ?> points, double color, @Nullable String space) {
+        return run(() -> { host.drawing().drawLineSeries(points, color, space); return LuaResult.ok(true); });
+    }
+
     /** drawRect(x, y, w, h, color [, filled [, space]]) */
     public Object[] drawRect(double x, double y, double w, double h, double color, boolean filled, @Nullable String space) {
         return run(() -> { host.drawing().drawRect(x, y, w, h, color, filled, space); return LuaResult.ok(true); });

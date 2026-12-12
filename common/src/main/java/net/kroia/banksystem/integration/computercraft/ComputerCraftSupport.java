@@ -47,6 +47,10 @@ public final class ComputerCraftSupport {
             return BACKEND_INSTANCES != null && BACKEND_INSTANCES.SERVER_SETTINGS != null
                     ? BACKEND_INSTANCES.SERVER_SETTINGS.INTEGRATIONS.DISPLAY_MAX_DRAW_CALLS.get() : 256;
         }
+        @Override public int maxSeriesPoints() {
+            return BACKEND_INSTANCES != null && BACKEND_INSTANCES.SERVER_SETTINGS != null
+                    ? BACKEND_INSTANCES.SERVER_SETTINGS.INTEGRATIONS.DISPLAY_MAX_SERIES_POINTS.get() : 1024;
+        }
         @Override public int maxRendersPerSecond() {
             return BACKEND_INSTANCES != null && BACKEND_INSTANCES.SERVER_SETTINGS != null
                     ? BACKEND_INSTANCES.SERVER_SETTINGS.INTEGRATIONS.DISPLAY_MAX_RENDERS_PER_SECOND.get() : 5;

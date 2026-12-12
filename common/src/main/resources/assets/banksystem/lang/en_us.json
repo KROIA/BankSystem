@@ -518,6 +518,8 @@
   "gui.banksystem.mod_settings_screen.setting.Integrations.DISPLAY_MAX_RENDERS_PER_SECOND.tooltip": "How often a script may call render() on one display\nblock (1 - 60). Further calls fail with\n\"render() called too often\". Read on every call.",
   "gui.banksystem.mod_settings_screen.setting.Integrations.DISPLAY_MAX_DRAW_CALLS": "Display draw calls per frame",
   "gui.banksystem.mod_settings_screen.setting.Integrations.DISPLAY_MAX_DRAW_CALLS.tooltip": "How many draw calls (lines, rectangles, points, text) a\nscript may collect for one frame, between two render() calls\n(1 - 8192). Further calls fail with \"too many draw calls\".",
+  "gui.banksystem.mod_settings_screen.setting.Integrations.DISPLAY_MAX_SERIES_POINTS": "Display points per line series",
+  "gui.banksystem.mod_settings_screen.setting.Integrations.DISPLAY_MAX_SERIES_POINTS.tooltip": "How many points one drawLineSeries() call may hold\n(2 - 8192). Longer lists fail with \"too many points\".",
   "gui.banksystem.mod_settings_screen.setting.Integrations.DISCORD_ENABLED": "Discord feed",
   "gui.banksystem.mod_settings_screen.setting.Integrations.DISCORD_ENABLED.description": "Posts bank events to Discord webhooks (master server only).\nTypes: bank-deposit, bank-withdraw, bank-transfer-in,\nbank-transfer-out, bank-payout, bank-dividend, bank-share,\nbank-other, bank-admin, bank-suspicion.\nConfigure in config/modutilities/discord/banksystem.json,\nthen run /modutilities discord reload.",
   "gui.banksystem.balance_history.timescale.1h": "1h",

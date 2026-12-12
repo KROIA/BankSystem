@@ -913,6 +913,8 @@
   "gui.banksystem.mod_settings_screen.setting.Integrations.DISPLAY_MAX_RENDERS_PER_SECOND.tooltip": "Wie oft ein Skript render() auf einem Display-\nBlock aufrufen darf (1 - 60). Weitere Aufrufe schlagen\nmit \"render() called too often\" fehl. Wird bei jedem Aufruf gelesen.",
   "gui.banksystem.mod_settings_screen.setting.Integrations.DISPLAY_MAX_DRAW_CALLS": "Zeichenaufrufe pro Frame (Display)",
   "gui.banksystem.mod_settings_screen.setting.Integrations.DISPLAY_MAX_DRAW_CALLS.tooltip": "Wie viele Zeichenaufrufe (Linien, Rechtecke, Punkte, Text) ein\nSkript zwischen zwei render()-Aufrufen für ein Frame\nsammeln darf (1 - 8192). Weitere Aufrufe schlagen mit \"too many draw calls\" fehl.",
+  "gui.banksystem.mod_settings_screen.setting.Integrations.DISPLAY_MAX_SERIES_POINTS": "Punkte pro Linienreihe (Display)",
+  "gui.banksystem.mod_settings_screen.setting.Integrations.DISPLAY_MAX_SERIES_POINTS.tooltip": "Wie viele Punkte ein drawLineSeries()-Aufruf enthalten darf\n(2 - 8192). Längere Listen schlagen mit \"too many points\" fehl.",
   "item.banksystem.blank_card": "Leere Kreditkarte",
   "item.banksystem.stamped_card": "Kreditkarte",
   "block.banksystem.card_stamper": "Kartenpräger",

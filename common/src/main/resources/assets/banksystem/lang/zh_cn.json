@@ -913,6 +913,8 @@
   "gui.banksystem.mod_settings_screen.setting.Integrations.DISPLAY_MAX_RENDERS_PER_SECOND.tooltip": "脚本对单个显示屏方块每秒可调用 render() 的次数\n(1 - 60)。超出后调用将失败并提示\n\"render() called too often\"。每次调用时读取。",
   "gui.banksystem.mod_settings_screen.setting.Integrations.DISPLAY_MAX_DRAW_CALLS": "显示屏每帧绘制调用次数",
   "gui.banksystem.mod_settings_screen.setting.Integrations.DISPLAY_MAX_DRAW_CALLS.tooltip": "脚本在两次 render() 调用之间可为一帧收集的\n绘制调用(线条、矩形、点、文本)数量(1 - 8192)。\n超出后调用将失败并提示 \"too many draw calls\"。",
+  "gui.banksystem.mod_settings_screen.setting.Integrations.DISPLAY_MAX_SERIES_POINTS": "显示屏每条折线点数",
+  "gui.banksystem.mod_settings_screen.setting.Integrations.DISPLAY_MAX_SERIES_POINTS.tooltip": "一次 drawLineSeries() 调用可包含的点数\n(2 - 8192)。超出后调用将失败并提示 \"too many points\"。",
   "item.banksystem.blank_card": "空白信用卡",
   "item.banksystem.stamped_card": "信用卡",
   "block.banksystem.card_stamper": "制卡机",

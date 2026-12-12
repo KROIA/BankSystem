@@ -913,6 +913,8 @@
   "gui.banksystem.mod_settings_screen.setting.Integrations.DISPLAY_MAX_RENDERS_PER_SECOND.tooltip": "Wie oft es Skript render() uf emene Display-\nBlock ufrüefe darf (1 - 60). Witeri Ufruef schlönd\nmit \"render() called too often\" fähl. Wird bi jedem Ufruef gläse.",
   "gui.banksystem.mod_settings_screen.setting.Integrations.DISPLAY_MAX_DRAW_CALLS": "Zeichenufruef pro Frame (Display)",
   "gui.banksystem.mod_settings_screen.setting.Integrations.DISPLAY_MAX_DRAW_CALLS.tooltip": "Wie vil Zeichenufruef (Linie, Rächtegg, Pünkt, Text) es\nSkript zwüsche zwei render()-Ufruef für es Frame\nsammle darf (1 - 8192). Witeri Ufruef schlönd mit \"too many draw calls\" fähl.",
+  "gui.banksystem.mod_settings_screen.setting.Integrations.DISPLAY_MAX_SERIES_POINTS": "Pünkt pro Linieriihe (Display)",
+  "gui.banksystem.mod_settings_screen.setting.Integrations.DISPLAY_MAX_SERIES_POINTS.tooltip": "Wie vil Pünkt en drawLineSeries()-Ufruef ha darf\n(2 - 8192). Längeri Liste schlönd mit \"too many points\" fähl.",
   "item.banksystem.blank_card": "Läri Kreditcharte",
   "item.banksystem.stamped_card": "Kreditcharte",
   "block.banksystem.card_stamper": "Chartepräger",

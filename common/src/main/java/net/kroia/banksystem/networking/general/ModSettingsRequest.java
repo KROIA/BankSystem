@@ -103,6 +103,7 @@ public class ModSettingsRequest extends BankSystemGenericRequest<ModSettingsRequ
     /** BS-319: display drawing limits (render() calls per second, draw calls per frame). */
     public static final int MAX_DISPLAY_RENDERS_PER_SECOND = 60;
     public static final int MAX_DISPLAY_DRAW_CALLS = 8192;
+    public static final int MAX_DISPLAY_SERIES_POINTS = 8192;
 
     /** Minimum number of {@code top_<n>} placeholder slots (0 = none). */
     public static final int MIN_PLACEHOLDER_TOP_COUNT = 0;
@@ -294,7 +295,7 @@ public class ModSettingsRequest extends BankSystemGenericRequest<ModSettingsRequ
         //   - COMPUTERCRAFT_ENABLED: read live on every Lua call by the server HOSTING the Bank Interface block
         //     (a slave reads its own settings.json, like the Upload/Download tick intervals). The bank operations
         //     themselves still run on the master, so nothing needs to reach the slaves.
-        //   - DISPLAY_MAX_RENDERS_PER_SECOND / DISPLAY_MAX_DRAW_CALLS (BS-319): read live on every call by the server
+        //   - DISPLAY_MAX_RENDERS_PER_SECOND / DISPLAY_MAX_DRAW_CALLS / DISPLAY_MAX_SERIES_POINTS (BS-319, BS-332): read live on every call by the server
         //     HOSTING the display, from its own settings.json. No propagation.
         //   No propagation.
         // => No active propagation is required for any group.
@@ -379,6 +380,7 @@ public class ModSettingsRequest extends BankSystemGenericRequest<ModSettingsRequ
         sanitizeBoolean(settings.INTEGRATIONS.DISCORD_ENABLED);
         clampOrDefault(settings.INTEGRATIONS.DISPLAY_MAX_RENDERS_PER_SECOND, 1, MAX_DISPLAY_RENDERS_PER_SECOND);
         clampOrDefault(settings.INTEGRATIONS.DISPLAY_MAX_DRAW_CALLS, 1, MAX_DISPLAY_DRAW_CALLS);
+        clampOrDefault(settings.INTEGRATIONS.DISPLAY_MAX_SERIES_POINTS, 2, MAX_DISPLAY_SERIES_POINTS);
         clampOrDefault(settings.INTEGRATIONS.PLAYER_REFRESH_MS, MIN_PLACEHOLDER_REFRESH_MS, MAX_PLACEHOLDER_REFRESH_MS);
         clampOrDefault(settings.INTEGRATIONS.SERVER_REFRESH_MS, MIN_PLACEHOLDER_REFRESH_MS, MAX_PLACEHOLDER_REFRESH_MS);
         clampOrDefault(settings.INTEGRATIONS.TOP_COUNT, MIN_PLACEHOLDER_TOP_COUNT, MAX_PLACEHOLDER_TOP_COUNT);
