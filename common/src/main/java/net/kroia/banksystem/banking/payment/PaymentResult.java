@@ -29,6 +29,18 @@ public enum PaymentResult {
     NOT_FOUND,
     /** Accept found no reserve on the sender any more; the entry was dropped. */
     RESERVE_LOST,
+    /** BS-330: the card does not exist (deleted, or its account is gone). */
+    CARD_NOT_FOUND,
+    /** BS-330: the card is switched off. */
+    CARD_DISABLED,
+    /** BS-330: the paying player is not listed on the card. */
+    CARD_NOT_USER,
+    /** BS-330: the card has no limit entry for the item. */
+    CARD_ITEM_NOT_ALLOWED,
+    /** BS-330: used + amount would pass the card's limit for the item. */
+    CARD_LIMIT,
+    /** BS-330: card settings refused (bad name, limit, period, too many entries, user not an account member). */
+    CARD_INVALID,
     FAILED;
 
     public boolean isSuccess() {

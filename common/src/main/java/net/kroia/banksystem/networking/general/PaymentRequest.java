@@ -9,16 +9,19 @@ import net.kroia.banksystem.banking.bankmanager.ServerBankManager;
 import net.kroia.banksystem.banking.clientdata.BankUserData;
 import net.kroia.banksystem.banking.company.Company;
 import net.kroia.banksystem.banking.company.CompanyManager;
+import net.kroia.banksystem.banking.card.CardSpec;
 import net.kroia.banksystem.banking.payment.PaymentResult;
 import net.kroia.banksystem.banking.payment.PaymentService;
 import net.kroia.banksystem.banking.payment.QueuedPayment;
 import net.kroia.banksystem.banking.payment.StandingOrder;
+import net.kroia.banksystem.minecraft.component.CardRef;
 import net.kroia.banksystem.data.table.TransactionLogManager;
 import net.kroia.banksystem.data.table.record.TransactionLogRecord;
 import net.kroia.banksystem.util.BankSystemGenericRequest;
 import net.kroia.banksystem.util.ItemID;
 import net.kroia.modutilities.ServerPlayerUtilities;
 import net.kroia.modutilities.networking.ExtraCodecUtils;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -44,6 +47,12 @@ import java.util.concurrent.CompletableFuture;
  *       through an untrusted slave, members still read, like BalanceHistoryRequest). Others get {@code NO_PERMISSION}.</li>
  *   <li>RESOLVE, RESOLVE_PLAYER, LIST_COMPANIES: refused from an untrusted slave (they would let it scan the
  *       account space); otherwise open to every player. They return only account number + name.</li>
+ *   <li>BS-330 card ops. CARD_CREATE, CARD_EDIT, CARD_DELETE, CARD_RESET: mutations as above (untrusted slave refused;
+ *       MANAGE on the account or BankSystem admin, checked in {@link PaymentService}). CARD_CHARGE: only from a trusted
+ *       slave (the counter's server code forwards it; payer = the requesting player); a direct client packet is refused,
+ *       so a client cannot charge without a counter. A counter on the master calls {@link PaymentService#chargeCard}
+ *       directly. CARD_LIST: members of the account or admin (like LIST). CARD_INFO: members, admin, or a player listed
+ *       on the card (also through an untrusted slave, reads only).</li>
  * </ul>
  * Field use of {@link Input} per op is documented on {@link Op}.
  */
@@ -80,11 +89,104 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
         /** Fills accounts with every company (company name + its account number). */
         LIST_COMPANIES,
         /** accountNr, offset, limit (max {@link #MAX_HISTORY_PAGE}). Fills history (TRANSFER rows, newest first) + hasMore. */
-        HISTORY
+        HISTORY,
+        /** BS-330. accountNr, id = card id. Fills cards with that one card (used already reset if its period ended). */
+        CARD_INFO,
+        /** BS-330. accountNr. Fills cards with every card of the account. */
+        CARD_LIST,
+        /** BS-330. accountNr, card = settings (cardId ignored). Output.id = new card id. */
+        CARD_CREATE,
+        /** BS-330. accountNr, id = card id, card = new settings (used counters of kept items stay). */
+        CARD_EDIT,
+        /** BS-330. accountNr, id = card id. Kills every copy. */
+        CARD_DELETE,
+        /** BS-330. accountNr, id = card id. Used counters to 0. */
+        CARD_RESET,
+        /** BS-330. accountNr = card's account, id = card id, targetNr = receiver, item, amount, text = ledger detail. Trusted slave only. */
+        CARD_CHARGE
+    }
+
+    /** Card settings sent by CARD_CREATE / CARD_EDIT. {@code limits} used values are ignored. */
+    public record CardEdit(String name, int tint, boolean enabled, List<UUID> users, List<CardSpec.ItemLimit> limits,
+                           long periodMs) {
+        static final StreamCodec<RegistryFriendlyByteBuf, CardSpec.ItemLimit> LIMIT_CODEC = StreamCodec.of(
+                (buf, l) -> {
+                    ItemID.STREAM_CODEC.encode(buf, l.itemID());
+                    ByteBufCodecs.VAR_LONG.encode(buf, l.limit());
+                    ByteBufCodecs.VAR_LONG.encode(buf, l.used());
+                },
+                buf -> new CardSpec.ItemLimit(ItemID.STREAM_CODEC.decode(buf), ByteBufCodecs.VAR_LONG.decode(buf),
+                        ByteBufCodecs.VAR_LONG.decode(buf)));
+        static final StreamCodec<RegistryFriendlyByteBuf, CardEdit> CODEC = StreamCodec.of(
+                (buf, c) -> {
+                    ByteBufCodecs.STRING_UTF8.encode(buf, c.name);
+                    ByteBufCodecs.INT.encode(buf, c.tint);
+                    ByteBufCodecs.BOOL.encode(buf, c.enabled);
+                    ExtraCodecUtils.listStreamCodec(UUIDUtil.STREAM_CODEC).encode(buf, c.users);
+                    ExtraCodecUtils.listStreamCodec(LIMIT_CODEC).encode(buf, c.limits);
+                    ByteBufCodecs.VAR_LONG.encode(buf, c.periodMs);
+                },
+                buf -> new CardEdit(ByteBufCodecs.STRING_UTF8.decode(buf), ByteBufCodecs.INT.decode(buf),
+                        ByteBufCodecs.BOOL.decode(buf), ExtraCodecUtils.listStreamCodec(UUIDUtil.STREAM_CODEC).decode(buf),
+                        ExtraCodecUtils.listStreamCodec(LIMIT_CODEC).decode(buf), ByteBufCodecs.VAR_LONG.decode(buf)));
+    }
+
+    /** One limit of a {@link CardView}; amounts x100. */
+    public record CardLimitView(ItemID item, long limit, long used) {}
+
+    /** A card user: uuid and the last known name ("" if unknown). */
+    public record CardUser(UUID uuid, String name) {}
+
+    /**
+     * One card as the info screen / account screen needs it. {@code nextResetMs} is the epoch ms of the next reset
+     * (-1 = never); {@code used} already reflects a period that ended.
+     */
+    public record CardView(int accountNr, String accountName, int cardId, String name, int tint, boolean enabled,
+                           List<CardUser> users, List<CardLimitView> limits, long periodMs, long nextResetMs,
+                           long serverNowMs) {
+        static final StreamCodec<RegistryFriendlyByteBuf, CardUser> USER_CODEC = StreamCodec.of(
+                (buf, u) -> {
+                    UUIDUtil.STREAM_CODEC.encode(buf, u.uuid);
+                    ByteBufCodecs.STRING_UTF8.encode(buf, u.name);
+                },
+                buf -> new CardUser(UUIDUtil.STREAM_CODEC.decode(buf), ByteBufCodecs.STRING_UTF8.decode(buf)));
+        static final StreamCodec<RegistryFriendlyByteBuf, CardLimitView> LIMIT_CODEC = StreamCodec.of(
+                (buf, l) -> {
+                    ItemID.STREAM_CODEC.encode(buf, l.item);
+                    ByteBufCodecs.VAR_LONG.encode(buf, l.limit);
+                    ByteBufCodecs.VAR_LONG.encode(buf, l.used);
+                },
+                buf -> new CardLimitView(ItemID.STREAM_CODEC.decode(buf), ByteBufCodecs.VAR_LONG.decode(buf),
+                        ByteBufCodecs.VAR_LONG.decode(buf)));
+        static final StreamCodec<RegistryFriendlyByteBuf, CardView> CODEC = StreamCodec.of(
+                (buf, c) -> {
+                    ByteBufCodecs.INT.encode(buf, c.accountNr);
+                    ByteBufCodecs.STRING_UTF8.encode(buf, c.accountName);
+                    ByteBufCodecs.INT.encode(buf, c.cardId);
+                    ByteBufCodecs.STRING_UTF8.encode(buf, c.name);
+                    ByteBufCodecs.INT.encode(buf, c.tint);
+                    ByteBufCodecs.BOOL.encode(buf, c.enabled);
+                    ExtraCodecUtils.listStreamCodec(USER_CODEC).encode(buf, c.users);
+                    ExtraCodecUtils.listStreamCodec(LIMIT_CODEC).encode(buf, c.limits);
+                    ByteBufCodecs.VAR_LONG.encode(buf, c.periodMs);
+                    ByteBufCodecs.VAR_LONG.encode(buf, c.nextResetMs);
+                    ByteBufCodecs.VAR_LONG.encode(buf, c.serverNowMs);
+                },
+                buf -> new CardView(ByteBufCodecs.INT.decode(buf), ByteBufCodecs.STRING_UTF8.decode(buf),
+                        ByteBufCodecs.INT.decode(buf), ByteBufCodecs.STRING_UTF8.decode(buf), ByteBufCodecs.INT.decode(buf),
+                        ByteBufCodecs.BOOL.decode(buf), ExtraCodecUtils.listStreamCodec(USER_CODEC).decode(buf),
+                        ExtraCodecUtils.listStreamCodec(LIMIT_CODEC).decode(buf), ByteBufCodecs.VAR_LONG.decode(buf),
+                        ByteBufCodecs.VAR_LONG.decode(buf), ByteBufCodecs.VAR_LONG.decode(buf)));
     }
 
     public record Input(Op op, int accountNr, int targetNr, long id, ItemID item, long amount, long intervalTicks,
-                        int runs, boolean flag, String text, int offset, int limit) {
+                        int runs, boolean flag, String text, int offset, int limit, @Nullable CardEdit card) {
+        /** Without card settings (everything except CARD_CREATE / CARD_EDIT). */
+        public Input(Op op, int accountNr, int targetNr, long id, ItemID item, long amount, long intervalTicks,
+                     int runs, boolean flag, String text, int offset, int limit) {
+            this(op, accountNr, targetNr, id, item, amount, intervalTicks, runs, flag, text, offset, limit, null);
+        }
+
         public static final StreamCodec<RegistryFriendlyByteBuf, Input> CODEC = StreamCodec.of(
                 (buf, i) -> {
                     ByteBufCodecs.VAR_INT.encode(buf, i.op.ordinal());
@@ -99,16 +201,22 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
                     ByteBufCodecs.STRING_UTF8.encode(buf, i.text == null ? "" : i.text);
                     ByteBufCodecs.VAR_INT.encode(buf, i.offset);
                     ByteBufCodecs.VAR_INT.encode(buf, i.limit);
+                    ByteBufCodecs.BOOL.encode(buf, i.card != null);
+                    if (i.card != null) CardEdit.CODEC.encode(buf, i.card);
                 },
                 buf -> {
                     int ord = ByteBufCodecs.VAR_INT.decode(buf);
                     Op op = ord >= 0 && ord < Op.values().length ? Op.values()[ord] : Op.LIST;
-                    return new Input(op, ByteBufCodecs.INT.decode(buf), ByteBufCodecs.INT.decode(buf),
-                            ByteBufCodecs.VAR_LONG.decode(buf), ItemID.STREAM_CODEC.decode(buf),
-                            ByteBufCodecs.VAR_LONG.decode(buf), ByteBufCodecs.VAR_LONG.decode(buf),
-                            ByteBufCodecs.INT.decode(buf), ByteBufCodecs.BOOL.decode(buf),
-                            ByteBufCodecs.STRING_UTF8.decode(buf), ByteBufCodecs.VAR_INT.decode(buf),
-                            ByteBufCodecs.VAR_INT.decode(buf));
+                    int accountNr = ByteBufCodecs.INT.decode(buf), targetNr = ByteBufCodecs.INT.decode(buf);
+                    long id = ByteBufCodecs.VAR_LONG.decode(buf);
+                    ItemID item = ItemID.STREAM_CODEC.decode(buf);
+                    long amount = ByteBufCodecs.VAR_LONG.decode(buf), interval = ByteBufCodecs.VAR_LONG.decode(buf);
+                    int runs = ByteBufCodecs.INT.decode(buf);
+                    boolean flag = ByteBufCodecs.BOOL.decode(buf);
+                    String text = ByteBufCodecs.STRING_UTF8.decode(buf);
+                    int offset = ByteBufCodecs.VAR_INT.decode(buf), limit = ByteBufCodecs.VAR_INT.decode(buf);
+                    CardEdit card = ByteBufCodecs.BOOL.decode(buf) ? CardEdit.CODEC.decode(buf) : null;
+                    return new Input(op, accountNr, targetNr, id, item, amount, interval, runs, flag, text, offset, limit, card);
                 });
 
         /** Op with only an account number (LIST, LIST_COMPANIES). */
@@ -198,10 +306,17 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
      * @param id      CREATE_ORDER: the new order id, else 0
      * @param autoAccept LIST only
      * @param hasMore HISTORY only: another page exists
+     * @param cards   CARD_INFO / CARD_LIST only. CARD_CREATE: {@code id} = new card id
      */
     public record Output(PaymentResult result, long id, boolean autoAccept, List<Queued> incoming,
                          List<Queued> outgoing, List<Order> orders, List<AccountRef> accounts,
-                         List<HistoryRow> history, boolean hasMore) {
+                         List<HistoryRow> history, boolean hasMore, List<CardView> cards) {
+        public Output(PaymentResult result, long id, boolean autoAccept, List<Queued> incoming,
+                      List<Queued> outgoing, List<Order> orders, List<AccountRef> accounts,
+                      List<HistoryRow> history, boolean hasMore) {
+            this(result, id, autoAccept, incoming, outgoing, orders, accounts, history, hasMore, List.of());
+        }
+
         public static Output of(PaymentResult result) {
             return new Output(result, 0, false, List.of(), List.of(), List.of(), List.of(), List.of(), false);
         }
@@ -235,6 +350,22 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
                 }
                 return in.op() == Op.LIST ? done(list((ServerBankAccount) account, manager)) : history(in, manager);
             }
+            case CARD_LIST, CARD_INFO: {
+                ISyncServerBankAccount account = manager.getBankAccount(in.accountNr());
+                if (!(account instanceof ServerBankAccount acc)) return done(PaymentResult.NO_PERMISSION);
+                boolean allowed = canReadAccount(sender, slaveID, account);
+                if (in.op() == Op.CARD_INFO) {
+                    CardSpec spec = acc.getCard((int) in.id());
+                    allowed |= spec != null && sender != null && spec.isUser(sender);
+                    if (allowed && spec == null) return done(PaymentResult.CARD_NOT_FOUND);
+                    if (allowed) return done(cards(manager, acc, List.of(spec)));
+                } else if (allowed) {
+                    return done(cards(manager, acc, acc.getCards()));
+                }
+                debug("Denied " + in.op() + " of account " + in.accountNr() + " to " + sender
+                        + (slaveID.isEmpty() ? "" : " via slave " + slaveID));
+                return done(PaymentResult.NO_PERMISSION);
+            }
             case RESOLVE, RESOLVE_PLAYER, LIST_COMPANIES: {
                 if (isBlockedForUntrustedSlave(slaveID)) return done(PaymentResult.NO_PERMISSION);
                 return done(resolve(in, manager));
@@ -243,6 +374,10 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
         }
         // Mutations: untrusted slave refused, actor = the requesting player.
         if (isBlockedForUntrustedSlave(slaveID) || sender == null) return done(PaymentResult.NO_PERMISSION);
+        if (in.op() == Op.CARD_CHARGE && slaveID.isEmpty()) { // only a counter's server code (via a trusted slave) may charge
+            debug("Denied CARD_CHARGE from a direct client packet of " + sender);
+            return done(PaymentResult.NO_PERMISSION);
+        }
         return done(mutate(in, sender, manager));
     }
 
@@ -288,9 +423,47 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
                 account.setAutoAccept(in.flag());
                 return Output.of(PaymentResult.OK);
             }
+            case CARD_CREATE: {
+                CardEdit c = in.card();
+                if (c == null) return Output.of(PaymentResult.CARD_INVALID);
+                PaymentService.CardCreated r = PaymentService.createCard(actor, from, c.name(), c.tint(), c.users(),
+                        c.limits(), c.periodMs());
+                return new Output(r.result(), r.cardId(), false, List.of(), List.of(), List.of(), List.of(), List.of(), false);
+            }
+            case CARD_EDIT: {
+                CardEdit c = in.card();
+                if (c == null) return Output.of(PaymentResult.CARD_INVALID);
+                return Output.of(PaymentService.editCard(actor, from, (int) in.id(), c.name(), c.tint(), c.enabled(),
+                        c.users(), c.limits(), c.periodMs()));
+            }
+            case CARD_DELETE:
+                return Output.of(PaymentService.deleteCard(actor, from, (int) in.id()));
+            case CARD_RESET:
+                return Output.of(PaymentService.resetCardUsed(actor, from, (int) in.id()));
+            case CARD_CHARGE:
+                return Output.of(PaymentService.chargeCard(actor, new CardRef(from, (int) in.id(), 0), in.targetNr(),
+                        item, in.amount(), in.text() == null ? null : in.text().substring(0, Math.min(in.text().length(), 64))));
             default:
                 return Output.of(PaymentResult.FAILED);
         }
+    }
+
+    private Output cards(ISyncServerBankManager manager, ServerBankAccount acc, List<CardSpec> specs) {
+        long now = PaymentService.now();
+        List<CardView> out = new ArrayList<>(specs.size());
+        for (CardSpec raw : specs) {
+            CardSpec c = raw.resetIfDue(now);
+            List<CardUser> users = new ArrayList<>();
+            for (UUID u : c.users()) {
+                net.kroia.banksystem.banking.User user = manager.getUserByUUID(u);
+                users.add(new CardUser(u, user == null ? "" : user.getName()));
+            }
+            List<CardLimitView> limits = new ArrayList<>();
+            for (CardSpec.ItemLimit l : c.limits()) limits.add(new CardLimitView(l.itemID(), l.limit(), l.used()));
+            out.add(new CardView(acc.getAccountNumber(), acc.getAccountName(), c.cardId(), c.name(), c.tint(),
+                    c.enabled(), users, limits, c.periodMs(), c.nextResetMs(now), now));
+        }
+        return new Output(PaymentResult.OK, 0, false, List.of(), List.of(), List.of(), List.of(), List.of(), false, out);
     }
 
     private @Nullable QueuedPayment queued(int receiverAccount, long id) {
@@ -421,6 +594,7 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
         ExtraCodecUtils.listStreamCodec(AccountRef.CODEC).encode(buf, o.accounts);
         ExtraCodecUtils.listStreamCodec(HistoryRow.CODEC).encode(buf, o.history);
         ByteBufCodecs.BOOL.encode(buf, o.hasMore);
+        ExtraCodecUtils.listStreamCodec(CardView.CODEC).encode(buf, o.cards);
     }
 
     @Override
@@ -433,6 +607,7 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
                 ExtraCodecUtils.listStreamCodec(Order.CODEC).decode(buf),
                 ExtraCodecUtils.listStreamCodec(AccountRef.CODEC).decode(buf),
                 ExtraCodecUtils.listStreamCodec(HistoryRow.CODEC).decode(buf),
-                ByteBufCodecs.BOOL.decode(buf));
+                ByteBufCodecs.BOOL.decode(buf),
+                ExtraCodecUtils.listStreamCodec(CardView.CODEC).decode(buf));
     }
 }

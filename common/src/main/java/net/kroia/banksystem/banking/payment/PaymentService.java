@@ -9,12 +9,17 @@ import net.kroia.banksystem.banking.BankPermission;
 import net.kroia.banksystem.banking.bank.ServerBank;
 import net.kroia.banksystem.banking.bankaccount.ServerBankAccount;
 import net.kroia.banksystem.banking.bankmanager.ServerBankManager;
+import net.kroia.banksystem.banking.card.CardSpec;
 import net.kroia.banksystem.banking.ledger.AccountFreeze;
 import net.kroia.banksystem.banking.ledger.TransactionLedger;
+import net.kroia.banksystem.minecraft.component.CardRef;
 import net.kroia.banksystem.util.ItemID;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.function.LongSupplier;
 import java.util.UUID;
 
 /**
@@ -242,6 +247,165 @@ public final class PaymentService {
         if (intervalTicks < 20 || (runs != StandingOrder.FOREVER && runs < 1)) return PaymentResult.INVALID_ORDER;
         if (!manager.isItemIDAllowed(item)) return PaymentResult.ITEM_NOT_ALLOWED;
         return PaymentResult.OK;
+    }
+
+    // ------------------------------------------------------------------ credit cards (BS-330)
+
+    public static final int MAX_CARD_NAME = 32;
+    public static final int MAX_CARD_USERS = 32;
+    public static final int MAX_CARD_LIMITS = 32;
+
+    /** Wall clock of the card period logic; tests replace it with {@link #setClock}. */
+    private static LongSupplier clock = System::currentTimeMillis;
+
+    /** Tests only. null = system clock again. */
+    public static void setClock(@Nullable LongSupplier c) {
+        clock = c == null ? System::currentTimeMillis : c;
+    }
+
+    public static long now() {
+        return clock.getAsLong();
+    }
+
+    /** @param cardId the new card's id, 0 if {@code result} is not OK */
+    public record CardCreated(PaymentResult result, int cardId) {}
+
+    /**
+     * Pays {@code amount} of {@code item} from the card's account to {@code receiverAcct} at once (a shop purchase
+     * never waits in the auto-accept queue). Master only; the caller must have checked that {@code payer} really
+     * holds the physical card ({@code ref} is read from the stack). Checked on every call, in this order: account and
+     * card exist, card enabled, payer listed, payer still has WITHDRAW on the account (so is still a member), neither
+     * account frozen, item has a limit entry, period reset (written back even if the charge is then refused),
+     * used + amount within the limit, funds, receiver accepts the item. The used counter only grows after the move.
+     *
+     * @param detail optional text for the ledger note (e.g. the counter position), may be null
+     * @return PAID or the refusal reason; nothing changed on a refusal except a due period reset
+     */
+    public static PaymentResult chargeCard(UUID payer, CardRef ref, int receiverAcct, ItemID item, long amount,
+                                           @Nullable String detail) {
+        ISyncServerBankManager manager = manager();
+        ServerBankAccount from = ref == null ? null : account(ref.accountNr());
+        ServerBankAccount to = account(receiverAcct);
+        if (manager == null || from == null) return PaymentResult.NO_SENDER_ACCOUNT;
+        if (to == null) return PaymentResult.NO_TARGET_ACCOUNT;
+        if (from == to) return PaymentResult.SAME_ACCOUNT;
+        if (amount <= 0) return PaymentResult.INVALID_AMOUNT;
+        CardSpec spec = from.getCard(ref.cardId());
+        if (spec == null) return PaymentResult.CARD_NOT_FOUND;
+        if (!spec.enabled()) return PaymentResult.CARD_DISABLED;
+        if (payer == null || !spec.isUser(payer)) return PaymentResult.CARD_NOT_USER;
+        if (!from.hasPermission(payer, BankPermission.WITHDRAW)) return PaymentResult.NO_PERMISSION;
+        if (AccountFreeze.blocks(ref.accountNr(), LedgerType.TRANSFER, payer)
+                || AccountFreeze.blocks(receiverAcct, LedgerType.TRANSFER, payer))
+            return PaymentResult.FROZEN;
+        CardSpec due = spec.resetIfDue(now());
+        if (due != spec) {
+            from.replaceCard(due);
+            spec = due;
+        }
+        CardSpec.ItemLimit limit = spec.getLimit(item);
+        if (limit == null) return PaymentResult.CARD_ITEM_NOT_ALLOWED;
+        if (amount > limit.limit() - limit.used()) return PaymentResult.CARD_LIMIT;
+        if (!manager.isItemIDAllowed(item)) return PaymentResult.ITEM_NOT_ALLOWED;
+        ServerBank fromBank = from.getBank(item);
+        if (fromBank == null || fromBank.getBalance() < amount) return PaymentResult.NOT_ENOUGH_FUNDS;
+        ServerBank toBank = to.getOrCreateBank(item);
+        if (toBank == null) return PaymentResult.ITEM_NOT_ALLOWED;
+        String note = "card " + ref.cardId() + (detail == null || detail.isEmpty() ? "" : " " + detail);
+        BankStatus status = move(payer, note, () -> fromBank.transfer(amount, toBank));
+        if (status != BankStatus.SUCCESS) return statusToResult(status, PaymentResult.PAID);
+        from.replaceCard(spec.withUsed(item, limit.used() + amount));
+        return PaymentResult.PAID;
+    }
+
+    /**
+     * Stamps a new card: MANAGE on the account or BankSystem admin. Users must be account members (WITHDRAW is
+     * not needed now, it is checked at every charge). Limits: one entry per item, amount &gt; 0, item allowed.
+     * Period anchor = now. The caller makes the physical card with the returned id.
+     */
+    public static CardCreated createCard(UUID actor, int accountNr, String name, int tint, List<UUID> users,
+                                         List<CardSpec.ItemLimit> limits, long periodMs) {
+        ServerBankAccount acc = account(accountNr);
+        if (acc == null) return new CardCreated(PaymentResult.NO_SENDER_ACCOUNT, 0);
+        if (!canManageCards(actor, acc)) return new CardCreated(PaymentResult.NO_PERMISSION, 0);
+        PaymentResult check = checkCardSettings(acc, name, users, limits, periodMs);
+        if (check != PaymentResult.OK) return new CardCreated(check, 0);
+        int id = acc.allocateCardId();
+        acc.addCard(CardSpec.create(id, name.trim(), tint & 0xFFFFFF, users, cleanLimits(limits, null), periodMs,
+                now(), actor));
+        return new CardCreated(PaymentResult.OK, id);
+    }
+
+    /**
+     * Replaces name, tint, enabled, users, limits and period; same rights as {@link #createCard}. Used counters of
+     * items that stay on the card are kept; the period anchor is kept (the reset grid only re-spaces).
+     */
+    public static PaymentResult editCard(UUID actor, int accountNr, int cardId, String name, int tint, boolean enabled,
+                                         List<UUID> users, List<CardSpec.ItemLimit> limits, long periodMs) {
+        ServerBankAccount acc = account(accountNr);
+        if (acc == null) return PaymentResult.NO_SENDER_ACCOUNT;
+        if (!canManageCards(actor, acc)) return PaymentResult.NO_PERMISSION;
+        CardSpec spec = acc.getCard(cardId);
+        if (spec == null) return PaymentResult.CARD_NOT_FOUND;
+        PaymentResult check = checkCardSettings(acc, name, users, limits, periodMs);
+        if (check != PaymentResult.OK) return check;
+        spec = spec.resetIfDue(now()); // so the kept used counters are those of the current period
+        acc.replaceCard(spec.withName(name.trim()).withTint(tint & 0xFFFFFF).withEnabled(enabled).withUsers(users)
+                .withLimits(cleanLimits(limits, spec)).withPeriod(periodMs));
+        return PaymentResult.OK;
+    }
+
+    /** Deleting kills every physical copy (they share the id). Same rights as {@link #createCard}. */
+    public static PaymentResult deleteCard(UUID actor, int accountNr, int cardId) {
+        ServerBankAccount acc = account(accountNr);
+        if (acc == null) return PaymentResult.NO_SENDER_ACCOUNT;
+        if (!canManageCards(actor, acc)) return PaymentResult.NO_PERMISSION;
+        return acc.removeCard(cardId) != null ? PaymentResult.OK : PaymentResult.CARD_NOT_FOUND;
+    }
+
+    /** Sets every used counter of the card to 0 now (the period grid is unchanged). Same rights as {@link #createCard}. */
+    public static PaymentResult resetCardUsed(UUID actor, int accountNr, int cardId) {
+        ServerBankAccount acc = account(accountNr);
+        if (acc == null) return PaymentResult.NO_SENDER_ACCOUNT;
+        if (!canManageCards(actor, acc)) return PaymentResult.NO_PERMISSION;
+        CardSpec spec = acc.getCard(cardId);
+        if (spec == null) return PaymentResult.CARD_NOT_FOUND;
+        List<CardSpec.ItemLimit> zero = new ArrayList<>();
+        for (CardSpec.ItemLimit l : spec.limits()) zero.add(new CardSpec.ItemLimit(l.itemID(), l.limit(), 0L));
+        acc.replaceCard(spec.withLimits(zero));
+        return PaymentResult.OK;
+    }
+
+    private static boolean canManageCards(UUID actor, ServerBankAccount acc) {
+        ISyncServerBankManager m = manager();
+        return actor != null && (acc.hasPermission(actor, BankPermission.MANAGE) || (m != null && m.isBanksystemAdmin(actor)));
+    }
+
+    private static PaymentResult checkCardSettings(ServerBankAccount acc, String name, List<UUID> users,
+                                                   List<CardSpec.ItemLimit> limits, long periodMs) {
+        ISyncServerBankManager m = manager();
+        if (m == null) return PaymentResult.FAILED;
+        if (name == null || name.trim().length() > MAX_CARD_NAME || users == null || limits == null || periodMs < 0
+                || users.size() > MAX_CARD_USERS || limits.size() > MAX_CARD_LIMITS
+                || new HashSet<>(users).size() != users.size())
+            return PaymentResult.CARD_INVALID;
+        for (UUID u : users)
+            if (u == null || !acc.hasUser(u)) return PaymentResult.CARD_INVALID;
+        HashSet<ItemID> seen = new HashSet<>();
+        for (CardSpec.ItemLimit l : limits)
+            if (l.itemID() == null || l.limit() <= 0 || !seen.add(l.itemID()) || !m.isItemIDAllowed(l.itemID()))
+                return PaymentResult.CARD_INVALID;
+        return PaymentResult.OK;
+    }
+
+    /** New limit list: used counters taken over from {@code old} for items that stay, else 0. */
+    private static List<CardSpec.ItemLimit> cleanLimits(List<CardSpec.ItemLimit> limits, @Nullable CardSpec old) {
+        List<CardSpec.ItemLimit> out = new ArrayList<>(limits.size());
+        for (CardSpec.ItemLimit l : limits) {
+            CardSpec.ItemLimit prev = old == null ? null : old.getLimit(l.itemID());
+            out.add(new CardSpec.ItemLimit(l.itemID(), l.limit(), prev == null ? 0L : Math.min(prev.used(), l.limit())));
+        }
+        return out;
     }
 
     // ------------------------------------------------------------------ tick
