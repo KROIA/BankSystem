@@ -8,7 +8,11 @@ import net.kroia.banksystem.banking.clientdata.BankAccountData;
 import net.kroia.banksystem.banking.clientdata.BankData;
 import net.kroia.banksystem.banking.clientdata.BankUserData;
 import net.kroia.banksystem.banking.clientdata.UserData;
+import net.kroia.banksystem.banking.payment.PaymentResult;
+import net.kroia.banksystem.networking.BankSystemNetworking;
+import net.kroia.banksystem.networking.general.PaymentRequest;
 import net.kroia.banksystem.networking.general.UpdateBankAccountRequest;
+import net.kroia.banksystem.screen.uiElements.InfoPopupScreen;
 import net.kroia.banksystem.screen.uiElements.AskPopupScreen;
 import net.kroia.banksystem.screen.uiElements.BankAccountManagementItem;
 import net.kroia.banksystem.screen.uiElements.BankUserWidget;
@@ -55,6 +59,9 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
     private static final Component AUDIT_BUTTON = Component.translatable(PREFIX+"audit_button");
     private static final Component FROZEN_LABEL = Component.translatable(PREFIX+"frozen_label");
     private static final Component FROZEN_TOOLTIP = Component.translatable(PREFIX+"frozen_tooltip");
+    private static final Component TRANSFERS_BUTTON = Component.translatable(PREFIX+"transfers_button");
+    private static final Component AUTO_ACCEPT = Component.translatable(PREFIX+"auto_accept");
+    private static final Component AUTO_ACCEPT_TOOLTIP = Component.translatable(PREFIX+"auto_accept_tooltip");
     /** Task #105: shown when the master refuses this server's writes (untrusted slave). */
     public static final Component UNTRUSTED_SERVER = Component.translatable(PREFIX+"untrusted_server");
     private static final int GRAY_TEXT_COLOR = 0xFF808080;
@@ -111,6 +118,11 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
     private Button deleteBankAccountButton;
     private Button createNewBankButton;
     private Button addUserButton;
+    /** BS-329: opens the Transfers screen of the shown account. */
+    private Button transfersButton;
+    /** BS-329: payments to this account arrive directly (checked) or wait in its queue. Needs MANAGE. */
+    private CheckBox autoAcceptCheckBox;
+    private boolean revertingAutoAccept = false;
     private Button bindingsButton;
     private Button payoutsButton;
     private Button historyButton;
@@ -226,6 +238,20 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
     {
         saveChangesButton = new Button(SAVE_CHANGES.getString(), this::onSaveChangesButtonClicked);
         addUserButton = new Button(ADD_USER.getString(), this::onAddUserButtonClicked);
+        // Reads the field, so it follows switchAccount (like the History button).
+        transfersButton = new Button(TRANSFERS_BUTTON.getString(), () ->
+                net.kroia.modutilities.gui.client.ClientCompat.setScreen(new TransfersScreen(this, accountNumber)));
+        autoAcceptCheckBox = new CheckBox(AUTO_ACCEPT.getString());
+        autoAcceptCheckBox.setChecked(data.autoAccept);
+        autoAcceptCheckBox.setHoverTooltipSupplier(AUTO_ACCEPT_TOOLTIP::getString);
+        if (canEdit())
+            autoAcceptCheckBox.setOnStateChanged(this::onAutoAcceptToggled);
+        else {
+            autoAcceptCheckBox.setCheckable(false);
+            autoAcceptCheckBox.setTextColor(GRAY_TEXT_COLOR);
+            if (canManage && !serverTrusted)
+                autoAcceptCheckBox.setHoverTooltipSupplier(UNTRUSTED_SERVER::getString);
+        }
 
         accountIconButton = new ItemViewButton(data.accountIcon);
         addElement(accountIconButton);
@@ -319,6 +345,8 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
         addElement(bankElementListView);
         addElement(saveChangesButton);
         addElement(addUserButton);
+        addElement(transfersButton);
+        addElement(autoAcceptCheckBox);
 
         // Task #33 Stage 3: entry point to the currency-binding UI. Available to any viewer —
         // the bindings screen itself carries a MANAGE-permission check + read-only degradation
@@ -474,8 +502,8 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
         // BS-229 header row: the account selector (never narrower than its label), then as many action
         // buttons as fit before Delete Account / Save Changes. The rest wraps into the right column's
         // second row next to Payouts.
-        List<Button> actionButtons = new ArrayList<>();
-        for (Button b : new Button[]{isAdminMode ? createNewBankButton : null, bindingsButton, historyButton, investmentsButton, freezeButton, auditButton})
+        List<GuiElement> actionButtons = new ArrayList<>();
+        for (GuiElement b : new GuiElement[]{isAdminMode ? createNewBankButton : null, bindingsButton, historyButton, investmentsButton, freezeButton, autoAcceptCheckBox, auditButton})
             if (b != null) actionButtons.add(b);
         int rightBlockLeft = deleteBankAccountButton != null ? deleteBankAccountButton.getLeft() : saveChangesButton.getLeft();
         int headerEnd = rightBlockLeft - spacing;
@@ -490,7 +518,7 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
         int selectWidth = Math.max(selectMinWidth, Math.min(leftWidth, headerEnd - padding - headerButtonsWidth));
         selectAccountButton.setBounds(padding, padding, selectWidth, 20);
         int headerX = selectAccountButton.getRight();
-        for (Button b : actionButtons.subList(0, headerCount)) {
+        for (GuiElement b : actionButtons.subList(0, headerCount)) {
             b.setBounds(headerX + spacing, padding, headerButtonWidth(b), closeButton.getHeight());
             headerX = b.getRight();
         }
@@ -502,12 +530,13 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
             accountNameLabel.setBounds(accountIconButton.getRight()+spacing, accountNameY, leftWidth-(accountIconButton.getRight()), 20);
         }
 
-        addUserButton.setBounds(padding, selectAccountButton.getBottom()+accountNameY, leftWidth, closeButton.getHeight());
+        transfersButton.setBounds(padding, selectAccountButton.getBottom()+accountNameY, leftWidth, closeButton.getHeight());
+        addUserButton.setBounds(padding, transfersButton.getBottom()+spacing, leftWidth, closeButton.getHeight());
         userElementListView.setBounds(padding, addUserButton.getBottom()+spacing, leftWidth, height-(addUserButton.getBottom()+spacing)+padding);
 
         // Second row(s) above the bank list: Payouts (Spec A.3, company accounts only) and the header
         // buttons that did not fit; wraps when the right column is full. Each row pushes the list down 20 + 4.
-        List<Button> secondRow = new ArrayList<>();
+        List<GuiElement> secondRow = new ArrayList<>();
         if (payoutsButton != null) {
             if (companyIdForPayouts != null) secondRow.add(payoutsButton);
             else payoutsButton.setBounds(userElementListView.getRight() + spacing, closeButton.getBottom() + spacing, 0, 0);
@@ -516,7 +545,7 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
         int rowLeft = userElementListView.getRight() + spacing;
         int bankListTop = closeButton.getBottom() + spacing;
         int rowX = rowLeft;
-        for (Button b : secondRow) {
+        for (GuiElement b : secondRow) {
             int w = headerButtonWidth(b);
             if (rowX > rowLeft && rowX + w > rowLeft + rightWidth) {
                 bankListTop += 24;
@@ -530,11 +559,28 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
     }
 
     /** Width of a header / second-row button; the freeze button fits all of its labels so it does not jump. */
-    private int headerButtonWidth(Button b) {
+    private int headerButtonWidth(GuiElement b) {
+        if (b == autoAcceptCheckBox)
+            return closeButton.getTextWidth(AUTO_ACCEPT.getString()) + 30;
         if (b == freezeButton)
             return Math.max(closeButton.getTextWidth(FREEZE_BUTTON.getString()),
                     Math.max(closeButton.getTextWidth(UNFREEZE_BUTTON.getString()), closeButton.getTextWidth(FROZEN_LABEL.getString()))) + 20;
-        return closeButton.getTextWidth(b.getText()) + 10;
+        return closeButton.getTextWidth(((Button) b).getText()) + 10;
+    }
+
+    /** BS-329: sent at once (not with Save); a refusal puts the box back and says why. */
+    private void onAutoAcceptToggled(boolean value) {
+        if (revertingAutoAccept) return;
+        int nr = accountNumber;
+        BankSystemNetworking.PAYMENT_REQUEST.sendRequestToServer(new PaymentRequest.Input(PaymentRequest.Op.SET_AUTO_ACCEPT,
+                nr, 0, 0, ItemID.INVALID_ID, 0, 0, 0, value, "", 0, 0)).thenAccept(out -> runLater(() -> {
+            if (out.result() == PaymentResult.OK || !screenIsOpen || nr != accountNumber) return;
+            revertingAutoAccept = true;
+            autoAcceptCheckBox.setChecked(!value);
+            revertingAutoAccept = false;
+            net.kroia.modutilities.gui.client.ClientCompat.setScreen(new InfoPopupScreen(this, AUTO_ACCEPT.getString(),
+                    BankSystemTextMessages.getPaymentResultMessage(out.result(), "", "", "")));
+        }));
     }
 
     private void onPayoutsButtonClicked() {
