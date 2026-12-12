@@ -370,6 +370,18 @@ public class ShopCounterBlockEntity extends BlockEntity {
         return out;
     }
 
+    /** Adds the registered player with exactly this name (case-insensitive); unknown names are refused. */
+    public CompletableFuture<@Nullable Component> addWorkerByName(UUID u, String name) {
+        Component r = needConfig(u);
+        if (r != null) return CompletableFuture.completedFuture(r);
+        CompletableFuture<@Nullable Component> out = new CompletableFuture<>();
+        asyncManager().getUserByNameAsync(name).whenComplete((user, ex) -> onServer(() -> {
+            if (ex != null || user == null || !user.getName().equalsIgnoreCase(name)) { out.complete(msg("unknown_player")); return; }
+            addWorker(u, user.getUUID()).whenComplete((c, ex2) -> out.complete(ex2 != null ? msg("unknown_player") : c));
+        }));
+        return out;
+    }
+
     /** The owner cannot be removed. A removed worker who holds the staff session is thrown out. */
     public @Nullable Component removeWorker(UUID u, UUID worker) {
         Component r = needConfig(u);

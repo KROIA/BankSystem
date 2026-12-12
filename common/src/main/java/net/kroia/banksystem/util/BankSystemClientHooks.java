@@ -46,10 +46,13 @@ public class BankSystemClientHooks {
     /** BS-330 C5: a shop counter snapshot arrived: open, update or close the counter screen. */
     public static void applyShopCounterView(net.kroia.banksystem.networking.entity.ShopCounterViewPacket.View view) {
         Minecraft.getInstance().execute(() -> {
-            var cur = Minecraft.getInstance().screen instanceof net.kroia.banksystem.screen.custom.ShopCounterScreen s
-                    && s.getView().pos().equals(view.pos()) ? s : null;
+            var cur = net.kroia.banksystem.screen.custom.ShopCounterScreen.active();
+            if (cur != null && !cur.getView().pos().equals(view.pos())) cur = null;
             if (view.screen() == net.kroia.banksystem.minecraft.entity.custom.ShopCounterBlockEntity.Screen.CLOSED) {
-                if (cur != null) { cur.closeFromServer(); cur.onClose(); }
+                if (cur == null) return;
+                cur.closeFromServer();
+                if (Minecraft.getInstance().screen == cur) cur.onClose();
+                else net.kroia.modutilities.gui.client.ClientCompat.setScreen(null); // a picker is on top of it
             } else if (cur != null) cur.update(view);
             else net.kroia.modutilities.gui.client.ClientCompat.setScreen(new net.kroia.banksystem.screen.custom.ShopCounterScreen(view));
         });

@@ -53,13 +53,14 @@ public class ShopCounterRequest extends BankSystemNetworkPacket {
                 ByteBufCodecs.VAR_LONG.encode(buf, p.number);
                 ItemID.STREAM_CODEC.encode(buf, p.item);
                 UUIDUtil.STREAM_CODEC.encode(buf, p.uuid);
+                ByteBufCodecs.STRING_UTF8.encode(buf, p.text);
             },
             buf -> {
                 BlockPos pos = BlockPos.STREAM_CODEC.decode(buf);
                 int ord = ByteBufCodecs.VAR_INT.decode(buf);
                 Op op = ord >= 0 && ord < Op.values().length ? Op.values()[ord] : Op.CLOSE;
                 return new ShopCounterRequest(pos, op, ByteBufCodecs.VAR_LONG.decode(buf), ItemID.STREAM_CODEC.decode(buf),
-                        UUIDUtil.STREAM_CODEC.decode(buf));
+                        UUIDUtil.STREAM_CODEC.decode(buf), ByteBufCodecs.STRING_UTF8.decode(buf));
             });
 
     private static final UUID NONE = new UUID(0, 0);
@@ -69,21 +70,25 @@ public class ShopCounterRequest extends BankSystemNetworkPacket {
     private final long number;
     private final ItemID item;
     private final UUID uuid;
+    private final String text;
 
-    public ShopCounterRequest(BlockPos pos, Op op, long number, ItemID item, UUID uuid) {
+    public ShopCounterRequest(BlockPos pos, Op op, long number, ItemID item, UUID uuid, String text) {
         this.pos = pos;
         this.op = op;
         this.number = number;
         this.item = item == null ? ItemID.INVALID_ID : item;
         this.uuid = uuid == null ? NONE : uuid;
+        this.text = text == null ? "" : text.length() > 64 ? text.substring(0, 64) : text;
     }
 
-    public static void send(BlockPos pos, Op op) { send(pos, op, 0, ItemID.INVALID_ID, NONE); }
-    public static void send(BlockPos pos, Op op, long number) { send(pos, op, number, ItemID.INVALID_ID, NONE); }
-    public static void send(BlockPos pos, ItemID item) { send(pos, Op.SET_ITEM, 0, item, NONE); }
-    public static void send(BlockPos pos, Op op, UUID worker) { send(pos, op, 0, ItemID.INVALID_ID, worker); }
-    private static void send(BlockPos pos, Op op, long number, ItemID item, UUID uuid) {
-        new ShopCounterRequest(pos, op, number, item, uuid).sendToServer();
+    public static void send(BlockPos pos, Op op) { send(pos, op, 0, ItemID.INVALID_ID, NONE, ""); }
+    public static void send(BlockPos pos, Op op, long number) { send(pos, op, number, ItemID.INVALID_ID, NONE, ""); }
+    public static void send(BlockPos pos, ItemID item) { send(pos, Op.SET_ITEM, 0, item, NONE, ""); }
+    public static void send(BlockPos pos, Op op, UUID worker) { send(pos, op, 0, ItemID.INVALID_ID, worker, ""); }
+    /** ADD_WORKER by exact player name; the server resolves it (works for non-admins). */
+    public static void sendAddWorker(BlockPos pos, String name) { send(pos, Op.ADD_WORKER, 0, ItemID.INVALID_ID, NONE, name); }
+    private static void send(BlockPos pos, Op op, long number, ItemID item, UUID uuid, String text) {
+        new ShopCounterRequest(pos, op, number, item, uuid, text).sendToServer();
     }
 
     @Override
@@ -107,7 +112,7 @@ public class ShopCounterRequest extends BankSystemNetworkPacket {
             case SET_CONFIG_MODE -> refusal = be.setConfigMode(u, number != 0);
             case SET_TARGET -> async = be.setTarget(u, (int) Math.max(0, Math.min(Integer.MAX_VALUE, number)));
             case SET_ITEM -> async = be.setItem(u, item);
-            case ADD_WORKER -> async = be.addWorker(u, uuid);
+            case ADD_WORKER -> async = text.isEmpty() ? be.addWorker(u, uuid) : be.addWorkerByName(u, text);
             case REMOVE_WORKER -> refusal = be.removeWorker(u, uuid);
             case DECLINE -> refusal = be.decline(u);
             case ACCEPT -> refusal = be.accept(u, heldCard(player));
