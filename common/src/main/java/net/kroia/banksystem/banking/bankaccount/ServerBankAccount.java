@@ -20,6 +20,8 @@ import net.kroia.banksystem.banking.clientdata.BankAccountData;
 import net.kroia.banksystem.banking.clientdata.BankData;
 import net.kroia.banksystem.banking.clientdata.BankUserData;
 import net.kroia.banksystem.banking.clientdata.UserData;
+import net.kroia.banksystem.banking.payment.QueuedPayment;
+import net.kroia.banksystem.banking.payment.StandingOrder;
 import net.kroia.banksystem.api.ledger.LedgerType;
 import net.kroia.banksystem.banking.ledger.TransactionLedger;
 import net.kroia.banksystem.minecraft.item.custom.money.MoneyItem;
@@ -84,6 +86,14 @@ public class ServerBankAccount implements ServerSaveable, IServerBankAccount {
     private @Nullable ItemID accountIcon;
     /** Task #117 — frozen by an admin; persisted as "frozen" (missing = not frozen). */
     private boolean frozen = false;
+    /** BS-329 — player payments arrive directly; false = they enter {@link #queuedPayments}. Persisted as "noAutoAccept" only when false. */
+    private boolean autoAccept = true;
+    /** BS-329 — payments waiting for this (receiving) account to accept them, oldest first. */
+    private final List<QueuedPayment> queuedPayments = new ArrayList<>();
+    /** BS-329 — recurring payments FROM this account. */
+    private final List<StandingOrder> standingOrders = new ArrayList<>();
+    /** BS-329 — next id for a queued payment or standing order of this account (one shared counter). */
+    private long nextPaymentId = 1;
 
     /**
      * The owner of the personal bank account, if this is a personal bank account.
@@ -288,7 +298,7 @@ public class ServerBankAccount implements ServerSaveable, IServerBankAccount {
             bankData.put(canonical, new BankData(canonical, balance, lockedBalance, ratio));
         }
 
-        return new BankAccountData(accountNumber, accountName, accountIcon, personalBankOwnerData, users, bankData, frozen);
+        return new BankAccountData(accountNumber, accountName, accountIcon, personalBankOwnerData, users, bankData, frozen, autoAccept);
     }
 
     /**
@@ -340,7 +350,7 @@ public class ServerBankAccount implements ServerSaveable, IServerBankAccount {
             }
         }
 
-        return new BankAccountData(accountNumber, accountName, accountIcon, personalBankOwnerData, users, bankData, frozen);
+        return new BankAccountData(accountNumber, accountName, accountIcon, personalBankOwnerData, users, bankData, frozen, autoAccept);
     }*/
 
     @Override
@@ -392,7 +402,7 @@ public class ServerBankAccount implements ServerSaveable, IServerBankAccount {
         ServerBank bank = this.banks.get(itemID);
         if (bank != null) {
             bankData.put(itemID, bank.getMinimalData()); // Convert ServerBank to BankData
-            return new BankAccountData(accountNumber, accountName, accountIcon, personalBankOwnerData, users, bankData, frozen);
+            return new BankAccountData(accountNumber, accountName, accountIcon, personalBankOwnerData, users, bankData, frozen, autoAccept);
         }
         else {
             return null; // No bank found for the item ID
@@ -570,6 +580,90 @@ public class ServerBankAccount implements ServerSaveable, IServerBankAccount {
     public void setFrozen(boolean frozen) {
         hasChanges |= this.frozen != frozen;
         this.frozen = frozen;
+    }
+
+    /** BS-329 */
+    public boolean isAutoAccept() {
+        return autoAccept;
+    }
+
+    /** BS-329 — raw flag write; the permission check (MANAGE) belongs to the caller. */
+    public void setAutoAccept(boolean autoAccept) {
+        hasChanges |= this.autoAccept != autoAccept;
+        this.autoAccept = autoAccept;
+    }
+
+    /** BS-329 — reserves the next id for a queued payment (on the receiver) or a standing order (on the sender). */
+    public long allocatePaymentId() {
+        hasChanges = true;
+        return nextPaymentId++;
+    }
+
+    /** BS-329 — copy of the queue, oldest first. */
+    public List<QueuedPayment> getQueuedPayments() {
+        return new ArrayList<>(queuedPayments);
+    }
+
+    public @Nullable QueuedPayment getQueuedPayment(long id) {
+        for (QueuedPayment p : queuedPayments)
+            if (p.id() == id) return p;
+        return null;
+    }
+
+    /** No limit or reserve handling here; see the payment service. */
+    public void addQueuedPayment(QueuedPayment payment) {
+        queuedPayments.add(payment);
+        hasChanges = true;
+    }
+
+    /** @return the removed payment, or null if the id is unknown. */
+    public @Nullable QueuedPayment removeQueuedPayment(long id) {
+        for (int i = 0; i < queuedPayments.size(); i++) {
+            if (queuedPayments.get(i).id() == id) {
+                hasChanges = true;
+                return queuedPayments.remove(i);
+            }
+        }
+        return null;
+    }
+
+    /** BS-329 — copy of the standing orders of this account. */
+    public List<StandingOrder> getStandingOrders() {
+        return new ArrayList<>(standingOrders);
+    }
+
+    public @Nullable StandingOrder getStandingOrder(long id) {
+        for (StandingOrder o : standingOrders)
+            if (o.id() == id) return o;
+        return null;
+    }
+
+    public void addStandingOrder(StandingOrder order) {
+        standingOrders.add(order);
+        hasChanges = true;
+    }
+
+    /** Swaps the order with the same id (use the {@code with...} methods to build it). @return false if unknown. */
+    public boolean replaceStandingOrder(StandingOrder updated) {
+        for (int i = 0; i < standingOrders.size(); i++) {
+            if (standingOrders.get(i).id() == updated.id()) {
+                standingOrders.set(i, updated);
+                hasChanges = true;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** @return the removed order, or null if the id is unknown. */
+    public @Nullable StandingOrder removeStandingOrder(long id) {
+        for (int i = 0; i < standingOrders.size(); i++) {
+            if (standingOrders.get(i).id() == id) {
+                hasChanges = true;
+                return standingOrders.remove(i);
+            }
+        }
+        return null;
     }
 
     @Override
@@ -1144,6 +1238,20 @@ public class ServerBankAccount implements ServerSaveable, IServerBankAccount {
         tag.putString("accountName", accountName); // Save the account name
         if (frozen)
             tag.putBoolean("frozen", true); // Task #117 — absent = not frozen
+        if (!autoAccept)
+            tag.putBoolean("noAutoAccept", true); // BS-329 — absent = auto-accept on
+        if (nextPaymentId > 1)
+            tag.putLong("nextPaymentId", nextPaymentId);
+        if (!queuedPayments.isEmpty()) {
+            ListTag list = new ListTag();
+            for (QueuedPayment p : queuedPayments) list.add(p.save());
+            tag.put("queuedPayments", list);
+        }
+        if (!standingOrders.isEmpty()) {
+            ListTag list = new ListTag();
+            for (StandingOrder o : standingOrders) list.add(o.save());
+            tag.put("standingOrders", list);
+        }
         if (createdAt > 0)
             tag.putLong("createdAt", createdAt); // Task #115 — absent = legacy
 
@@ -1204,6 +1312,25 @@ public class ServerBankAccount implements ServerSaveable, IServerBankAccount {
         }
 
         this.frozen = tag.contains("frozen") && NbtCompat.getBoolean(tag, "frozen"); // Task #117
+        this.autoAccept = !(tag.contains("noAutoAccept") && NbtCompat.getBoolean(tag, "noAutoAccept")); // BS-329
+        this.queuedPayments.clear();
+        this.standingOrders.clear();
+        long maxId = 0;
+        if (tag.contains("queuedPayments")) {
+            ListTag list = NbtCompat.getList(tag, "queuedPayments", Tag.TAG_COMPOUND);
+            for (int i = 0; i < list.size(); i++) {
+                QueuedPayment p = QueuedPayment.load(NbtCompat.getCompound(list, i));
+                if (p != null) { queuedPayments.add(p); maxId = Math.max(maxId, p.id()); }
+            }
+        }
+        if (tag.contains("standingOrders")) {
+            ListTag list = NbtCompat.getList(tag, "standingOrders", Tag.TAG_COMPOUND);
+            for (int i = 0; i < list.size(); i++) {
+                StandingOrder o = StandingOrder.load(NbtCompat.getCompound(list, i));
+                if (o != null) { standingOrders.add(o); maxId = Math.max(maxId, o.id()); }
+            }
+        }
+        this.nextPaymentId = Math.max(Math.max(1, maxId + 1), tag.contains("nextPaymentId") ? NbtCompat.getLong(tag, "nextPaymentId") : 1);
         this.createdAt = tag.contains("createdAt") ? NbtCompat.getLong(tag, "createdAt") : 0L; // Task #115
 
         if(tag.contains("creatorUUID")) {

@@ -466,6 +466,8 @@
   "gui.banksystem.mod_settings_screen.setting.Player.MAX_BANK_ACCOUNTS_PER_PLAYER.tooltip": "Maximum number of bank accounts a player may create.\nThe personal account, shared accounts and company-employee\nmemberships do not count. Founding a company uses one slot.\n-1 = unlimited, 0 = none allowed.",
   "gui.banksystem.mod_settings_screen.setting.Player.MAX_COMPANIES_PER_PLAYER": "Max companies per player",
   "gui.banksystem.mod_settings_screen.setting.Player.MAX_COMPANIES_PER_PLAYER.tooltip": "Maximum number of companies a player may found.\n-1 = unlimited, 0 = none allowed.",
+  "gui.banksystem.mod_settings_screen.setting.Player.PAYMENT_QUEUE_LIMIT": "Payment queue limit",
+  "gui.banksystem.mod_settings_screen.setting.Player.PAYMENT_QUEUE_LIMIT.tooltip": "Maximum number of waiting payments one account can hold while its auto-accept is off.\nFurther payments to it are refused.",
   "gui.banksystem.mod_settings_screen.setting.ServerBank.ADDITIONAL_VOLATILE_COMPONENTS": "Additional volatile components",
   "gui.banksystem.mod_settings_screen.setting.ServerBank.ADDITIONAL_VOLATILE_COMPONENTS.tooltip": "Comma-separated list of item component type ids\n(e.g. tfc:food) that are ignored for bank item identity.\nExtends the datapack tag banksystem:volatile_item_components.\nWARNING: changing this can merge distinct bank items —\nthe startup ItemID merge guard evaluates the change\nat the next server restart.",
   "gui.banksystem.mod_settings_screen.setting.ServerBank.ADDITIONAL_DEPOSIT_GATED_COMPONENTS": "Additional deposit-gated components",

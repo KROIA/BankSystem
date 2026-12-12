@@ -456,6 +456,8 @@
   "gui.banksystem.mod_settings_screen.setting.Player.MAX_BANK_ACCOUNTS_PER_PLAYER.tooltip": "Maximali Aazahl Bankkonte, wo en Spieler cha erstelle.\nS persönlich Konto, gteilti Konte und Firme-\nMitarbeiterschafte zelled nöd. E Firmegründig\nbruucht en Platz. -1 = unbegränzt, 0 = kei erlaubt.",
   "gui.banksystem.mod_settings_screen.setting.Player.MAX_COMPANIES_PER_PLAYER": "Max. Firmene pro Spieler",
   "gui.banksystem.mod_settings_screen.setting.Player.MAX_COMPANIES_PER_PLAYER.tooltip": "Maximali Aazahl Firmene, wo en Spieler cha gründe.\n-1 = unbegränzt, 0 = kei erlaubt.",
+  "gui.banksystem.mod_settings_screen.setting.Player.PAYMENT_QUEUE_LIMIT": "Limit vo de Zahligswarteschlange",
+  "gui.banksystem.mod_settings_screen.setting.Player.PAYMENT_QUEUE_LIMIT.tooltip": "Maximali Aazahl wartendi Zahlige pro Konto, solang d automatisch Aanahm usgschalte isch.\nWeiteri Zahlige a das Konto werded abglehnt.",
   "gui.banksystem.mod_settings_screen.setting.ServerBank.ADDITIONAL_VOLATILE_COMPONENTS": "Additional volatile components",
   "gui.banksystem.mod_settings_screen.setting.ServerBank.ADDITIONAL_VOLATILE_COMPONENTS.tooltip": "Comma-separated list of item component type ids\n(e.g. tfc:food) that are ignored for bank item identity.\nExtends the datapack tag banksystem:volatile_item_components.\nWARNING: changing this can merge distinct bank items —\nthe startup ItemID merge guard evaluates the change\nat the next server restart.",
   "gui.banksystem.mod_settings_screen.setting.ServerBank.ADDITIONAL_DEPOSIT_GATED_COMPONENTS": "Additional deposit-gated components",

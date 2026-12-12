@@ -456,6 +456,8 @@
   "gui.banksystem.mod_settings_screen.setting.Player.MAX_BANK_ACCOUNTS_PER_PLAYER.tooltip": "玩家可创建的最大银行账户数量。\n个人账户、共享账户以及公司员工身份均不计入。\n创建公司会占用一个名额。\n-1 = 无限制，0 = 不允许。",
   "gui.banksystem.mod_settings_screen.setting.Player.MAX_COMPANIES_PER_PLAYER": "每位玩家最大公司数",
   "gui.banksystem.mod_settings_screen.setting.Player.MAX_COMPANIES_PER_PLAYER.tooltip": "玩家可创建的最大公司数量。\n-1 = 无限制，0 = 不允许。",
+  "gui.banksystem.mod_settings_screen.setting.Player.PAYMENT_QUEUE_LIMIT": "付款队列上限",
+  "gui.banksystem.mod_settings_screen.setting.Player.PAYMENT_QUEUE_LIMIT.tooltip": "账户关闭自动接收时，可等待处理的最大付款数量。\n超出后，向该账户的新付款将被拒绝。",
   "gui.banksystem.mod_settings_screen.setting.ServerBank.ADDITIONAL_VOLATILE_COMPONENTS": "额外的易变组件",
   "gui.banksystem.mod_settings_screen.setting.ServerBank.ADDITIONAL_VOLATILE_COMPONENTS.tooltip": "以逗号分隔的物品组件类型 id 列表（例如 tfc:food），\n这些组件在判定银行物品身份时会被忽略。\n此列表会扩展数据包标签\nbanksystem:volatile_item_components。\n警告：修改此项可能会合并原本不同的银行物品——\n启动时的 ItemID 合并守卫\n会在下次服务器重启时评估该变更。",
   "gui.banksystem.mod_settings_screen.setting.ServerBank.ADDITIONAL_DEPOSIT_GATED_COMPONENTS": "额外的存入门控组件",

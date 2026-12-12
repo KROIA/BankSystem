@@ -456,6 +456,8 @@
   "gui.banksystem.mod_settings_screen.setting.Player.MAX_BANK_ACCOUNTS_PER_PLAYER.tooltip": "Maximale Anzahl Bankkonten, die ein Spieler erstellen darf.\nDas persönliche Konto, geteilte Konten und Firmen-\nMitarbeiterschaften zählen nicht. Eine Firmengründung\nbelegt einen Platz. -1 = unbegrenzt, 0 = keine erlaubt.",
   "gui.banksystem.mod_settings_screen.setting.Player.MAX_COMPANIES_PER_PLAYER": "Max. Firmen pro Spieler",
   "gui.banksystem.mod_settings_screen.setting.Player.MAX_COMPANIES_PER_PLAYER.tooltip": "Maximale Anzahl Firmen, die ein Spieler gründen darf.\n-1 = unbegrenzt, 0 = keine erlaubt.",
+  "gui.banksystem.mod_settings_screen.setting.Player.PAYMENT_QUEUE_LIMIT": "Limit der Zahlungswarteschlange",
+  "gui.banksystem.mod_settings_screen.setting.Player.PAYMENT_QUEUE_LIMIT.tooltip": "Maximale Anzahl wartender Zahlungen pro Konto, solange dessen automatische Annahme aus ist.\nWeitere Zahlungen an das Konto werden abgelehnt.",
   "gui.banksystem.mod_settings_screen.setting.ServerBank.ADDITIONAL_VOLATILE_COMPONENTS": "Zusätzliche flüchtige Komponenten",
   "gui.banksystem.mod_settings_screen.setting.ServerBank.ADDITIONAL_VOLATILE_COMPONENTS.tooltip": "Kommagetrennte Liste von Item-Komponententyp-IDs\n(z. B. tfc:food), die für die Identität von Bank-Items ignoriert werden.\nErweitert den Datapack-Tag banksystem:volatile_item_components.\nWARNUNG: Eine Änderung kann verschiedene Bank-Items zusammenführen —\nder ItemID-Zusammenführungsschutz prüft die Änderung\nbeim nächsten Serverstart.",
   "gui.banksystem.mod_settings_screen.setting.ServerBank.ADDITIONAL_DEPOSIT_GATED_COMPONENTS": "Zusätzliche beim Einzahlen geprüfte Komponenten",

@@ -253,6 +253,8 @@ public class ModSettingsRequest extends BankSystemGenericRequest<ModSettingsRequ
         // * Player (STARTING_BALANCE): consumed exclusively on the master
         //   (ServerBankManager user creation; slaves forward joins to the master).
         //   No propagation needed.
+        // * Player (PAYMENT_QUEUE_LIMIT, BS-329): checked by the payment service on the master only
+        //   (slaves forward payment requests via ARRS). No propagation.
         // * ServerBank tick intervals (ITEM_TRANSFER / BANK_DOWNLOAD / BANK_UPLOAD
         //   _UPDATE_TICK_INTERVAL): consumed live by the block entities on the server
         //   HOSTING the block — including slaves, which read their own local
@@ -351,6 +353,8 @@ public class ModSettingsRequest extends BankSystemGenericRequest<ModSettingsRequ
                 clamp(settings.PLAYER.MAX_BANK_ACCOUNTS_PER_PLAYER.get(), MIN_PER_PLAYER_CAP, MAX_PER_PLAYER_CAP));
         settings.PLAYER.MAX_COMPANIES_PER_PLAYER.set(
                 clamp(settings.PLAYER.MAX_COMPANIES_PER_PLAYER.get(), MIN_PER_PLAYER_CAP, MAX_PER_PLAYER_CAP));
+        settings.PLAYER.PAYMENT_QUEUE_LIMIT.set(
+                clamp(settings.PLAYER.PAYMENT_QUEUE_LIMIT.get(), 1, MAX_PER_PLAYER_CAP)); // BS-329: at least 1
 
         // ServerBank
         settings.BANK.BANK_DOWNLOAD_BLOCK_UPDATE_TICK_INTERVAL.set(

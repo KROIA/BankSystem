@@ -124,6 +124,12 @@ public final class BankSystemModSettings extends ModSettings {
          */
         public final Setting<Integer> MAX_COMPANIES_PER_PLAYER = registerSetting("MAX_COMPANIES_PER_PLAYER", 3, Integer.class);
 
+        /**
+         * BS-329. Maximum number of queued (not yet accepted) payments one account can hold when its
+         * auto-accept is off. A new payment to a full queue is refused. Read live on the master.
+         */
+        public final Setting<Integer> PAYMENT_QUEUE_LIMIT = registerSetting("PAYMENT_QUEUE_LIMIT", 20, Integer.class);
+
         public Player() { super("Player"); }
     }
 
