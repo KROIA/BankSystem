@@ -118,7 +118,8 @@ public class CardScreensGuiTests extends TestSuite {
         // waitUntil already evaluates the condition on the client thread
         Gui.waitUntil(() -> {
             CardRef ref = StampedCardItem.getCardRef(Minecraft.getInstance().player.getMainHandItem());
-            return ref != null && ref.cardId() == fx.card();
+            // the account too: a card left in the hand by an earlier suite can have the same card id
+            return ref != null && ref.cardId() == fx.card() && ref.accountNr() == fx.account();
         }, WAIT_TICKS);
         return fx;
     }

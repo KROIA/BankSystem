@@ -93,9 +93,10 @@ public class CardInfoScreen extends BankSystemGuiScreen {
         layout.alignment = GuiElement.Alignment.TOP;
         limitList.setLayout(layout);
 
-        for (GuiElement e : new GuiElement[]{panel, swatch, titleLabel, closeButton, accountLabel, statusLabel, resetLabel,
+        addElement(panel);
+        for (GuiElement e : new GuiElement[]{swatch, titleLabel, closeButton, accountLabel, statusLabel, resetLabel,
                 limitList, messageLabel})
-            addElement(e);
+            panel.addChild(e); // the panel contains its content (bounds are panel-local, see updateLayout)
         for (GuiElement e : new GuiElement[]{swatch, titleLabel, accountLabel, statusLabel, resetLabel, limitList})
             e.setEnabled(false);
         load();
@@ -199,7 +200,7 @@ public class CardInfoScreen extends BankSystemGuiScreen {
             // used amount: centered under the tip of the filled part, kept inside the row
             int usedW = Math.min(w, getTextWidth(usedLabel.getText()) + 6);
             int x = bar.getLeft() + bar.tipX() - usedW / 2;
-            usedLabel.setBounds(Math.max(0, Math.min(x, w - usedW)), 28, usedW, 12);
+            usedLabel.setBounds(Math.max(bar.getLeft(), Math.min(x, bar.getRight() - usedW)), 28, usedW, 12);
         }
     }
 
@@ -212,6 +213,7 @@ public class CardInfoScreen extends BankSystemGuiScreen {
             int ph = rowH + 2 * pad + 20;
             int py = (getHeight() - ph) / 2;
             panel.setBounds(px, py, pw, ph);
+            px = 0; py = 0; // children are laid out relative to the panel
             closeButton.setBounds(px + pw - 20 - pad, py + pad, 20, 20);
             messageLabel.setAlignment(GuiElement.Alignment.LEFT);
             messageLabel.setBounds(px + pad, py + pad + 22, pw - 2 * pad, rowH);
@@ -222,6 +224,7 @@ public class CardInfoScreen extends BankSystemGuiScreen {
         int ph = Math.min(getHeight() - 10, fixedH + limitsH + pad);
         int py = (getHeight() - ph) / 2;
         panel.setBounds(px, py, pw, ph);
+        px = 0; py = 0; // children are laid out relative to the panel
         closeButton.setBounds(px + pw - 20 - pad, py + pad, 20, 20);
         swatch.setBounds(px + pad, py + pad + 2, 28, 16);
         titleLabel.setBounds(swatch.getRight() + sp, py + pad + 2, closeButton.getLeft() - swatch.getRight() - 2 * sp, 16);
