@@ -15,6 +15,7 @@ import net.kroia.banksystem.minecraft.entity.custom.BankUploadBlockEntity;
 import net.kroia.banksystem.minecraft.entity.custom.BankSystemDisplayBlockEntity;
 import net.kroia.banksystem.minecraft.entity.custom.MoneyStockpileBlockEntity;
 import net.kroia.banksystem.minecraft.entity.custom.CardStamperBlockEntity;
+import net.kroia.banksystem.minecraft.entity.custom.ShopCounterBlockEntity;
 import net.kroia.banksystem.minecraft.entity.custom.ShareStamperBlockEntity;
 import net.kroia.banksystem.minecraft.entity.renderer.MoneyStockpileEntityRenderer;
 import net.kroia.modutilities.RegistryCompat;
@@ -73,6 +74,10 @@ public class BankSystemEntities {
     public static final RegistrySupplier<BlockEntityType<?>> CARD_STAMPER_BLOCK_ENTITY =
             registerBlockEntity("card_stamper_entity",
                     () -> RegistryCompat.createBlockEntityType(CardStamperBlockEntity::new, BankSystemBlocks.CARD_STAMPER_BLOCK.get()));
+
+    public static final RegistrySupplier<BlockEntityType<?>> SHOP_COUNTER_BLOCK_ENTITY =
+            registerBlockEntity("shop_counter_entity",
+                    () -> RegistryCompat.createBlockEntityType(ShopCounterBlockEntity::new, BankSystemBlocks.SHOP_COUNTER_BLOCK.get()));
 
     public static final RegistrySupplier<BlockEntityType<?>> BANKSYSTEM_DISPLAY_BLOCK_ENTITY =
             registerBlockEntity("banksystem_display_block_entity",

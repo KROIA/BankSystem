@@ -54,6 +54,9 @@ public class BankSystemBlocks {
     public static final RegistrySupplier<Block> CARD_STAMPER_BLOCK = registerBlock(CardStamperBlock.NAME, CardStamperBlock::new);
 
 
+    // BS-330 C5 — Shop Counter block.
+    public static final RegistrySupplier<Block> SHOP_COUNTER_BLOCK = registerBlock(ShopCounterBlock.NAME, ShopCounterBlock::new);
+
     public static <T extends Block> RegistrySupplier<T> registerBlock(String name, Supplier<T> block)
     {
         RegistrySupplier<T> toReturn = BLOCKS.register(ResourceLocation.fromNamespaceAndPath(BankSystemMod.MOD_ID, name), block); // mc<=1.21.10

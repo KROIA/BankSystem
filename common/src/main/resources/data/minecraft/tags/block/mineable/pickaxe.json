@@ -8,6 +8,7 @@
     "banksystem:banksystem_display_block",
     "banksystem:share_stamper",
     "banksystem:card_stamper",
+    "banksystem:shop_counter",
     "banksystem:metal_case_block"
   ]
 }

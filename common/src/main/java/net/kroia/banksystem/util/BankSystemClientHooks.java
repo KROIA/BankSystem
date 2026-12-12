@@ -38,6 +38,18 @@ public class BankSystemClientHooks {
         });
     }
 
+    /** BS-330 C5: a shop counter snapshot arrived: open, update or close the counter screen. */
+    public static void applyShopCounterView(net.kroia.banksystem.networking.entity.ShopCounterViewPacket.View view) {
+        Minecraft.getInstance().execute(() -> {
+            var cur = Minecraft.getInstance().screen instanceof net.kroia.banksystem.screen.custom.ShopCounterScreen s
+                    && s.getView().pos().equals(view.pos()) ? s : null;
+            if (view.screen() == net.kroia.banksystem.minecraft.entity.custom.ShopCounterBlockEntity.Screen.CLOSED) {
+                if (cur != null) { cur.closeFromServer(); cur.onClose(); }
+            } else if (cur != null) cur.update(view);
+            else net.kroia.modutilities.gui.client.ClientCompat.setScreen(new net.kroia.banksystem.screen.custom.ShopCounterScreen(view));
+        });
+    }
+
     /** A drawing frame arrived for the display at {@code pos} (BS-319). */
     public static void applyDisplayFrame(net.minecraft.core.BlockPos pos, net.kroia.banksystem.integration.computercraft.drawing.DrawFrame frame) {
         Minecraft.getInstance().execute(() -> {
