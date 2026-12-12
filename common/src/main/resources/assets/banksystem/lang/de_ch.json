@@ -842,5 +842,7 @@
   "gui.banksystem.mod_settings_screen.setting.Audit.DIGEST_TOP_N": "Bericht: grösste Gewinner",
   "gui.banksystem.mod_settings_screen.setting.Audit.DIGEST_TOP_N.tooltip": "Anzahl Konten in der Liste der grössten Bargeld-Gewinner.",
   "banksystem.market_closed.share_duplication": "Geschlossen: Aktienduplikation erkannt (mehr Aktien eingelagert als gestempelt). Ein Firmen-Admin muss den Markt wieder öffnen.",
-  "banksystem.market_closed.share_duplication.notify": "Der Börsenmarkt der Firma %s wurde geschlossen: Es sind mehr Aktien eingelagert als gestempelt wurden (mögliche Aktienduplikation). Ein Firmen-Admin kann ihn im Markt-Tab der Firma wieder öffnen."
+  "banksystem.market_closed.share_duplication.notify": "Der Börsenmarkt der Firma %s wurde geschlossen: Es sind mehr Aktien eingelagert als gestempelt wurden (mögliche Aktienduplikation). Ein Firmen-Admin kann ihn im Markt-Tab der Firma wieder öffnen.",
+  "banksystem.payment.queued.notify": "%s wott dir e Zahlig schicke. Lueg si im Überwiisigs-Fänschter vo Konto %s aa.",
+  "banksystem.payment.denied.notify": "%s het dini wartendi Zahlig abglehnt. De reservierti Betrag isch wieder frei (Konto %s)."
 }
