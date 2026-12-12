@@ -294,7 +294,7 @@ public class ShopCounterScreen extends BankSystemGuiScreen {
         titleLabel.setText(t(config ? "title_config" : customer ? "title_customer" : "title_checkout"));
         settingsButton.setEnabled(checkout && view.owner());
         itemIcon.setEnabled(!config);
-        itemNameLabel.setEnabled(!config);
+        itemNameLabel.setEnabled(!config && !customer); // the customer view shows the name in payLabel
         itemIcon.setItemStack(view.item().getStack());
         statusLabel.setEnabled(false);
 
