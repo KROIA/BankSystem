@@ -472,7 +472,8 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
 
     @Override
     public void onClose() {
-        open = false;
+        // with a parent (the stamper) the form lives on as its state holder: answers must still apply after Done
+        if (parent == null) open = false;
         if (parent != null && minecraft != null) net.kroia.modutilities.gui.client.ClientCompat.setScreen(parent);
         else super.onClose();
     }
