@@ -52,6 +52,7 @@ public class CardStamperGuiTests extends TestSuite {
         addTest("stamp_new_card", this::stampNew);
         addTest("copy_slot_stamps_the_same_ref", this::copySameRef);
         addTest("edit_changes_the_spec", this::edit);
+        addTest("personal_account_can_have_cards", this::personalAccount);
         addTest("screenshot", this::screenshot);
     }
 
@@ -175,6 +176,28 @@ public class CardStamperGuiTests extends TestSuite {
         Gui.click(byId("card_save"));
         Output after = waitState(o -> "After".equals(o.specName()));
         return assertEquals("After", after.specName());
+    }
+
+    /** The owner of a personal account (not in its member list) sees it in the form and can be a card user. */
+    private TestResult personalAccount() {
+        if (skipsHere()) return skip("untrusted slave (the master refuses its card requests) or master down");
+        Output fx = openStamper();
+        if (fx.account() == 0) return fail("fixture not prepared");
+        java.util.UUID me = Gui.onClient(() -> net.minecraft.client.Minecraft.getInstance().player.getUUID());
+        int personal;
+        try {
+            personal = BankSystemMod.getAPI().getClientBankManager().getBankAccountsDataAsync(me).get(30, TimeUnit.SECONDS)
+                    .stream().filter(a -> a.personalBankOwnerData != null && me.equals(a.personalBankOwnerData.userUUID()))
+                    .mapToInt(a -> a.accountNumber).findFirst().orElse(0);
+        } catch (Exception e) {
+            return fail("account list: " + e);
+        }
+        if (personal == 0) return skip("the test player has no personal account here");
+        Gui.click(byId("card_configure"));
+        Gui.waitForScreen(CardStamperFormScreen.class, 20);
+        Gui.click(byId("card_account_" + personal));
+        byId("card_user_" + me);
+        return pass("personal account " + personal + " listed, owner offered as card user");
     }
 
     private TestResult screenshot() {

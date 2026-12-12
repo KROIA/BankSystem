@@ -249,8 +249,7 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
         accounts.clear();
         UUID me = getThisPlayerUUID();
         for (BankAccountData a : list) {
-            BankUserData u = a.users.get(me);
-            if (adminView || (u != null && BankPermission.hasPermission(u.permissions, BankPermission.MANAGE))) accounts.add(a);
+            if (adminView || a.hasPermission(me, BankPermission.MANAGE)) accounts.add(a); // also the personal account's owner
         }
         accounts.sort((a, b) -> Integer.compare(a.accountNumber, b.accountNumber));
         accountList.removeChilds();
@@ -283,10 +282,14 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
         for (Map.Entry<UUID, CheckBox> e : userBoxes.entrySet()) if (e.getValue().isChecked()) keep.add(e.getKey());
         userBoxes.clear();
         userList.removeChilds();
-        for (BankUserData u : a.users.values()) {
-            CheckBox c = new CheckBox(u.userName);
-            c.setChecked(changed ? u.userUUID.equals(getThisPlayerUUID()) : keep.contains(u.userUUID));
-            userBoxes.put(u.userUUID, c);
+        Map<UUID, String> members = new java.util.LinkedHashMap<>();
+        if (a.personalBankOwnerData != null) members.put(a.personalBankOwnerData.userUUID(), a.personalBankOwnerData.userName());
+        for (BankUserData u : a.users.values()) members.putIfAbsent(u.userUUID, u.userName);
+        for (Map.Entry<UUID, String> m : members.entrySet()) {
+            CheckBox c = new CheckBox(m.getValue());
+            c.setId("card_user_" + m.getKey());
+            c.setChecked(changed ? m.getKey().equals(getThisPlayerUUID()) : keep.contains(m.getKey()));
+            userBoxes.put(m.getKey(), c);
             userList.addChild(c);
         }
         refreshCards();
