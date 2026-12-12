@@ -290,6 +290,8 @@ public class BankSystemModBackend implements BankSystemAPI {
         BankSystemBlocks.init();
         net.kroia.banksystem.minecraft.component.BankSystemDataComponents.init();
         BankSystemItems.init();
+        // Client-only class: touching it on a dedicated server crashes class loading.
+        if (dev.architectury.platform.Platform.getEnvironment() == dev.architectury.utils.Env.CLIENT) net.kroia.banksystem.client.render.CardColorHandler.register(); // BS-330
         BankSystemEntities.init();
         BankSystemMenus.init();
         BankSystemCreativeModeTab.init();

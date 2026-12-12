@@ -20,6 +20,7 @@ import net.kroia.banksystem.banking.clientdata.BankAccountData;
 import net.kroia.banksystem.banking.clientdata.BankData;
 import net.kroia.banksystem.banking.clientdata.BankUserData;
 import net.kroia.banksystem.banking.clientdata.UserData;
+import net.kroia.banksystem.banking.card.CardSpec;
 import net.kroia.banksystem.banking.payment.QueuedPayment;
 import net.kroia.banksystem.banking.payment.StandingOrder;
 import net.kroia.banksystem.api.ledger.LedgerType;
@@ -94,6 +95,10 @@ public class ServerBankAccount implements ServerSaveable, IServerBankAccount {
     private final List<StandingOrder> standingOrders = new ArrayList<>();
     /** BS-329 — next id for a queued payment or standing order of this account (one shared counter). */
     private long nextPaymentId = 1;
+    /** BS-330 — credit cards of this account (settings + usage; physical cards only point here). */
+    private final List<CardSpec> cards = new ArrayList<>();
+    /** BS-330 — next card id; never reused. */
+    private int nextCardId = 1;
 
     /**
      * The owner of the personal bank account, if this is a personal bank account.
@@ -661,6 +666,52 @@ public class ServerBankAccount implements ServerSaveable, IServerBankAccount {
             if (standingOrders.get(i).id() == id) {
                 hasChanges = true;
                 return standingOrders.remove(i);
+            }
+        }
+        return null;
+    }
+
+    /** BS-330 — reserves the next card id of this account. */
+    public int allocateCardId() {
+        hasChanges = true;
+        return nextCardId++;
+    }
+
+    /** BS-330 — copy of the card list. */
+    public List<CardSpec> getCards() {
+        return new ArrayList<>(cards);
+    }
+
+    public @Nullable CardSpec getCard(int cardId) {
+        for (CardSpec c : cards)
+            if (c.cardId() == cardId) return c;
+        return null;
+    }
+
+    /** No rights check here; the card service (MANAGE) does that. */
+    public void addCard(CardSpec card) {
+        cards.add(card);
+        hasChanges = true;
+    }
+
+    /** Swaps the card with the same id (use the {@code with...} methods). @return false if unknown. */
+    public boolean replaceCard(CardSpec updated) {
+        for (int i = 0; i < cards.size(); i++) {
+            if (cards.get(i).cardId() == updated.cardId()) {
+                cards.set(i, updated);
+                hasChanges = true;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Deleting kills every physical copy. @return the removed card, or null if the id is unknown. */
+    public @Nullable CardSpec removeCard(int cardId) {
+        for (int i = 0; i < cards.size(); i++) {
+            if (cards.get(i).cardId() == cardId) {
+                hasChanges = true;
+                return cards.remove(i);
             }
         }
         return null;
@@ -1252,6 +1303,13 @@ public class ServerBankAccount implements ServerSaveable, IServerBankAccount {
             for (StandingOrder o : standingOrders) list.add(o.save());
             tag.put("standingOrders", list);
         }
+        if (nextCardId > 1)
+            tag.putInt("nextCardId", nextCardId); // BS-330
+        if (!cards.isEmpty()) {
+            ListTag list = new ListTag();
+            for (CardSpec c : cards) list.add(c.save());
+            tag.put("cards", list);
+        }
         if (createdAt > 0)
             tag.putLong("createdAt", createdAt); // Task #115 — absent = legacy
 
@@ -1331,6 +1389,16 @@ public class ServerBankAccount implements ServerSaveable, IServerBankAccount {
             }
         }
         this.nextPaymentId = Math.max(Math.max(1, maxId + 1), tag.contains("nextPaymentId") ? NbtCompat.getLong(tag, "nextPaymentId") : 1);
+        this.cards.clear();
+        int maxCardId = 0;
+        if (tag.contains("cards")) { // BS-330
+            ListTag list = NbtCompat.getList(tag, "cards", Tag.TAG_COMPOUND);
+            for (int i = 0; i < list.size(); i++) {
+                CardSpec c = CardSpec.load(NbtCompat.getCompound(list, i));
+                if (c != null) { cards.add(c); maxCardId = Math.max(maxCardId, c.cardId()); }
+            }
+        }
+        this.nextCardId = Math.max(Math.max(1, maxCardId + 1), tag.contains("nextCardId") ? NbtCompat.getInt(tag, "nextCardId") : 1);
         this.createdAt = tag.contains("createdAt") ? NbtCompat.getLong(tag, "createdAt") : 0L; // Task #115
 
         if(tag.contains("creatorUUID")) {

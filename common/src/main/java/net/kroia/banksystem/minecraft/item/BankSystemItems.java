@@ -80,6 +80,10 @@ public class BankSystemItems {
     public static final Supplier<Item> STAMPED_SHARE = registerItem(StampedShareItem.NAME, StampedShareItem::new);
 
 
+    // Credit cards (BS-330)
+    public static final Supplier<Item> BLANK_CARD   = registerItem(net.kroia.banksystem.minecraft.item.custom.card.BlankCardItem.NAME,   net.kroia.banksystem.minecraft.item.custom.card.BlankCardItem::new);
+    public static final Supplier<Item> STAMPED_CARD = registerItem(net.kroia.banksystem.minecraft.item.custom.card.StampedCardItem.NAME, net.kroia.banksystem.minecraft.item.custom.card.StampedCardItem::new);
+
 
     public static ArrayList<ItemStack> getMoneyItems() {
         ArrayList<ItemStack> moneyItems = new ArrayList<>();

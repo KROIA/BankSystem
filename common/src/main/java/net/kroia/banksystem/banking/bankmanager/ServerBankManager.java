@@ -2040,6 +2040,9 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
         if (itemID == null)
             return false;
         ItemID canonical = ItemIDManager.resolveAlias(itemID);
+        // BS-330: credit cards are never bankable (built-in, cannot be re-allowed).
+        if (net.kroia.banksystem.minecraft.item.custom.card.StampedCardItem.isCardItemID(canonical))
+            return true;
         // Runtime (admin-set, Task #57) blacklist wins the same as the static list.
         if (blacklistedItemIDs.contains(canonical))
             return true;

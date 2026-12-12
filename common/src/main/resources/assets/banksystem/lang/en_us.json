@@ -533,6 +533,8 @@
   "tooltip.banksystem.stamped_share.supply": "Supply: %s / %s",
   "item.banksystem.stamped_share.named": "%s Share",
   "tooltip.banksystem.stamped_share.hold_shift": "Hold [SHIFT] for details",
+  "item.banksystem.blank_card": "Blank Credit Card",
+  "item.banksystem.stamped_card": "Credit Card",
   "gui.banksystem.share_visual_editor.title": "Share Visuals",
   "gui.banksystem.share_visual_editor.save": "Save",
   "gui.banksystem.share_visual_editor.preset": "Icon",
