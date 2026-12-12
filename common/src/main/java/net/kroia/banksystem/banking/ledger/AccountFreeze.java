@@ -25,7 +25,8 @@ public final class AccountFreeze {
     public static final Set<LedgerType> BLOCKED = EnumSet.of(LedgerType.DEPOSIT, LedgerType.WITHDRAW,
             LedgerType.TRANSFER, LedgerType.CONVERTER_DEPOSIT, LedgerType.CONVERTER_WITHDRAW,
             LedgerType.UPLOAD_DEPOSIT, LedgerType.DOWNLOAD_WITHDRAW, LedgerType.CRAFT_CONSUME,
-            LedgerType.CRAFT_OUTPUT, LedgerType.SHARE_TRADE, LedgerType.UNKNOWN_LEGACY);
+            LedgerType.CRAFT_OUTPUT, LedgerType.SHARE_TRADE, LedgerType.BANK_TO_INVESTMENT, LedgerType.INVESTMENT_TO_BANK,
+            LedgerType.UNKNOWN_LEGACY);
 
     private static BankSystemModBackend.Instances BACKEND_INSTANCES;
 
@@ -34,6 +35,25 @@ public final class AccountFreeze {
     }
 
     private AccountFreeze() {}
+
+    /** SM-446: account whose investment account BankSystem is closing on this thread, or null. */
+    private static final ThreadLocal<Integer> SYSTEM_CLOSE = new ThreadLocal<>();
+
+    /**
+     * SM-446: runs {@code body} (the investment close of a deleted account / removed user) so that
+     * INVESTMENT_TO_BANK on {@code accountNumber} passes even when the account is frozen:
+     * locks stop the player, never a system close. Other types and accounts stay blocked.
+     */
+    public static void duringSystemClose(int accountNumber, Runnable body) {
+        Integer previous = SYSTEM_CLOSE.get();
+        SYSTEM_CLOSE.set(accountNumber);
+        try {
+            body.run();
+        } finally {
+            if (previous == null) SYSTEM_CLOSE.remove();
+            else SYSTEM_CLOSE.set(previous);
+        }
+    }
 
     /** @return true on the master if the account exists and is frozen. */
     public static boolean isFrozen(int accountNumber) {
@@ -54,6 +74,8 @@ public final class AccountFreeze {
     public static boolean blocks(int accountNumber, @Nullable LedgerType type, @Nullable UUID player) {
         if (type == null || !BLOCKED.contains(type) || !isFrozen(accountNumber))
             return false;
+        if (type == LedgerType.INVESTMENT_TO_BANK && SYSTEM_CLOSE.get() != null && SYSTEM_CLOSE.get() == accountNumber)
+            return false; // SM-446
         notifyPlayer(player, accountNumber);
         return true;
     }

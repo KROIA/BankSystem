@@ -48,6 +48,8 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
     private static final Component BINDINGS_BUTTON = Component.translatable(PREFIX+"bindings_button");
     private static final Component PAYOUTS_BUTTON = Component.translatable(PREFIX+"payouts_button");
     private static final Component HISTORY_BUTTON = Component.translatable(PREFIX+"history_button");
+    private static final Component INVESTMENTS_BUTTON = Component.translatable(PREFIX+"investments_button");
+    private static final Component INVESTMENTS_TOOLTIP = Component.translatable(PREFIX+"investments_tooltip");
     private static final Component FREEZE_BUTTON = Component.translatable(PREFIX+"freeze_button");
     private static final Component UNFREEZE_BUTTON = Component.translatable(PREFIX+"unfreeze_button");
     private static final Component AUDIT_BUTTON = Component.translatable(PREFIX+"audit_button");
@@ -112,6 +114,8 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
     private Button bindingsButton;
     private Button payoutsButton;
     private Button historyButton;
+    /** BS-317: null unless StockMarket has investments on and the player is a StockMarket admin. */
+    private Button investmentsButton;
     /** Task #117: admin freeze toggle / frozen indicator. */
     private Button freezeButton;
     /** BS-229: admin-only shortcut to the audit log of the shown account. */
@@ -328,6 +332,15 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
                 net.kroia.modutilities.gui.client.ClientCompat.setScreen(new BalanceHistoryScreen(this, accountNumber)));
         addElement(historyButton);
 
+        // BS-317: StockMarket admins open the investment account of the shown account (reads the field, so it follows switchAccount).
+        investmentsButton = null;
+        if (net.kroia.banksystem.integration.stockmarket.StockMarketClientBridge.canOpenInvestmentAdminScreen()) {
+            investmentsButton = new Button(INVESTMENTS_BUTTON.getString(), () ->
+                    net.kroia.banksystem.integration.stockmarket.StockMarketClientBridge.openInvestmentAdminScreen(accountNumber, this));
+            investmentsButton.setHoverTooltipSupplier(INVESTMENTS_TOOLTIP::getString);
+            addElement(investmentsButton);
+        }
+
         // Task #117: admins toggle the freeze (applied on Save); others see an indicator while frozen.
         freezeButton = null;
         if (isAdminMode) {
@@ -462,7 +475,7 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
         // buttons as fit before Delete Account / Save Changes. The rest wraps into the right column's
         // second row next to Payouts.
         List<Button> actionButtons = new ArrayList<>();
-        for (Button b : new Button[]{isAdminMode ? createNewBankButton : null, bindingsButton, historyButton, freezeButton, auditButton})
+        for (Button b : new Button[]{isAdminMode ? createNewBankButton : null, bindingsButton, historyButton, investmentsButton, freezeButton, auditButton})
             if (b != null) actionButtons.add(b);
         int rightBlockLeft = deleteBankAccountButton != null ? deleteBankAccountButton.getLeft() : saveChangesButton.getLeft();
         int headerEnd = rightBlockLeft - spacing;

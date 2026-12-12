@@ -3677,6 +3677,14 @@ public class ItemIDManager implements ServerSaveable {
                 for (String line : capLines(merges, 20))
                     mergeList.append("\n  ").append(line);
             }
+            if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.SERVER_DATA_HANDLER != null) // SM-469
+                net.kroia.banksystem.api.StartupRefusalContributor.WORLD_DIR.set(
+                        BACKEND_INSTANCES.SERVER_DATA_HANDLER.getLevelSavePath());
+            String extraText = net.kroia.banksystem.api.StartupRefusalContributor.collect( // BS-327
+                    net.kroia.banksystem.api.StartupRefusalContributor.CONTRIBUTORS, items, msg -> {
+                        if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null)
+                            BACKEND_INSTANCES.LOGGER.warn(msg);
+                    });
             throw new ItemIDMissingModsException("[ItemIDManager] " + unresolvedEntries.size()
                     + " saved ItemID(s) no longer load because their mod is not installed, they carry data of a missing mod,"
                     + " or an update of Minecraft or their mod changed them (\"" + CHANGED_BY_UPDATE + "\"):"
@@ -3688,8 +3696,9 @@ public class ItemIDManager implements ServerSaveable {
                     + "\n     this world), or"
                     + "\n  2) remove these items once: set \"CONFIRM_ITEMID_REMOVE_MISSING\": true in the \"ServerBank\" group of"
                     + "\n     <world>/data/BankSystem/settings.json and start again. Their balances are removed from every bank"
-                    + "\n     account (the BankSystem data folder is backed up first); the flag resets itself.",
-                    unresolvedEntries.size(), byNamespace, merges, items);
+                    + "\n     account (the BankSystem data folder is backed up first); the flag resets itself."
+                    + (extraText.isEmpty() ? "" : "\n\n" + extraText),
+                    unresolvedEntries.size(), byNamespace, merges, items, extraText);
         }
         BankSystemDataHandler dataHandler = BACKEND_INSTANCES.SERVER_DATA_HANDLER;
         if (dataHandler != null && !dataHandler.backupDataFolder("remove-missing"))
