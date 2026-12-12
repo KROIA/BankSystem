@@ -385,7 +385,10 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
             debug("Denied " + in.op() + " from a direct client packet of " + sender);
             return done(PaymentResult.NO_PERMISSION);
         }
-        return done(mutate(in, sender, manager));
+        Output out = mutate(in, sender, manager);
+        if (out.result() != PaymentResult.OK && in.op().name().startsWith("CARD_") && in.op() != Op.CARD_CHARGE)
+            warn("Refused " + in.op() + " of account " + in.accountNr() + " for " + sender + ": " + out.result());
+        return done(out);
     }
 
     private Output mutate(Input in, UUID actor, ISyncServerBankManager manager) {

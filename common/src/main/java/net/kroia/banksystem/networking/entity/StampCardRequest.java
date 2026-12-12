@@ -61,10 +61,16 @@ public class StampCardRequest extends BankSystemNetworkPacket {
     protected void handleOnServer(NetworkManager.PacketContext context) {
         ServerPlayer player = (ServerPlayer) context.getPlayer();
         if (player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5)
-                > BankSystemMod.MAX_INTERACT_DISTANCE_SQR) return;
+                > BankSystemMod.MAX_INTERACT_DISTANCE_SQR) {
+            warn("stamp request dropped: stamper at " + pos + " is too far from the player");
+            return;
+        }
         if (!(player.containerMenu instanceof CardStamperContainerMenu menu)
                 || !(player.level().getBlockEntity(pos) instanceof CardStamperBlockEntity stamper)
-                || menu.getBlockEntity() != stamper) return;
+                || menu.getBlockEntity() != stamper) {
+            warn("stamp request dropped: no open stamper menu for the block at " + pos);
+            return;
+        }
         stamper.stamp(player, accountNr, cardId, tint, card);
     }
 

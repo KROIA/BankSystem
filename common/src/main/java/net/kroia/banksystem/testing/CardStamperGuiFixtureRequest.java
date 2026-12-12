@@ -153,10 +153,14 @@ public class CardStamperGuiFixtureRequest extends BankSystemGenericRequest<CardS
             return Output.NONE;
         if (op == Op.CLEANUP) {
             deleteAccount(m);
+            restoreAdmin(m, playerUuid);
             return Output.NONE;
         }
         if (op == Op.PREPARE) {
             deleteAccount(m);
+            // runs as a plain owner; an aborted earlier run keeps its saved value
+            if (savedAdmin == null) savedAdmin = m.isBanksystemAdmin(playerUuid);
+            m.setBanksystemAdminMode(playerUuid, false);
             if (!(m.createBankAccount(ACCOUNT) instanceof ServerBankAccount created)) return Output.NONE;
             created.addUser(m.getUserByUUID(playerUuid), BankPermission.getAllPermissions());
         }
@@ -164,6 +168,16 @@ public class CardStamperGuiFixtureRequest extends BankSystemGenericRequest<CardS
         CardSpec spec = cardId == 0 ? null : acc.getCard(cardId);
         return new Output(acc.getAccountNumber(), 0, 0, acc.getCards().size(), spec == null ? "" : spec.name(),
                 spec == null ? -1 : spec.users().size(), spec == null ? -1 : spec.limits().size(), 0);
+    }
+
+    /** The test player's admin flag before PREPARE (null = nothing to restore); master only. */
+    private static volatile Boolean savedAdmin;
+
+    private static void restoreAdmin(ServerBankManager m, UUID playerUuid) {
+        Boolean was = savedAdmin;
+        if (was == null) return;
+        savedAdmin = null;
+        m.setBanksystemAdminMode(playerUuid, was);
     }
 
     private void clearBlock(ServerPlayer player) {

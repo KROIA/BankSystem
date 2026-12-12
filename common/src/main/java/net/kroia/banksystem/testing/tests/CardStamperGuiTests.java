@@ -123,6 +123,8 @@ public class CardStamperGuiTests extends TestSuite {
         setText(byId("card_name"), name);
         Gui.click(byId("card_done"));
         Gui.waitForScreen(CardStamperScreen.class, 20);
+        // the stamper's summary line shows the name once the form's settings are applied
+        waitFor(n -> "card_summary".equals(n.name()) && n.text().contains(name), "summary with " + name);
     }
 
     private TestResult stampNew() {

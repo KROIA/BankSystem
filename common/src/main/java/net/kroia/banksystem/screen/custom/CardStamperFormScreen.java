@@ -163,7 +163,7 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
                     if (all != null) {
                         for (BankAccountData a : all.bankAccountsData().bankAccountMap().values()) {
                             adminView = true;
-                            out.put(a.accountNumber, a);
+                            out.putIfAbsent(a.accountNumber, a); // the player's own data (with its members) wins
                         }
                     }
                     return new ArrayList<>(out.values());
@@ -526,8 +526,9 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
         int userH = Math.min(Math.max(1, userBoxes.size()) * 15 + 4, (bottom - y) / 4 + 10);
         userList.setBounds(rx, usersLabel.getBottom() + 2, rw, Math.max(20, userH));
         y = userList.getBottom() + sp;
-        limitsLabel.setBounds(rx, y + 4, 60, Label.DEFAULT_HEIGHT);
-        addItemButton.setBounds(rx + 64, y, bw(addItemButton) + 10, rowH);
+        int limW = closeButton.getTextWidth(limitsLabel.getText()) + 4;
+        limitsLabel.setBounds(rx, y + 4, limW, Label.DEFAULT_HEIGHT);
+        addItemButton.setBounds(rx + limW + 4, y, bw(addItemButton) + 10, rowH);
         y += rowH + sp;
         saveButton.setBounds(rx + rw - bw(doneButton) - sp - bw(saveButton) - 10, bottom - rowH, bw(saveButton) + 10, rowH);
         doneButton.setBounds(rx + rw - bw(doneButton), bottom - rowH, bw(doneButton), rowH);
