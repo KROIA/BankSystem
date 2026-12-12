@@ -1,6 +1,9 @@
 {
-  "parent": "minecraft:block/cube_all",
+  "parent": "minecraft:block/orientable_with_bottom",
   "textures": {
-    "all": "banksystem:block/bank_interface_block"
+    "front": "banksystem:block/bank_interface_block",
+    "side": "banksystem:block/bank_interface_block_side",
+    "top": "banksystem:block/bank_interface_block_top",
+    "bottom": "banksystem:block/bank_interface_block_bottom"
   }
 }
