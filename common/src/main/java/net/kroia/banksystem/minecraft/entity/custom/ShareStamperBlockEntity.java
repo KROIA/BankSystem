@@ -271,6 +271,23 @@ public class ShareStamperBlockEntity extends BaseContainerBlockEntity implements
         if (level.isClientSide()) return;
         if (!(t instanceof ShareStamperBlockEntity be)) return;
         be.serverTick();
+        be.syncBlockState(level, pos, state);
+    }
+
+    /** Animation state for the block model: only a real change sets the block (no per-tick updates). */
+    private void syncBlockState(Level level, BlockPos pos, BlockState state) {
+        BlockState next = state
+                .setValue(net.kroia.banksystem.minecraft.block.custom.ShareStamperBlock.PRINTING, processing)
+                .setValue(net.kroia.banksystem.minecraft.block.custom.ShareStamperBlock.INPUT_LEVEL, fillLevel(items.get(SLOT_INPUT)))
+                .setValue(net.kroia.banksystem.minecraft.block.custom.ShareStamperBlock.OUTPUT_LEVEL, fillLevel(items.get(SLOT_OUTPUT)));
+        if (next != state) level.setBlock(pos, next, net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+    }
+
+    /** 0 = empty, then 1..3 in thirds of the max stack size (1-21, 22-42, 43+ of 64). */
+    private static int fillLevel(ItemStack stack) {
+        if (stack.isEmpty()) return 0;
+        int max = stack.getMaxStackSize();
+        return Math.min(3, (stack.getCount() * 3 + max - 1) / max);
     }
 
     private void serverTick() {

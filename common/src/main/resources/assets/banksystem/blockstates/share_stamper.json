@@ -1,8 +1,312 @@
 {
-  "variants": {
-    "facing=north": { "model": "banksystem:block/share_stamper" },
-    "facing=east":  { "model": "banksystem:block/share_stamper", "y": 90 },
-    "facing=south": { "model": "banksystem:block/share_stamper", "y": 180 },
-    "facing=west":  { "model": "banksystem:block/share_stamper", "y": 270 }
-  }
+  "multipart": [
+    {
+      "when": {
+        "facing": "north"
+      },
+      "apply": {
+        "model": "banksystem:block/share_stamper/base"
+      }
+    },
+    {
+      "when": {
+        "facing": "east"
+      },
+      "apply": {
+        "model": "banksystem:block/share_stamper/base",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south"
+      },
+      "apply": {
+        "model": "banksystem:block/share_stamper/base",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west"
+      },
+      "apply": {
+        "model": "banksystem:block/share_stamper/base",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "input_level": "1"
+      },
+      "apply": {
+        "model": "banksystem:block/share_stamper/input_1"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "input_level": "1"
+      },
+      "apply": {
+        "model": "banksystem:block/share_stamper/input_1",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "input_level": "1"
+      },
+      "apply": {
+        "model": "banksystem:block/share_stamper/input_1",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "input_level": "1"
+      },
+      "apply": {
+        "model": "banksystem:block/share_stamper/input_1",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "output_level": "1"
+      },
+      "apply": {
+        "model": "banksystem:block/share_stamper/output_1"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "output_level": "1"
+      },
+      "apply": {
+        "model": "banksystem:block/share_stamper/output_1",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "output_level": "1"
+      },
+      "apply": {
+        "model": "banksystem:block/share_stamper/output_1",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "output_level": "1"
+      },
+      "apply": {
+        "model": "banksystem:block/share_stamper/output_1",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "input_level": "2"
+      },
+      "apply": {
+        "model": "banksystem:block/share_stamper/input_2"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "input_level": "2"
+      },
+      "apply": {
+        "model": "banksystem:block/share_stamper/input_2",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "input_level": "2"
+      },
+      "apply": {
+        "model": "banksystem:block/share_stamper/input_2",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "input_level": "2"
+      },
+      "apply": {
+        "model": "banksystem:block/share_stamper/input_2",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "output_level": "2"
+      },
+      "apply": {
+        "model": "banksystem:block/share_stamper/output_2"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "output_level": "2"
+      },
+      "apply": {
+        "model": "banksystem:block/share_stamper/output_2",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "output_level": "2"
+      },
+      "apply": {
+        "model": "banksystem:block/share_stamper/output_2",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "output_level": "2"
+      },
+      "apply": {
+        "model": "banksystem:block/share_stamper/output_2",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "input_level": "3"
+      },
+      "apply": {
+        "model": "banksystem:block/share_stamper/input_3"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "input_level": "3"
+      },
+      "apply": {
+        "model": "banksystem:block/share_stamper/input_3",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "input_level": "3"
+      },
+      "apply": {
+        "model": "banksystem:block/share_stamper/input_3",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "input_level": "3"
+      },
+      "apply": {
+        "model": "banksystem:block/share_stamper/input_3",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "output_level": "3"
+      },
+      "apply": {
+        "model": "banksystem:block/share_stamper/output_3"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "output_level": "3"
+      },
+      "apply": {
+        "model": "banksystem:block/share_stamper/output_3",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "output_level": "3"
+      },
+      "apply": {
+        "model": "banksystem:block/share_stamper/output_3",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "output_level": "3"
+      },
+      "apply": {
+        "model": "banksystem:block/share_stamper/output_3",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "printing": "true"
+      },
+      "apply": {
+        "model": "banksystem:block/share_stamper/printing"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "printing": "true"
+      },
+      "apply": {
+        "model": "banksystem:block/share_stamper/printing",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "printing": "true"
+      },
+      "apply": {
+        "model": "banksystem:block/share_stamper/printing",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "printing": "true"
+      },
+      "apply": {
+        "model": "banksystem:block/share_stamper/printing",
+        "y": 270
+      }
+    }
+  ]
 }

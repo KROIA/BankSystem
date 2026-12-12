@@ -44,6 +44,10 @@ public class ShareStamperBlock extends Block implements EntityBlock {
 
     public static final String NAME = "share_stamper";
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
+    /** Model animation state, set by the block entity (printing = processing flag, levels = slot fill in thirds). */
+    public static final net.minecraft.world.level.block.state.properties.BooleanProperty PRINTING = net.minecraft.world.level.block.state.properties.BooleanProperty.create("printing");
+    public static final net.minecraft.world.level.block.state.properties.IntegerProperty INPUT_LEVEL = net.minecraft.world.level.block.state.properties.IntegerProperty.create("input_level", 0, 3);
+    public static final net.minecraft.world.level.block.state.properties.IntegerProperty OUTPUT_LEVEL = net.minecraft.world.level.block.state.properties.IntegerProperty.create("output_level", 0, 3);
 
     public ShareStamperBlock() {
         super(RegistryCompat.blockProperties(Properties.ofFullCopy(Blocks.IRON_BLOCK)
@@ -51,7 +55,8 @@ public class ShareStamperBlock extends Block implements EntityBlock {
                 .strength(3.5f, 6.0f)
                 .noOcclusion()
                 .isRedstoneConductor((s, l, p) -> false), BankSystemMod.id(NAME)));
-        this.registerDefaultState(this.defaultBlockState().setValue(FACING, Direction.NORTH));
+        this.registerDefaultState(this.defaultBlockState().setValue(FACING, Direction.NORTH)
+                .setValue(PRINTING, false).setValue(INPUT_LEVEL, 0).setValue(OUTPUT_LEVEL, 0));
     }
 
     /** Outer box of the voxel model: full-width base plus the machine body, rotated by facing (model faces north). */
@@ -73,7 +78,7 @@ public class ShareStamperBlock extends Block implements EntityBlock {
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(FACING);
+        builder.add(FACING, PRINTING, INPUT_LEVEL, OUTPUT_LEVEL);
     }
 
     @Override
