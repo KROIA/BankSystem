@@ -168,7 +168,7 @@ public class CardInfoScreen extends BankSystemGuiScreen {
 
         LimitBlock(int index, CardLimitView l) {
             icon.setItemStack(l.item().getStack());
-            nameLabel = new Label(l.item().getName());
+            nameLabel = new Label(net.kroia.banksystem.util.ItemDisplayName.of(l.item()));
             limitLabel = new Label(t("limit", MoneyFormat.format(l.limit())));
             limitLabel.setAlignment(Alignment.RIGHT);
             usedLabel = new Label(MoneyFormat.format(l.used()));

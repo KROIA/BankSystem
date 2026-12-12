@@ -192,7 +192,7 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
         for (LimitRow r : limitRows) {
             long raw = MoneyFormat.parseToRaw(r.amountBox.getText());
             if (raw <= 0) {
-                status(false, t("bad_limit") + " " + r.item.getName());
+                status(false, t("bad_limit") + " " + net.kroia.banksystem.util.ItemDisplayName.of(r.item));
                 return null;
             }
             limits.add(new CardSpec.ItemLimit(r.item, raw, 0L));
@@ -395,7 +395,7 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
             setHeight(20);
             icon = new ItemView(item.getStack());
             icon.setShowCount(false);
-            name = new Label(item.getName());
+            name = new Label(net.kroia.banksystem.util.ItemDisplayName.of(item));
             name.setEllipsisEnabled(true);
             amountBox.setMatchRegex(TextBox.createRegex_onlyNumerical(true, false, 12, 2));
             amountBox.setText(String.format("%d.%02d", raw / BankSystemModSettings.ITEM_FRACTION_SCALE_FACTOR,

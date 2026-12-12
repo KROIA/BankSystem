@@ -266,9 +266,11 @@ public class ShopCounterGuiTests extends TestSuite {
         fixture(Op.OPEN_CUSTOMER, 0, 0);
         Gui.waitForScreen(ShopCounterScreen.class, 40);
         byId("sc_accept");
-        String money = net.kroia.banksystem.minecraft.item.custom.money.MoneyItem.getItemID().getName();
+        net.kroia.banksystem.util.ItemID moneyId = net.kroia.banksystem.minecraft.item.custom.money.MoneyItem.getItemID();
+        String money = Gui.onClient(() -> net.kroia.banksystem.util.ItemDisplayName.of(moneyId)); // display name, never the id
         GuiNode pay = byId("sc_pay");
-        if (!pay.text().contains(MoneyFormat.format(OFFER)) || !pay.text().contains(money)) return fail("amount line: " + pay);
+        if (!pay.text().contains(MoneyFormat.format(OFFER)) || !pay.text().contains(money) || pay.text().contains(moneyId.getName()))
+            return fail("amount line: " + pay);
         waitFor(n -> "sc_balance".equals(n.name()) && n.text().contains(MoneyFormat.format(ShopCounterGuiFixtureRequest.CARD_FUNDS)), "balance line");
         if (!byId("sc_card").text().contains(CardScreensGuiFixtureRequest.CARD_NAME)) return fail("card line: " + byId("sc_card"));
         if (!byId("sc_limit").text().contains(MoneyFormat.format(CardScreensGuiFixtureRequest.LIMIT))) return fail("limit line: " + byId("sc_limit"));

@@ -278,7 +278,7 @@ public class ShopCounterScreen extends BankSystemGuiScreen {
     private String resultText() {
         if (view.result().isEmpty()) return "";
         return Component.translatable(view.result()).getString()
-                .replace("{item_name}", view.item().getName())
+                .replace("{item_name}", net.kroia.banksystem.util.ItemDisplayName.of(view.item()))
                 .replace("{amount}", MoneyFormat.format(view.amount()));
     }
 
@@ -307,7 +307,7 @@ public class ShopCounterScreen extends BankSystemGuiScreen {
     private void refreshConfig() {
         accountButton.setText(view.targetAccount() == 0 ? t("config.account_none")
                 : view.targetName() + " (#" + view.targetAccount() + ")");
-        String item = view.itemIsDefault() ? t("config.item_default") : view.item().getName();
+        String item = view.itemIsDefault() ? t("config.item_default") : net.kroia.banksystem.util.ItemDisplayName.of(view.item());
         itemNameLabel.setText(item);
         itemNameLabel.setEnabled(true);
         itemIcon.setEnabled(true);
@@ -319,7 +319,7 @@ public class ShopCounterScreen extends BankSystemGuiScreen {
     }
 
     private void refreshCheckout(State st) {
-        itemNameLabel.setText(view.item().getName());
+        itemNameLabel.setText(net.kroia.banksystem.util.ItemDisplayName.of(view.item()));
         boolean entry = st == State.ENTRY;
         amountBox.setEnabled(entry);
         keys.forEach(b -> b.setEnabled(entry));
@@ -331,7 +331,7 @@ public class ShopCounterScreen extends BankSystemGuiScreen {
             amountBox.setText(amountText(view.amount()));
         String amount = MoneyFormat.format(view.amount());
         if (st == State.PENDING) {
-            statusLabel.setText(t("waiting", amount, view.item().getName()));
+            statusLabel.setText(t("waiting", amount, net.kroia.banksystem.util.ItemDisplayName.of(view.item())));
             statusLabel.setTextColor(0xFFFFFFFF);
             statusLabel.setEnabled(true);
         } else if (st == State.RESULT) {
@@ -342,7 +342,7 @@ public class ShopCounterScreen extends BankSystemGuiScreen {
     }
 
     private void refreshCustomer(State st) {
-        String name = view.item().getName();
+        String name = net.kroia.banksystem.util.ItemDisplayName.of(view.item());
         itemNameLabel.setText(name);
         payLabel.setText(t("to_pay", MoneyFormat.format(view.amount()), name));
         cardLabel.setText(t("card", view.cardName().isEmpty() ? "-" : view.cardName()));

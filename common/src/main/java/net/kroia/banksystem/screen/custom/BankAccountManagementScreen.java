@@ -708,7 +708,7 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
                 if (c.limits().isEmpty()) return "";
                 StringBuilder sb = new StringBuilder();
                 for (PaymentRequest.CardLimitView l : c.limits())
-                    sb.append(sb.length() == 0 ? "" : "; ").append(l.item().getName()).append(": ")
+                    sb.append(sb.length() == 0 ? "" : "; ").append(net.kroia.banksystem.util.ItemDisplayName.of(l.item())).append(": ")
                             .append(MoneyFormat.format(l.used())).append(" / ").append(MoneyFormat.format(l.limit()));
                 return sb.toString();
             });

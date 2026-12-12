@@ -234,7 +234,7 @@ public class TransfersScreen extends BankSystemGuiScreen {
     private void setItem(ItemID id) {
         item = id;
         itemIcon.setItemStack(id == null ? ItemStack.EMPTY : id.getStack());
-        itemButton.setLabel(id == null ? t("pick_item") : "    " + id.getName());
+        itemButton.setLabel(id == null ? t("pick_item") : "    " + net.kroia.banksystem.util.ItemDisplayName.of(id));
     }
 
     /** Shows the server's answer: success text, or the refusal text of the payment result. */
