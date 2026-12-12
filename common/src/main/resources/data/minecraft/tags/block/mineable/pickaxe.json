@@ -7,6 +7,7 @@
     "banksystem:bank_download_block",
     "banksystem:banksystem_display_block",
     "banksystem:share_stamper",
+    "banksystem:card_stamper",
     "banksystem:metal_case_block"
   ]
 }

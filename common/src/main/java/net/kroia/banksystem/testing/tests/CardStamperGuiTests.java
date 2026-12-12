@@ -1,0 +1,191 @@
+package net.kroia.banksystem.testing.tests;
+
+import net.kroia.banksystem.BankSystemMod;
+import net.kroia.banksystem.screen.custom.CardStamperFormScreen;
+import net.kroia.banksystem.screen.custom.CardStamperScreen;
+import net.kroia.banksystem.testing.BankSystemTestCategories;
+import net.kroia.banksystem.testing.CardStamperGuiFixtureRequest;
+import net.kroia.banksystem.testing.CardStamperGuiFixtureRequest.Op;
+import net.kroia.banksystem.testing.CardStamperGuiFixtureRequest.Output;
+import net.kroia.modutilities.gui.elements.TextBox;
+import net.kroia.testkit.TestCategory;
+import net.kroia.testkit.TestResult;
+import net.kroia.testkit.TestSuite;
+import net.kroia.testkit.autotest.AutoTest;
+import net.kroia.testkit.autotest.ServerRole;
+import net.kroia.testkit.gui.Gui;
+import net.kroia.testkit.gui.GuiNode;
+import net.kroia.testkit.gui.Screenshots;
+import net.minecraft.network.chat.Component;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
+
+/**
+ * BS-330 C3: the card stamper driven on the client. The fixture ({@link CardStamperGuiFixtureRequest}) gives the player
+ * an account, places a stamper with blank cards and opens its menu; the tests fill the form, press Stamp and check the
+ * master's state (output card ref, the spec behind it).
+ * <p>
+ * <b>Configs:</b> sp, mp and slave-trusted (spslave-trusted, slave-trusted: the block is on the slave, the master does
+ * the card part through CARD_STAMP). Skips on an untrusted slave and with the master down. Needs the ModUtilities
+ * GuiLocator. Register on the client only.
+ */
+public class CardStamperGuiTests extends TestSuite {
+
+    private static final String PREFIX = "gui." + BankSystemMod.MOD_ID + ".card_stamper.";
+    private static final int WAIT_TICKS = 600;
+
+    @Override
+    public TestCategory getCategory() {
+        return BankSystemTestCategories.GUI;
+    }
+
+    @Override
+    public Side side() {
+        return Side.CLIENT;
+    }
+
+    @Override
+    public void registerTests() {
+        addTest("stamp_new_card", this::stampNew);
+        addTest("copy_slot_stamps_the_same_ref", this::copySameRef);
+        addTest("edit_changes_the_spec", this::edit);
+        addTest("screenshot", this::screenshot);
+    }
+
+    @Override
+    public void teardown() {
+        if (!skipsHere()) {
+            try {
+                fixture(Op.CLEANUP);
+            } catch (RuntimeException ignored) {
+                // best effort: the next PREPARE removes leftovers
+            }
+        }
+        if (Gui.screen() != null) Gui.close();
+    }
+
+    private static boolean skipsHere() {
+        return AutoTest.isMasterDown() || AutoTest.serverRole() == ServerRole.SLAVE_UNTRUSTED;
+    }
+
+    private static Output fixture(Op op) {
+        try {
+            return CardStamperGuiFixtureRequest.INSTANCE.sendRequestToServer(new CardStamperGuiFixtureRequest.Input(op, 0)).get(60, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            throw new IllegalStateException("fixture " + op + " failed: " + e, e);
+        }
+    }
+
+    private static Output waitState(Predicate<Output> done) {
+        Output o = fixture(Op.STATE);
+        for (int i = 0; i < WAIT_TICKS / 5 && !done.test(o); i++) {
+            Gui.waitTicks(5);
+            o = fixture(Op.STATE);
+        }
+        return o;
+    }
+
+    private static String tr(String key) {
+        return Gui.onClient(() -> Component.translatable(PREFIX + key).getString());
+    }
+
+    private static GuiNode waitFor(Predicate<GuiNode> filter, String what) {
+        for (int i = 0; i < WAIT_TICKS && Gui.findAll(n -> n.visible() && filter.test(n)).isEmpty(); i++) Gui.waitTicks(1);
+        return Gui.find(n -> n.visible() && filter.test(n), what);
+    }
+
+    private static GuiNode byId(String id) {
+        return waitFor(n -> id.equals(n.name()), "#" + id);
+    }
+
+    private static void setText(GuiNode box, String text) {
+        Gui.onClient(() -> ((TextBox) box.handle()).setText(text));
+    }
+
+    /** Prepares the fixture and opens the stamper screen; returns the fixture state. */
+    private static Output openStamper() {
+        Output fx = fixture(Op.PREPARE);
+        if (fx.account() == 0) return fx;
+        fixture(Op.OPEN);
+        Gui.waitForScreen(CardStamperScreen.class, 100);
+        byId("card_stamp");
+        return fx;
+    }
+
+    /** Settings screen: waits for the account list, names the card, goes back. */
+    private static void fillForm(Output fx, String name) {
+        Gui.click(byId("card_configure"));
+        Gui.waitForScreen(CardStamperFormScreen.class, 20);
+        byId("card_account_" + fx.account());
+        setText(byId("card_name"), name);
+        Gui.click(byId("card_done"));
+        Gui.waitForScreen(CardStamperScreen.class, 20);
+    }
+
+    private TestResult stampNew() {
+        if (skipsHere()) return skip("untrusted slave (the master refuses its card requests) or master down");
+        Output fx = openStamper();
+        if (fx.account() == 0) return fail("fixture not prepared");
+        fillForm(fx, "GuiCard");
+        Gui.click(byId("card_stamp"));
+        Output after = waitState(o -> o.outCard() != 0);
+        if (after.outCard() == 0) return fail("no card in the output: " + after);
+        if (after.outAccount() != fx.account() || after.cards() != 1 || !"GuiCard".equals(after.specName()) || after.blanks() != CardStamperGuiFixtureRequest.BLANKS - 1)
+            return fail("unexpected state: " + after);
+        return pass("stamped card " + after.outCard() + " of account " + after.outAccount() + ", one spec, one blank used");
+    }
+
+    private TestResult copySameRef() {
+        if (skipsHere()) return skip("untrusted slave (the master refuses its card requests) or master down");
+        Output fx = openStamper();
+        if (fx.account() == 0) return fail("fixture not prepared");
+        fillForm(fx, "CopyCard");
+        Gui.click(byId("card_stamp"));
+        Output first = waitState(o -> o.outCard() != 0);
+        if (first.outCard() == 0) return fail("first stamp failed: " + first);
+        fixture(Op.MOVE_OUTPUT_TO_COPY);
+        // the copy slot loads the card into the form: the button now says copy
+        waitFor(n -> "card_stamp".equals(n.name()) && n.text().startsWith(tr("stamp_copy")), "copy button");
+        Gui.click(byId("card_stamp"));
+        // output again holds a card (the copy slot too); same ref, still one spec
+        Output copy = waitState(o -> o.blanks() == CardStamperGuiFixtureRequest.BLANKS - 2);
+        if (copy.blanks() != CardStamperGuiFixtureRequest.BLANKS - 2) return fail("no second blank used: " + copy);
+        return assertTrue("copy keeps ref " + first.outCard() + " (state " + copy + ")",
+                copy.outCard() == first.outCard() && copy.outAccount() == first.outAccount() && copy.cards() == 1);
+    }
+
+    private TestResult edit() {
+        if (skipsHere()) return skip("untrusted slave (the master refuses its card requests) or master down");
+        Output fx = openStamper();
+        if (fx.account() == 0) return fail("fixture not prepared");
+        fillForm(fx, "Before");
+        Gui.click(byId("card_stamp"));
+        if (waitState(o -> o.outCard() != 0).outCard() == 0) return fail("stamp failed");
+        fixture(Op.MOVE_OUTPUT_TO_COPY);
+        waitFor(n -> "card_stamp".equals(n.name()) && n.text().startsWith(tr("stamp_copy")), "copy button");
+        Gui.click(byId("card_configure"));
+        Gui.waitForScreen(CardStamperFormScreen.class, 20);
+        waitFor(n -> "card_save".equals(n.name()), "save button");
+        setText(byId("card_name"), "After");
+        Gui.click(byId("card_save"));
+        Output after = waitState(o -> "After".equals(o.specName()));
+        return assertEquals("After", after.specName());
+    }
+
+    private TestResult screenshot() {
+        if (skipsHere()) return skip("untrusted slave (the master refuses its card requests) or master down");
+        Output fx = openStamper();
+        if (fx.account() == 0) return fail("fixture not prepared");
+        Gui.waitTicks(10);
+        Path main = Screenshots.take("banksystem/card_stamper.png");
+        Gui.click(byId("card_configure"));
+        Gui.waitForScreen(CardStamperFormScreen.class, 20);
+        byId("card_account_" + fx.account());
+        Gui.waitTicks(10);
+        Path form = Screenshots.take("banksystem/card_stamper_form.png");
+        return assertTrue("screenshots written: " + main + ", " + form, Files.isRegularFile(main) && Files.isRegularFile(form));
+    }
+}

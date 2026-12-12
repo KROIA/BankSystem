@@ -48,7 +48,7 @@ import java.util.concurrent.CompletableFuture;
  *   <li>RESOLVE, RESOLVE_PLAYER, LIST_COMPANIES: refused from an untrusted slave (they would let it scan the
  *       account space); otherwise open to every player. They return only account number + name.</li>
  *   <li>BS-330 card ops. CARD_CREATE, CARD_EDIT, CARD_DELETE, CARD_RESET: mutations as above (untrusted slave refused;
- *       MANAGE on the account or BankSystem admin, checked in {@link PaymentService}). CARD_CHARGE: only from a trusted
+ *       MANAGE on the account or BankSystem admin, checked in {@link PaymentService}). CARD_CHARGE and CARD_STAMP: only from a trusted
  *       slave (the counter's server code forwards it; payer = the requesting player); a direct client packet is refused,
  *       so a client cannot charge without a counter. A counter on the master calls {@link PaymentService#chargeCard}
  *       directly. CARD_LIST: members of the account or admin (like LIST). CARD_INFO: members, admin, or a player listed
@@ -103,7 +103,14 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
         /** BS-330. accountNr, id = card id. Used counters to 0. */
         CARD_RESET,
         /** BS-330. accountNr = card's account, id = card id, targetNr = receiver, item, amount, text = ledger detail. Trusted slave only. */
-        CARD_CHARGE
+        CARD_CHARGE,
+        /**
+         * BS-330 C3. accountNr, id = card id (0 = create a new card from {@code card}, else stamp a copy of that card:
+         * only the rights and the card's existence are checked). Output.id = the card id to stamp. Trusted slave only:
+         * a slave's card stamper block asks it for the player given to {@code sendRequestToMaster}; the master's own
+         * stamper calls {@link PaymentService} directly.
+         */
+        CARD_STAMP
     }
 
     /** Card settings sent by CARD_CREATE / CARD_EDIT. {@code limits} used values are ignored. */
@@ -117,7 +124,7 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
                 },
                 buf -> new CardSpec.ItemLimit(ItemID.STREAM_CODEC.decode(buf), ByteBufCodecs.VAR_LONG.decode(buf),
                         ByteBufCodecs.VAR_LONG.decode(buf)));
-        static final StreamCodec<RegistryFriendlyByteBuf, CardEdit> CODEC = StreamCodec.of(
+        public static final StreamCodec<RegistryFriendlyByteBuf, CardEdit> CODEC = StreamCodec.of(
                 (buf, c) -> {
                     ByteBufCodecs.STRING_UTF8.encode(buf, c.name);
                     ByteBufCodecs.INT.encode(buf, c.tint);
@@ -374,8 +381,8 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
         }
         // Mutations: untrusted slave refused, actor = the requesting player.
         if (isBlockedForUntrustedSlave(slaveID) || sender == null) return done(PaymentResult.NO_PERMISSION);
-        if (in.op() == Op.CARD_CHARGE && slaveID.isEmpty()) { // only a counter's server code (via a trusted slave) may charge
-            debug("Denied CARD_CHARGE from a direct client packet of " + sender);
+        if ((in.op() == Op.CARD_CHARGE || in.op() == Op.CARD_STAMP) && slaveID.isEmpty()) { // only a block's server code (via a trusted slave)
+            debug("Denied " + in.op() + " from a direct client packet of " + sender);
             return done(PaymentResult.NO_PERMISSION);
         }
         return done(mutate(in, sender, manager));
@@ -440,6 +447,18 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
                 return Output.of(PaymentService.deleteCard(actor, from, (int) in.id()));
             case CARD_RESET:
                 return Output.of(PaymentService.resetCardUsed(actor, from, (int) in.id()));
+            case CARD_STAMP: {
+                int cardId = (int) in.id();
+                if (cardId != 0) {
+                    PaymentResult r = PaymentService.checkLinkCard(actor, from, cardId);
+                    return new Output(r, cardId, false, List.of(), List.of(), List.of(), List.of(), List.of(), false);
+                }
+                CardEdit c = in.card();
+                if (c == null) return Output.of(PaymentResult.CARD_INVALID);
+                PaymentService.CardCreated r = PaymentService.createCard(actor, from, c.name(), c.tint(), c.users(),
+                        c.limits(), c.periodMs());
+                return new Output(r.result(), r.cardId(), false, List.of(), List.of(), List.of(), List.of(), List.of(), false);
+            }
             case CARD_CHARGE:
                 return Output.of(PaymentService.chargeCard(actor, new CardRef(from, (int) in.id(), 0), in.targetNr(),
                         item, in.amount(), in.text() == null ? null : in.text().substring(0, Math.min(in.text().length(), 64))));

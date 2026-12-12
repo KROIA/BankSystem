@@ -50,6 +50,9 @@ public class BankSystemBlocks {
     // Task #47 (v2.1.0) — Share Stamper block.
     public static final RegistrySupplier<Block> SHARE_STAMPER_BLOCK = registerBlock(ShareStamperBlock.NAME, ShareStamperBlock::new);
 
+    // BS-330 C3 — Card Stamper block.
+    public static final RegistrySupplier<Block> CARD_STAMPER_BLOCK = registerBlock(CardStamperBlock.NAME, CardStamperBlock::new);
+
 
     public static <T extends Block> RegistrySupplier<T> registerBlock(String name, Supplier<T> block)
     {

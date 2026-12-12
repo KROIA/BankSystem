@@ -376,6 +376,17 @@ public final class PaymentService {
         return PaymentResult.OK;
     }
 
+    /**
+     * BS-330 C3: may {@code actor} stamp a physical copy of the existing card (MANAGE or BankSystem admin on its
+     * account)? OK, or NO_SENDER_ACCOUNT / NO_PERMISSION / CARD_NOT_FOUND. Master only.
+     */
+    public static PaymentResult checkLinkCard(UUID actor, int accountNr, int cardId) {
+        ServerBankAccount acc = account(accountNr);
+        if (acc == null) return PaymentResult.NO_SENDER_ACCOUNT;
+        if (!canManageCards(actor, acc)) return PaymentResult.NO_PERMISSION;
+        return acc.getCard(cardId) == null ? PaymentResult.CARD_NOT_FOUND : PaymentResult.OK;
+    }
+
     private static boolean canManageCards(UUID actor, ServerBankAccount acc) {
         ISyncServerBankManager m = manager();
         return actor != null && (acc.hasPermission(actor, BankPermission.MANAGE) || (m != null && m.isBanksystemAdmin(actor)));

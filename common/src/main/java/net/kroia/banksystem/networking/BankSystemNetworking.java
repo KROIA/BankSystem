@@ -148,6 +148,7 @@ public class BankSystemNetworking extends NetworkPacketManager {
         // Task #47 (v2.1.0) — Share Stamper bind request (C2S).
         registerC2S(SetStamperBindingRequest.TYPE, SetStamperBindingRequest.STREAM_CODEC);
         registerC2S(CloseStamperBindScreenPacket.TYPE, CloseStamperBindScreenPacket.STREAM_CODEC);
+        registerC2S(StampCardRequest.TYPE, StampCardRequest.STREAM_CODEC); // BS-330 C3
         // Task #54 (v2.1.0) — share symbol byte request (C2S).
         registerC2S(C2SShareSymbolDataRequest.TYPE, C2SShareSymbolDataRequest.STREAM_CODEC);
         // Task #51 (v2.1.0) — share right-click requests server to open management screen.
