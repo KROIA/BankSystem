@@ -17,13 +17,24 @@ public class CardStamperContainerMenu extends AbstractContainerMenu {
 
     private final CardStamperBlockEntity blockEntity;
 
+    private final BlockPos pos;
+
     public CardStamperContainerMenu(int id, Inventory playerInv, FriendlyByteBuf buf) {
-        this(id, playerInv, (CardStamperBlockEntity) playerInv.player.level().getBlockEntity(buf.readBlockPos()));
+        this(id, playerInv, buf.readBlockPos());
+    }
+
+    private CardStamperContainerMenu(int id, Inventory playerInv, BlockPos pos) {
+        this(id, playerInv, (CardStamperBlockEntity) playerInv.player.level().getBlockEntity(pos), pos);
     }
 
     public CardStamperContainerMenu(int id, Inventory playerInv, CardStamperBlockEntity be) {
+        this(id, playerInv, be, be != null ? be.getBlockPos() : BlockPos.ZERO);
+    }
+
+    private CardStamperContainerMenu(int id, Inventory playerInv, CardStamperBlockEntity be, BlockPos pos) {
         super(BankSystemMenus.CARD_STAMPER_CONTAINER_MENU.get(), id);
         this.blockEntity = be;
+        this.pos = pos;
         net.minecraft.world.Container c = be != null ? be : new SimpleContainer(3);
         addSlot(new Slot(c, CardStamperBlockEntity.SLOT_BLANK, 17, 18) {
             @Override public boolean mayPlace(ItemStack stack) { return stack.getItem() instanceof BlankCardItem; }
@@ -44,7 +55,7 @@ public class CardStamperContainerMenu extends AbstractContainerMenu {
     }
 
     public CardStamperBlockEntity getBlockEntity() { return blockEntity; }
-    public BlockPos getBlockPos() { return blockEntity != null ? blockEntity.getBlockPos() : BlockPos.ZERO; }
+    public BlockPos getBlockPos() { return pos; }
 
     @Override
     public boolean stillValid(Player player) {
