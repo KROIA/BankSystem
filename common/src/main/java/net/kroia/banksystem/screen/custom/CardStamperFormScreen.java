@@ -293,6 +293,7 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
         for (Map.Entry<UUID, String> m : members.entrySet()) {
             CheckBox c = new CheckBox(m.getValue());
             c.setId("card_user_" + m.getKey());
+            c.setHeight(15);
             c.setChecked(changed ? m.getKey().equals(getThisPlayerUUID()) : keep.contains(m.getKey()));
             userBoxes.put(m.getKey(), c);
             userList.addChild(c);
