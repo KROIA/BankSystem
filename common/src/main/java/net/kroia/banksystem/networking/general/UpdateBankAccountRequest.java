@@ -272,6 +272,7 @@ public class UpdateBankAccountRequest extends BankSystemGenericRequest<UpdateBan
                 if (bank != null) {
                     if (data.resetLockedBalance) {
                         long locked = bank.getLockedBalance();
+                        net.kroia.banksystem.banking.payment.PaymentService.cancelOutgoing(input.accountNumber, data.itemID); // BS-329: queued payments hold part of the lock
                         bank.unlockAll();
                         if (locked != 0) {
                             TransactionLedger.logBank(bank, LedgerType.ADMIN_UNLOCK, locked, adminActor, "unlocked " + locked);

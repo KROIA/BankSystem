@@ -363,6 +363,20 @@ public class BankSystemTextMessages {
     }
     public static String getAuditReportFailedMessage() { return AUDIT_REPORT_FAILED.getString(); }
 
+    /** BS-329: caller-facing text for a payment refusal or "queued"; "" for results that need none (OK, PAID, FROZEN: AccountFreeze tells the player). */
+    public static String getPaymentResultMessage(net.kroia.banksystem.banking.payment.PaymentResult result,
+                                                 String receiver, String amount, String itemName)
+    {
+        switch (result) {
+            case OK, PAID, FROZEN: return "";
+            default: break;
+        }
+        String msg = Component.translatable(prefix+"payment_result_"+result.name().toLowerCase(java.util.Locale.ROOT)).getString();
+        msg = replaceVariable(msg, Variables.RECEIVER, receiver);
+        msg = replaceVariable(msg, Variables.AMOUNT, amount);
+        return replaceVariable(msg, Variables.ITEM_NAME, itemName);
+    }
+
     // Task #117 — account freeze
     private static final Component ACCOUNT_FROZEN = Component.translatable(prefix+"account_frozen");
     private static final Component ACCOUNT_FREEZE_SET = Component.translatable(prefix+"account_freeze_set");

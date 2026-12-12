@@ -80,6 +80,7 @@ public class BankSystemTestRegistration {
         TestRegistry.register(new BankCraftingMatcherTests());
         TestRegistry.register(new ModSettingsTests());
         TestRegistry.register(new net.kroia.banksystem.testing.tests.PaymentStoreTests()); // BS-329 P1
+        TestRegistry.register(new net.kroia.banksystem.testing.tests.PaymentServiceTests()); // BS-329 P2
         TestRegistry.register(new ExternalCurrencyBindingTests());
         TestRegistry.register(new NumismaticsAdapterTests());
         TestRegistry.register(new LightmansCurrencyAdapterTests());

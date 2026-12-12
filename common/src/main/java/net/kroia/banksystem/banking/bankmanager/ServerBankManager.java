@@ -683,6 +683,7 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
             // Force-delete personal accounts (bypass the personal account protection since the user is being removed)
             BankAccountBindings cascadeBindings = BankAccountBindings.get();
             for (int accountNr : personalAccountsToDrop) {
+                net.kroia.banksystem.banking.payment.PaymentService.onAccountRemoving(accountNr); // BS-329
                 ServerBankAccount removed = bankAccounts.remove(accountNr);
                 if (removed != null) {
                     // Task #33 (v2.0.5): cascade-drop external-currency binding rows for
@@ -1697,6 +1698,7 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
                             net.kroia.banksystem.banking.ledger.TransactionLedger.currentActor(), null, "account deleted");
                 }
             }
+            net.kroia.banksystem.banking.payment.PaymentService.onAccountRemoving(accountNumber); // BS-329
             bankAccounts.remove(accountNumber);
             markPersistDirty(); // Task #55 (removed account is no longer iterated by update())
             // Task #33 (v2.0.5): cascade-drop every external-currency binding row for

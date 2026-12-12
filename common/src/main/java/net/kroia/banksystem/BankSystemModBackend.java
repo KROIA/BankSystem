@@ -271,6 +271,7 @@ public class BankSystemModBackend implements BankSystemAPI {
         net.kroia.banksystem.api.audit.AuditExport.register(BankSystemMod.MOD_ID, net.kroia.banksystem.data.AuditExporter::contributeBankSystem);
         net.kroia.banksystem.data.TransferJournal.setBackend(INSTANCES); // Task #124
         net.kroia.banksystem.banking.ledger.AccountFreeze.setBackend(INSTANCES); // Task #117
+        net.kroia.banksystem.banking.payment.PaymentService.setBackend(INSTANCES); // BS-329
         net.kroia.banksystem.banking.ledger.AdminAudit.setBackend(INSTANCES); // Task #110
         net.kroia.banksystem.banking.ledger.SuspicionChecks.setBackend(INSTANCES); // Tasks #111/#114/#115
         net.kroia.banksystem.banking.ledger.AuditDigest.setBackend(INSTANCES); // Task #113
@@ -491,6 +492,7 @@ public class BankSystemModBackend implements BankSystemAPI {
             snapshotTickCounter = 0;
             retentionSweepTickCounter = 0;
             payoutTickCounter = 0;
+            net.kroia.banksystem.banking.payment.PaymentService.onMasterStart(); // BS-329: standing orders re-base to the restarted counter
             foreignBindingCheckPending = true;
             DatabaseManager.setBackend(INSTANCES);
             INSTANCES.DATABASE_MANAGER = new DatabaseManager();
@@ -893,6 +895,7 @@ public class BankSystemModBackend implements BankSystemAPI {
         payoutTickCounter++;
         if (payoutTickCounter % net.kroia.banksystem.banking.company.PayoutExecutor.PAYOUT_TICK_INTERVAL == 0) {
             net.kroia.banksystem.banking.company.PayoutExecutor.tick(payoutTickCounter, INSTANCES);
+            net.kroia.banksystem.banking.payment.PaymentService.tick(payoutTickCounter); // BS-329 standing orders (master only)
         }
         BankSystemDiscord.flush(); // Task #119: coalesced dividend / disallow posts of this tick
     }
