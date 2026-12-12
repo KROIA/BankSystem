@@ -39,7 +39,8 @@ public class CardStamperScreen extends BankSystemGuiContainerScreen<CardStamperC
     private final CardStamperFormScreen form;
     private final Button settingsButton = new Button(t("settings"), this::openForm);
     private final Button stampButton = new Button(t("stamp_new"), this::onStamp);
-    private final Label summaryLabel = new Label("");
+    private final Label accountLineLabel = new Label(""); // line 1: account
+    private final Label summaryLabel = new Label("");     // line 2: card number and name
     private final Label blankLabel = new Label(t("slot_blank"));
     private final Label copyLabel = new Label(t("slot_copy"));
     /** Ref of the copy-slot card last loaded into the form; null = none. */
@@ -62,8 +63,11 @@ public class CardStamperScreen extends BankSystemGuiContainerScreen<CardStamperC
         settingsButton.setId("card_configure");
         stampButton.setId("card_stamp");
         summaryLabel.setId("card_summary");
-        summaryLabel.setAlignment(Label.Alignment.CENTER);
-        summaryLabel.setEllipsisEnabled(true);
+        for (Label l : new Label[]{accountLineLabel, summaryLabel}) {
+            l.setAlignment(Label.Alignment.CENTER);
+            l.setAutoScrollEnabled(true); // long names scroll instead of being cut
+            l.setHoverTooltipSupplier(l::getText);
+        }
         blankLabel.setHoverTooltipSupplier(() -> t("slot_blank_tooltip"));
         copyLabel.setHoverTooltipSupplier(() -> t("slot_copy_tooltip"));
         stampButton.setHoverTooltipSupplier(() -> t("stamp_tooltip"));
@@ -72,6 +76,7 @@ public class CardStamperScreen extends BankSystemGuiContainerScreen<CardStamperC
         // children of the ContainerView, so they get the clicks (see ShareStamperScreen)
         inventoryView.addChild(settingsButton);
         inventoryView.addChild(stampButton);
+        inventoryView.addChild(accountLineLabel);
         inventoryView.addChild(summaryLabel);
         inventoryView.addChild(blankLabel);
         inventoryView.addChild(copyLabel);
@@ -111,17 +116,18 @@ public class CardStamperScreen extends BankSystemGuiContainerScreen<CardStamperC
         }
         boolean link = form.cardId() != 0;
         stampButton.setLabel(link ? t("stamp_copy") + " #" + form.cardId() : t("stamp_new"));
-        summaryLabel.setText(form.accountNr() == 0 ? t("no_account")
-                : form.accountName() + (link ? " #" + form.cardId() : "") + (form.cardName().isEmpty() ? "" : " - " + form.cardName()));
+        accountLineLabel.setText(form.accountNr() == 0 ? t("no_account") : form.accountName());
+        summaryLabel.setText(form.accountNr() == 0 ? "" : (link ? "#" + form.cardId() + " " : "") + form.cardName());
     }
 
     @Override
     protected void updateLayout(Gui gui) {
         inventoryView.setPosition((getWidth() - inventoryView.getWidth()) / 2, (getHeight() - inventoryView.getHeight()) / 2);
         // view-local; slots at (17,18) blank, (17,50) copy, (143,34) output
-        settingsButton.setBounds(46, 18, 88, 18);
-        summaryLabel.setBounds(40, 38, 100, 10);
-        stampButton.setBounds(46, 50, 88, 18);
+        settingsButton.setBounds(46, 14, 88, 16);
+        accountLineLabel.setBounds(37, 31, 104, 9);
+        summaryLabel.setBounds(37, 40, 104, 9);
+        stampButton.setBounds(46, 50, 88, 16);
         blankLabel.setBounds(8, 37, 40, 10);
         copyLabel.setBounds(8, 69, 40, 10);
     }
