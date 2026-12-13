@@ -466,6 +466,11 @@ public class ShopCounterBlockEntity extends BlockEntity {
         state = State.RESULT;
         resultCustomer = forCustomer;
         resultWorker = forWorker;
+        // soft beep for both sides: rising chime when paid, low buzz for any refusal
+        if (level != null) level.playSound(null, worldPosition, (KEY_PAID.equals(forCustomer)
+                        ? net.kroia.banksystem.minecraft.BankSystemSounds.SHOP_COUNTER_APPROVED
+                        : net.kroia.banksystem.minecraft.BankSystemSounds.SHOP_COUNTER_DECLINED).get(),
+                net.minecraft.sounds.SoundSource.BLOCKS, 0.35f, 1.0f);
         changed();
     }
 

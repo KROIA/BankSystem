@@ -1,6 +1,8 @@
 {
   "subtitles.banksystem.block.share_stamper.print": "股票印制机打印",
   "subtitles.banksystem.block.share_stamper.stop": "股票印制机停止",
+  "subtitles.banksystem.block.shop_counter.approved": "付款成功",
+  "subtitles.banksystem.block.shop_counter.declined": "卡被拒绝",
   "container.banksystem.bank_download_block": "银行下载方块",
   "container.banksystem.bank_terminal_block_entity": "银行终端方块",
   "container.banksystem.bank_upload_block": "银行上传方块",

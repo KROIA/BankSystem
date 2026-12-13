@@ -25,6 +25,8 @@ public class BankSystemSounds {
 
     public static final RegistrySupplier<SoundEvent> SHARE_STAMPER_PRINT = register("block.share_stamper.print");
     public static final RegistrySupplier<SoundEvent> SHARE_STAMPER_STOP = register("block.share_stamper.stop");
+    public static final RegistrySupplier<SoundEvent> SHOP_COUNTER_APPROVED = register("block.shop_counter.approved");
+    public static final RegistrySupplier<SoundEvent> SHOP_COUNTER_DECLINED = register("block.shop_counter.declined");
 
     private static RegistrySupplier<SoundEvent> register(String name) {
         ResourceLocation id = ResourceLocation.fromNamespaceAndPath(BankSystemMod.MOD_ID, name); // mc<=1.21.10

@@ -10,5 +10,17 @@
     "sounds": [
       "banksystem:block/share_stamper_stop"
     ]
+  },
+  "block.shop_counter.approved": {
+    "subtitle": "subtitles.banksystem.block.shop_counter.approved",
+    "sounds": [
+      "banksystem:block/shop_counter_approved"
+    ]
+  },
+  "block.shop_counter.declined": {
+    "subtitle": "subtitles.banksystem.block.shop_counter.declined",
+    "sounds": [
+      "banksystem:block/shop_counter_declined"
+    ]
   }
 }
