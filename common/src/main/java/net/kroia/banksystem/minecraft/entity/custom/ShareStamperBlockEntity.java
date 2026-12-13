@@ -367,7 +367,7 @@ public class ShareStamperBlockEntity extends BaseContainerBlockEntity implements
         if (stampProgress == 1 && level != null && level.getGameTime() - lastPrintSoundTick >= PRINT_SOUND_TICKS) {
             lastPrintSoundTick = level.getGameTime();
             level.playSound(null, worldPosition, net.kroia.banksystem.minecraft.BankSystemSounds.SHARE_STAMPER_PRINT.get(),
-                    net.minecraft.sounds.SoundSource.BLOCKS, 0.6f, 0.95f + level.random.nextFloat() * 0.1f);
+                    net.minecraft.sounds.SoundSource.BLOCKS, 0.3f, 0.95f + level.random.nextFloat() * 0.1f);
         }
         if (stampProgress >= STAMP_TICKS_PER_CYCLE) {
             stampProgress = 0;
