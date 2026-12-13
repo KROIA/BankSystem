@@ -1,0 +1,8 @@
+{
+  "block.share_stamper.print": {
+    "subtitle": "subtitles.banksystem.block.share_stamper.print",
+    "sounds": [
+      "banksystem:block/share_stamper_print"
+    ]
+  }
+}

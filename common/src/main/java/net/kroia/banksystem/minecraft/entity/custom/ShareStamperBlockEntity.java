@@ -70,6 +70,8 @@ public class ShareStamperBlockEntity extends BaseContainerBlockEntity implements
     // While `processing` is true the BE ticks one stamp/redeem per cycle; it auto-stops when
     // input empty / output full / max supply reached (see serverTick).
     private boolean processing = false;
+    private static final long PRINT_SOUND_TICKS = STAMP_TICKS_PER_CYCLE; // the print sound lasts one cycle (3.34 s)
+    private long lastPrintSoundTick = -PRINT_SOUND_TICKS;
     // Task v2.1.0 — split hopper toggle: autoInput gates INSERT via UP face,
     // autoOutput gates EXTRACT via DOWN face (both default off; NBT-migrated from
     // legacy `AllowHopperRedeem`).
@@ -361,6 +363,12 @@ public class ShareStamperBlockEntity extends BaseContainerBlockEntity implements
         }
 
         stampProgress++;
+        // printer sound once per share, at most once per PRINT_SOUND_TICKS
+        if (stampProgress == 1 && level != null && level.getGameTime() - lastPrintSoundTick >= PRINT_SOUND_TICKS) {
+            lastPrintSoundTick = level.getGameTime();
+            level.playSound(null, worldPosition, net.kroia.banksystem.minecraft.BankSystemSounds.SHARE_STAMPER_PRINT.get(),
+                    net.minecraft.sounds.SoundSource.BLOCKS, 0.6f, 0.95f + level.random.nextFloat() * 0.1f);
+        }
         if (stampProgress >= STAMP_TICKS_PER_CYCLE) {
             stampProgress = 0;
             if (slave) {
@@ -555,11 +563,19 @@ public class ShareStamperBlockEntity extends BaseContainerBlockEntity implements
 
     /** Version-neutral load of this block entity's data (called from loadAdditional). */
     private void loadState(CompoundTag tag, HolderLookup.Provider p) {
-        items.clear();
-        NonNullList<ItemStack> tmp = NonNullList.withSize(items.size(), ItemStack.EMPTY);
-        ItemStackNbt.loadAllItems(tag, tmp, p);
-        for (int i = 0; i < tmp.size(); i++) items.set(i, tmp.get(i));
+        // The client update tag carries only BoundCompanyId and Mode; keep everything else it does not contain.
+        boolean full = tag.contains("Items");
+        if (full) {
+            items.clear();
+            NonNullList<ItemStack> tmp = NonNullList.withSize(items.size(), ItemStack.EMPTY);
+            ItemStackNbt.loadAllItems(tag, tmp, p);
+            for (int i = 0; i < tmp.size(); i++) items.set(i, tmp.get(i));
+        }
         boundCompanyId = tag.contains("BoundCompanyId") ? NbtCompat.getInt(tag, "BoundCompanyId") : -1;
+        if (!full) {
+            mode = NbtCompat.getInt(tag, "Mode") == 1 ? Mode.REDEEM : Mode.STAMP;
+            return;
+        }
         linkedByUUID = NbtCompat.hasUUID(tag, "LinkedByUUID") ? NbtCompat.getUUID(tag, "LinkedByUUID") : null;
         linkedAt = NbtCompat.getLong(tag, "LinkedAt");
         stampProgress = NbtCompat.getInt(tag, "StampProgress");

@@ -289,6 +289,7 @@ public class BankSystemModBackend implements BankSystemAPI {
         BankSystemCommands.registerCommands();
 
 
+        net.kroia.banksystem.minecraft.BankSystemSounds.init();
         BankSystemBlocks.init();
         net.kroia.banksystem.minecraft.component.BankSystemDataComponents.init();
         BankSystemItems.init();
