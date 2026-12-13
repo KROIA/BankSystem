@@ -4,5 +4,11 @@
     "sounds": [
       "banksystem:block/share_stamper_print"
     ]
+  },
+  "block.share_stamper.stop": {
+    "subtitle": "subtitles.banksystem.block.share_stamper.stop",
+    "sounds": [
+      "banksystem:block/share_stamper_stop"
+    ]
   }
 }

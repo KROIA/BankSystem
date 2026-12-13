@@ -1,5 +1,6 @@
 {
   "subtitles.banksystem.block.share_stamper.print": "Aktien-Stempler druckt",
+  "subtitles.banksystem.block.share_stamper.stop": "Aktien-Stempler hält an",
   "container.banksystem.bank_download_block": "Bank Download Block",
   "container.banksystem.bank_terminal_block_entity": "Bank Terminal Block",
   "container.banksystem.bank_upload_block": "Bank Upload Block",

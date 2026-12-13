@@ -70,7 +70,8 @@ public class ShareStamperBlockEntity extends BaseContainerBlockEntity implements
     // While `processing` is true the BE ticks one stamp/redeem per cycle; it auto-stops when
     // input empty / output full / max supply reached (see serverTick).
     private boolean processing = false;
-    private static final long PRINT_SOUND_TICKS = STAMP_TICKS_PER_CYCLE; // the print sound lasts one cycle (3.34 s)
+    private static final long PRINT_SOUND_TICKS = STAMP_TICKS_PER_CYCLE; // one print sound per cycle (3.35 s + overlap tail)
+    private static final float PRINT_SOUND_VOLUME = 0.3f;
     private long lastPrintSoundTick = -PRINT_SOUND_TICKS;
     // Task v2.1.0 — split hopper toggle: autoInput gates INSERT via UP face,
     // autoOutput gates EXTRACT via DOWN face (both default off; NBT-migrated from
@@ -282,7 +283,12 @@ public class ShareStamperBlockEntity extends BaseContainerBlockEntity implements
                 .setValue(net.kroia.banksystem.minecraft.block.custom.ShareStamperBlock.PRINTING, processing)
                 .setValue(net.kroia.banksystem.minecraft.block.custom.ShareStamperBlock.INPUT_LEVEL, fillLevel(items.get(SLOT_INPUT)))
                 .setValue(net.kroia.banksystem.minecraft.block.custom.ShareStamperBlock.OUTPUT_LEVEL, fillLevel(items.get(SLOT_OUTPUT)));
-        if (next != state) level.setBlock(pos, next, net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+        if (next == state) return;
+        // printing ended: the hum spins down (the cycle sounds join without a gap while it prints)
+        if (state.getValue(net.kroia.banksystem.minecraft.block.custom.ShareStamperBlock.PRINTING) && !processing)
+            level.playSound(null, pos, net.kroia.banksystem.minecraft.BankSystemSounds.SHARE_STAMPER_STOP.get(),
+                    net.minecraft.sounds.SoundSource.BLOCKS, PRINT_SOUND_VOLUME, 1.0f);
+        level.setBlock(pos, next, net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
     }
 
     /** 0 = empty, then 1..3 in thirds of the max stack size (1-21, 22-42, 43+ of 64). */
@@ -367,7 +373,7 @@ public class ShareStamperBlockEntity extends BaseContainerBlockEntity implements
         if (stampProgress == 1 && level != null && level.getGameTime() - lastPrintSoundTick >= PRINT_SOUND_TICKS) {
             lastPrintSoundTick = level.getGameTime();
             level.playSound(null, worldPosition, net.kroia.banksystem.minecraft.BankSystemSounds.SHARE_STAMPER_PRINT.get(),
-                    net.minecraft.sounds.SoundSource.BLOCKS, 0.3f, 0.95f + level.random.nextFloat() * 0.1f);
+                    net.minecraft.sounds.SoundSource.BLOCKS, PRINT_SOUND_VOLUME, 1.0f); // pitch fixed: it sets the length, which must match a cycle
         }
         if (stampProgress >= STAMP_TICKS_PER_CYCLE) {
             stampProgress = 0;
