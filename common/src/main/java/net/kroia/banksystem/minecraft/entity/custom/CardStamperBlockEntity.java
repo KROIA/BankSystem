@@ -179,6 +179,14 @@ public class CardStamperBlockEntity extends BaseContainerBlockEntity {
         setChanged();
     }
     @Override protected NonNullList<ItemStack> getItems() { return items; }
+    @Override public void setChanged() {
+        super.setChanged();
+        if (level == null || level.isClientSide()) return;
+        BlockState s = getBlockState();
+        boolean card = !items.get(SLOT_BLANK).isEmpty() || !items.get(SLOT_OUTPUT).isEmpty();
+        if (s.hasProperty(net.kroia.banksystem.minecraft.block.custom.CardStamperBlock.CARD) && s.getValue(net.kroia.banksystem.minecraft.block.custom.CardStamperBlock.CARD) != card)
+            level.setBlock(worldPosition, s.setValue(net.kroia.banksystem.minecraft.block.custom.CardStamperBlock.CARD, card), net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+    }
     @Override protected void setItems(NonNullList<ItemStack> n) {
         for (int i = 0; i < items.size(); i++) items.set(i, i < n.size() ? n.get(i) : ItemStack.EMPTY);
     }

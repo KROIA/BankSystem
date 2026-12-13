@@ -34,6 +34,8 @@ public class CardStamperBlock extends Block implements EntityBlock {
 
     public static final String NAME = "card_stamper";
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
+    /** A card lies in the blank or output slot: the model shows it on the tray. */
+    public static final net.minecraft.world.level.block.state.properties.BooleanProperty CARD = net.minecraft.world.level.block.state.properties.BooleanProperty.create("card");
 
     public CardStamperBlock() {
         super(RegistryCompat.blockProperties(Properties.ofFullCopy(Blocks.IRON_BLOCK)
@@ -41,7 +43,7 @@ public class CardStamperBlock extends Block implements EntityBlock {
                 .strength(3.5f, 6.0f)
                 .noOcclusion()
                 .isRedstoneConductor((s, l, p) -> false), BankSystemMod.id(NAME)));
-        this.registerDefaultState(this.defaultBlockState().setValue(FACING, Direction.NORTH));
+        this.registerDefaultState(this.defaultBlockState().setValue(FACING, Direction.NORTH).setValue(CARD, false));
     }
 
 
@@ -65,7 +67,7 @@ public class CardStamperBlock extends Block implements EntityBlock {
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(FACING);
+        builder.add(FACING, CARD);
     }
 
     @Override
