@@ -80,7 +80,6 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
     private static final Component CARD_DELETE_BUTTON = Component.translatable(PREFIX+"card_delete");
     private static final int CARD_ROW_HEIGHT = 40;
     private static final int CARD_ITEM_ROW_HEIGHT = 20;
-    private static final int CARD_REFRESH_TICKS = 100;
 
     private static class ItemViewButton extends Button{
 
@@ -1376,7 +1375,7 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
             if (isAdminMode && selectAccountButton != null && addInvestmentsButtonIfAllowed())
                 updateLayout(getGui());
         }
-        if (++cardTickCount >= CARD_REFRESH_TICKS) {
+        if (++cardTickCount >= AUTO_REFRESH_TICKS) {
             cardTickCount = 0;
             loadCards();
         }

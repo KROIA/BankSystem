@@ -122,6 +122,15 @@ public class TransfersScreen extends BankSystemGuiScreen {
     private String editOrigMinutes = "";
     /** Tab seen by the last {@link #tick()}, to notice a switch. */
     private int shownTab = 0;
+    /** Counts ticks up to {@link #AUTO_REFRESH_TICKS}. */
+    private int refreshTicks = 0;
+    private boolean listRefreshing = false;
+    private boolean historyRefreshing = false;
+    /** Last shown queue / orders / first history page; an unchanged answer leaves the lists (and their scroll) alone. */
+    private List<PaymentRequest.Order> shownOrders = null;
+    private List<PaymentRequest.Queued> shownIncoming = null;
+    private List<PaymentRequest.Queued> shownOutgoing = null;
+    private List<PaymentRequest.HistoryRow> shownHistory = null;
 
     private static VerticalListView newList() {
         VerticalListView v = new VerticalListView();
@@ -210,9 +219,47 @@ public class TransfersScreen extends BankSystemGuiScreen {
     public void tick() {
         super.tick();
         int sel = tabs.getSelectedTab();
-        if (sel == shownTab) return;
-        shownTab = sel;
-        if (sel == 2 && historyLoaded == 0) loadMoreHistory();
+        if (sel != shownTab) {
+            shownTab = sel;
+            if (sel == 2 && historyLoaded == 0) loadMoreHistory();
+        }
+        if (++refreshTicks >= AUTO_REFRESH_TICKS) {
+            refreshTicks = 0;
+            autoRefresh();
+        }
+    }
+
+    /**
+     * Polls the queue and standing orders, and the history while its tab shows only the first page (a longer list
+     * keeps its loaded pages and scroll position). No stream pushes this data. One request of each kind in flight.
+     */
+    private void autoRefresh() {
+        if (!listRefreshing) {
+            listRefreshing = true;
+            BankSystemNetworking.PAYMENT_REQUEST.sendRequestToServer(PaymentRequest.Input.of(Op.LIST, accountNr))
+                    .whenComplete((out, ex) -> runLater(() -> {
+                        listRefreshing = false;
+                        if (!open || ex != null || out == null || out.result() != PaymentResult.OK) return;
+                        if (!out.orders().equals(shownOrders)) fillOrders(out.orders());
+                        if (!out.incoming().equals(shownIncoming) || !out.outgoing().equals(shownOutgoing))
+                            fillQueue(out.incoming(), out.outgoing());
+                    }));
+        }
+        if (shownTab == 2 && !historyRefreshing && historyLoaded <= HISTORY_PAGE) {
+            historyRefreshing = true;
+            int gen = historyGen;
+            BankSystemNetworking.PAYMENT_REQUEST.sendRequestToServer(
+                            input(Op.HISTORY, accountNr, 0, 0, null, 0, 0, 0, false, "", 0, HISTORY_PAGE))
+                    .whenComplete((out, ex) -> runLater(() -> {
+                        historyRefreshing = false;
+                        // a page request or reset since the poll started makes this answer stale
+                        if (!open || ex != null || out == null || out.result() != PaymentResult.OK
+                                || gen != historyGen || historyLoaded > HISTORY_PAGE) return;
+                        if (out.history().equals(shownHistory)) return;
+                        historyList.removeChilds();
+                        showHistoryPage(out, 0);
+                    }));
+        }
     }
 
     private void applyRepeatState() {
@@ -296,12 +343,14 @@ public class TransfersScreen extends BankSystemGuiScreen {
                     fillQueue(out.incoming(), out.outgoing());
                 }));
         historyList.removeChilds();
+        shownHistory = null;
         historyLoaded = 0;
         historyGen++;
         if (tabs.getSelectedTab() == 2) loadMoreHistory();
     }
 
     private void fillOrders(List<PaymentRequest.Order> orders) {
+        shownOrders = orders;
         ordersList.removeChilds();
         for (PaymentRequest.Order o : orders) {
             String runs = o.remainingRuns() < 0 ? t("forever") : t("runs_left") + " " + o.remainingRuns();
@@ -321,6 +370,8 @@ public class TransfersScreen extends BankSystemGuiScreen {
     }
 
     private void fillQueue(List<PaymentRequest.Queued> incoming, List<PaymentRequest.Queued> outgoing) {
+        shownIncoming = incoming;
+        shownOutgoing = outgoing;
         incomingList.removeChilds();
         outgoingList.removeChilds();
         for (PaymentRequest.Queued q : incoming) {
@@ -351,20 +402,26 @@ public class TransfersScreen extends BankSystemGuiScreen {
                 .thenAccept(out -> runLater(() -> {
                     if (!open || gen != historyGen) return;
                     if (out.result() != PaymentResult.OK) { showError(out.result()); historyLoaded = offset; return; }
-                    for (PaymentRequest.HistoryRow h : out.history()) {
-                        String other = h.otherAccount() == 0 ? "-" : h.otherName() + " (#" + h.otherAccount() + ")";
-                        String text = TimeFormat.formatTimestamp(h.time()) + "  " + MoneyFormat.format(h.amount()) + "  "
-                                + other + (h.note().isEmpty() ? "" : "  " + h.note())
-                                + (h.actor().isEmpty() ? "" : "  [" + h.actor() + "]");
-                        Row row = new Row(new ItemID(h.itemId()), text);
-                        row.setLabelColor(h.amount() < 0 ? ERROR_COLOR : OK_COLOR);
-                        historyList.addChild(row);
-                    }
-                    historyLoaded = offset + out.history().size();
-                    moreHistoryButton.setEnabled(out.hasMore());
-                    if (historyLoaded == 0) historyList.addChild(new Label(t("no_history")));
-                    updateLayout(getGui());
+                    showHistoryPage(out, offset);
                 }));
+    }
+
+    /** Appends the rows of one history answer (the first page also becomes the polled baseline). */
+    private void showHistoryPage(PaymentRequest.Output out, int offset) {
+        if (offset == 0) shownHistory = out.history();
+        for (PaymentRequest.HistoryRow h : out.history()) {
+            String other = h.otherAccount() == 0 ? "-" : h.otherName() + " (#" + h.otherAccount() + ")";
+            String text = TimeFormat.formatTimestamp(h.time()) + "  " + MoneyFormat.format(h.amount()) + "  "
+                    + other + (h.note().isEmpty() ? "" : "  " + h.note())
+                    + (h.actor().isEmpty() ? "" : "  [" + h.actor() + "]");
+            Row row = new Row(new ItemID(h.itemId()), text);
+            row.setLabelColor(h.amount() < 0 ? ERROR_COLOR : OK_COLOR);
+            historyList.addChild(row);
+        }
+        historyLoaded = offset + out.history().size();
+        moreHistoryButton.setEnabled(out.hasMore());
+        if (historyLoaded == 0) historyList.addChild(new Label(t("no_history")));
+        updateLayout(getGui());
     }
 
     // ---- form actions ------------------------------------------------------------------------------------------

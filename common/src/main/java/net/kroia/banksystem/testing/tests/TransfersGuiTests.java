@@ -1,6 +1,9 @@
 package net.kroia.banksystem.testing.tests;
 
 import net.kroia.banksystem.BankSystemMod;
+import net.kroia.banksystem.networking.BankSystemNetworking;
+import net.kroia.banksystem.networking.general.PaymentRequest;
+import net.kroia.banksystem.minecraft.item.custom.money.MoneyItem;
 import net.kroia.banksystem.screen.custom.BankAccountManagementScreen;
 import net.kroia.banksystem.screen.custom.TransfersScreen;
 import net.kroia.banksystem.testing.BankSystemTestCategories;
@@ -51,6 +54,7 @@ public class TransfersGuiTests extends TestSuite {
         addTest("one_time_transfer", this::oneTimeTransfer);
         addTest("account_browser_picks_target", this::browserPicks);
         addTest("standing_order_create_and_delete", this::standingOrder);
+        addTest("history_refreshes_by_itself", this::historyAutoRefresh);
         addTest("auto_accept_off_queues_and_accept_pays", this::queueAndAccept);
     }
 
@@ -200,6 +204,27 @@ public class TransfersGuiTests extends TestSuite {
 
     private static boolean isTransfersNode(GuiNode n) {
         return n != null && n.name() != null && n.name().startsWith("transfers_");
+    }
+
+    /** BS-339: a payment made while the History tab is open shows up without reopening the screen. */
+    private TestResult historyAutoRefresh() {
+        String skip = skipReason();
+        if (skip != null) return skip(skip);
+        Output fx = fixture(TransfersGuiFixtureRequest.Op.PREPARE);
+        if (fx.src() == 0) return fail("fixture not prepared");
+        openTransfers(fx.src());
+        Gui.click(byText(tr(TRANSFERS + "tab_history")));
+        Gui.waitTicks(10);
+        if (!Gui.findAll(n -> n.visible() && n.text().contains("(#" + fx.dst() + ")")).isEmpty())
+            return fail("history already lists the receiver before the payment");
+        try { // not through the screen: only the poll can bring it in
+            BankSystemNetworking.PAYMENT_REQUEST.sendRequestToServer(new PaymentRequest.Input(PaymentRequest.Op.SEND, fx.src(),
+                    fx.dst(), 0, MoneyItem.getItemID(), 500, 0, 0, false, "", 0, 0)).get(60, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            return fail("payment failed: " + e);
+        }
+        waitFor(n -> n.text().contains("(#" + fx.dst() + ")"), "history row after the payment");
+        return pass("history row appeared without reopening");
     }
 
     private TestResult queueAndAccept() {

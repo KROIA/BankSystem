@@ -59,6 +59,8 @@ public class CardInfoScreen extends BankSystemGuiScreen {
     /** {@code System.nanoTime()} when {@link #view} arrived: the countdown runs from the server's clock reading. */
     private long viewAtNanos;
     private long lastRefreshNanos;
+    private int refreshTicks = 0;
+    private boolean loading = false;
     private int limitCount = 0;
 
     public CardInfoScreen(CardRef ref) {
@@ -107,6 +109,8 @@ public class CardInfoScreen extends BankSystemGuiScreen {
     public CardView getView() { return view; }
 
     private void load() {
+        if (loading) return;
+        loading = true;
         lastRefreshNanos = System.nanoTime();
         BankSystemNetworking.PAYMENT_REQUEST.sendRequestToServer(new PaymentRequest.Input(PaymentRequest.Op.CARD_INFO,
                 ref.accountNr(), 0, ref.cardId(), ItemID.INVALID_ID, 0, 0, 0, false, "", 0, 0))
@@ -114,6 +118,7 @@ public class CardInfoScreen extends BankSystemGuiScreen {
     }
 
     private void onAnswer(PaymentRequest.Output out, boolean failed) {
+        loading = false;
         if (!open) return;
         if (failed || out == null) {
             showMessage(Component.translatable("gui.banksystem.request.no_answer").getString());
@@ -124,9 +129,17 @@ public class CardInfoScreen extends BankSystemGuiScreen {
             showMessage(BankSystemTextMessages.getPaymentResultMessage(r, "", "", ""));
             return;
         }
-        view = out.cards().get(0);
+        CardView fresh = out.cards().get(0);
+        boolean same = view != null && fresh.equals(withNow(view, fresh.serverNowMs()));
+        view = fresh;
         viewAtNanos = System.nanoTime();
-        build();
+        if (same) updateCountdown(); // polled and unchanged: keep the list (and its scroll) as it is
+        else build();
+    }
+
+    private static CardView withNow(CardView v, long nowMs) {
+        return new CardView(v.accountNr(), v.accountName(), v.cardId(), v.name(), v.tint(), v.enabled(), v.users(),
+                v.limits(), v.periodMs(), v.nextResetMs(), nowMs, v.onlyListed());
     }
 
     private void showMessage(String text) {
@@ -265,6 +278,10 @@ public class CardInfoScreen extends BankSystemGuiScreen {
     @Override
     public void tick() {
         if (view == null) return;
+        if (++refreshTicks >= AUTO_REFRESH_TICKS) { // the usage changes while the card is used
+            refreshTicks = 0;
+            load();
+        }
         updateCountdown();
         // period ended: fetch the zeroed counters (at most every 3 s while the server clock is still behind)
         if (view.nextResetMs() >= 0 && remainingMs() <= 0 && System.nanoTime() - lastRefreshNanos > 3_000_000_000L)
