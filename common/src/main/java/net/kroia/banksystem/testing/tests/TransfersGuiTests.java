@@ -53,6 +53,7 @@ public class TransfersGuiTests extends TestSuite {
         addTest("open_from_management_screen", this::openFromManagement);
         addTest("one_time_transfer", this::oneTimeTransfer);
         addTest("account_browser_picks_target", this::browserPicks);
+        addTest("browse_dialogs_esc_returns_to_transfers", this::dialogsEscBack);
         addTest("standing_order_create_and_delete", this::standingOrder);
         addTest("history_refreshes_by_itself", this::historyAutoRefresh);
         addTest("auto_accept_off_queues_and_accept_pays", this::queueAndAccept);
@@ -177,6 +178,23 @@ public class TransfersGuiTests extends TestSuite {
         Gui.click(byText(TransfersGuiFixtureRequest.DST + " (#" + fx.dst() + ")"));
         waitFor(n -> "transfers_target".equals(n.name()) && n.text().contains("#" + fx.dst()), "target " + fx.dst());
         return pass("browser row selected the target");
+    }
+
+    /** BS-335: Esc in the player picker, company picker and account browser returns to Transfers, not out of the GUI. */
+    private TestResult dialogsEscBack() {
+        String skip = skipReason();
+        if (skip != null) return skip(skip);
+        Output fx = fixture(TransfersGuiFixtureRequest.Op.PREPARE);
+        if (fx.src() == 0) return fail("fixture not prepared");
+        openTransfers(fx.src());
+        for (String button : new String[]{"transfers_pick_player", "transfers_pick_company", "transfers_browse"}) {
+            Gui.click(byId(button));
+            Gui.waitForScreen(net.kroia.banksystem.screen.uiElements.PickerPopup.class, 20);
+            Gui.key(org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE);
+            Gui.waitForScreen(TransfersScreen.class, 20);
+            byId("transfers_target"); // the Transfers screen is shown again, not closed
+        }
+        return pass("Esc in all three dialogs returns to Transfers");
     }
 
     private TestResult standingOrder() {

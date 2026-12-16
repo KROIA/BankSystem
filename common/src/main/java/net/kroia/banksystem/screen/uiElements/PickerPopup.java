@@ -118,4 +118,11 @@ public class PickerPopup<T> extends BankSystemGuiScreen {
         hintLabel.setBounds(p, frameHeight - p - 20, frameWidth - 3 * p - 60, 20);
         list.setBounds(p, filterBox.getBottom() + 2, frameWidth - 2 * p, hintLabel.getTop() - filterBox.getBottom() - 4);
     }
+
+    /** BS-335: Esc (and every other close) goes back to the screen that opened the dialog, not out of the GUI. */
+    @Override
+    public void onClose() {
+        if (parent != null && minecraft != null) net.kroia.modutilities.gui.client.ClientCompat.setScreen(parent);
+        else super.onClose();
+    }
 }

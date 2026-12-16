@@ -164,6 +164,8 @@ public class TransfersScreen extends BankSystemGuiScreen {
         targetLabel.setId("transfers_target");
         lookupBox.setId("transfers_lookup");
         browseButton.setId("transfers_browse");
+        pickPlayerButton.setId("transfers_pick_player");
+        pickCompanyButton.setId("transfers_pick_company");
         itemButton.setId("transfers_item");
         amountBox.setId("transfers_amount");
         submitButton.setId("transfers_submit");
