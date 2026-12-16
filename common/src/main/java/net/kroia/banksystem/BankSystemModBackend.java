@@ -41,7 +41,6 @@ import net.kroia.banksystem.minecraft.menu.custom.BankTerminalContainerMenu;
 import net.kroia.banksystem.networking.BankSystemNetworking;
 import net.kroia.banksystem.networking.general.PlayerJoinSyncPacket;
 import net.kroia.banksystem.networking.general.SyncItemIDsPacket;
-import net.kroia.banksystem.networking.multi_server.BanksystemMetadataRequest;
 import net.kroia.modutilities.gui.GuiElementRegistry;
 import net.kroia.banksystem.util.*;
 import net.kroia.modutilities.ServerPlayerUtilities;
@@ -257,6 +256,8 @@ public class BankSystemModBackend implements BankSystemAPI {
         BankUploadBlockEntity.setBackend(INSTANCES);
         net.kroia.banksystem.util.BankBlockTransfer.setBackend(INSTANCES);
         net.kroia.banksystem.integration.computercraft.ComputerCraftSupport.setBackend(INSTANCES);
+        // BS-345: master and slaves must run the exact same BankSystem version; MU refuses the slave in the handshake.
+        MultiServerManager.requireMatchingVersion(BankSystemMod.MOD_ID, BankSystemMod.VERSION);
         net.kroia.banksystem.integration.computercraft.LuaAccounts.setBackend(INSTANCES);
         net.kroia.banksystem.integration.computercraft.settings.InterfaceSettingsAccess.setBackend(INSTANCES);
         net.kroia.banksystem.minecraft.entity.custom.ShareStamperBlockEntity.setBackend(INSTANCES);
@@ -1411,22 +1412,10 @@ public class BankSystemModBackend implements BankSystemAPI {
     }
     private static void onMasterServerSlaveConnected(String slaveID)
     {
-        BanksystemMetadataRequest.sendRequestToSlave(slaveID).thenAccept(metadata -> {
-            String slaveModVersion = metadata.modversion();
-            BankSystemAPI api = BankSystemMod.getAPI();
-            if(!api.getModVersion().equals(slaveModVersion))
-            {
-                String msg = "Slave '"+slaveID+"' uses not the same BankSystemMod version: "+slaveModVersion + " This server uses: "+api.getModVersion()+" Disconnecting slave!";
-                INSTANCES.LOGGER.warn(msg);
-                MultiServerManager.disconnectSlave(slaveID, msg);
-            }
-            else
-            {
-                SyncItemIDsPacket.sendAllItemsToSlave(slaveID);
-
-                INSTANCES.SERVER_EVENTS.MASTER_SERVER_SLAVE_CONNECTED.notifyListeners();
-            }
-        });
+        // BS-345: the version check runs in the handshake (MultiServerManager.requireMatchingVersion at init):
+        // a slave with another BankSystem version never gets here.
+        SyncItemIDsPacket.sendAllItemsToSlave(slaveID);
+        INSTANCES.SERVER_EVENTS.MASTER_SERVER_SLAVE_CONNECTED.notifyListeners();
 
     }
     private static void onMasterServerSlaveDisconnected(String slaveID)
