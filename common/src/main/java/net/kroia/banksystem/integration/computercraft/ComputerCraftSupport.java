@@ -30,6 +30,12 @@ public final class ComputerCraftSupport {
 
     private ComputerCraftSupport() {}
 
+    /** BS-322: one INFO line once the peripherals are registered, so a log shows the integration is active. */
+    public static void logActive() {
+        if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null)
+            BACKEND_INSTANCES.LOGGER.info("[ComputerCraft] integration active: Bank Interface and Bank Display peripherals registered");
+    }
+
     /** True when CC: Tweaked is loaded. Gate every reference to a {@code cc} class with this. */
     public static boolean isInstalled() {
         return Platform.isModLoaded(MOD_ID);
