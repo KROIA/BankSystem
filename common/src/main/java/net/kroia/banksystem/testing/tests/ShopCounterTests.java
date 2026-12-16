@@ -426,7 +426,12 @@ public class ShopCounterTests extends TestSuite {
         if (!r.passed()) return r;
         r = ok("admin opens", be.openStaff(ADMIN));
         if (!r.passed()) return r;
-        r = assertTrue("admin forces config mode", be.isConfigMode());
+        // BS-342: a configured counter opens in entry mode; the admin switches to config mode explicitly
+        r = assertTrue("configured counter opens in entry mode", !be.isConfigMode());
+        if (!r.passed()) return r;
+        r = ok("admin enters config mode", be.setConfigMode(ADMIN, true));
+        if (!r.passed()) return r;
+        r = assertTrue("config mode on", be.isConfigMode());
         if (!r.passed()) return r;
         r = ok("admin adds BOB", await(be.addWorker(ADMIN, BOB), 5_000));
         if (!r.passed()) return r;
