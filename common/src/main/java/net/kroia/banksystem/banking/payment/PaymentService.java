@@ -13,7 +13,9 @@ import net.kroia.banksystem.banking.card.CardSpec;
 import net.kroia.banksystem.banking.ledger.AccountFreeze;
 import net.kroia.banksystem.banking.ledger.TransactionLedger;
 import net.kroia.banksystem.minecraft.component.CardRef;
+import net.kroia.banksystem.util.BankSystemTextMessages;
 import net.kroia.banksystem.util.ItemID;
+import net.kroia.banksystem.util.MoneyFormat;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -100,6 +102,9 @@ public final class PaymentService {
         if (status != BankStatus.SUCCESS) return statusToResult(status, PaymentResult.QUEUED);
         to.addQueuedPayment(new QueuedPayment(to.allocatePaymentId(), fromAccount, item, amount,
                 System.currentTimeMillis(), sourceOrderId));
+        // BS-337: whoever can accept it hears about it, on every server
+        notifyMembers(to, BankPermission.DEPOSIT, BankSystemTextMessages.getPaymentQueuedNotice(
+                from.getAccountName(), to.getAccountName(), MoneyFormat.format(amount), item.getName()));
         return PaymentResult.QUEUED;
     }
 
@@ -128,6 +133,8 @@ public final class PaymentService {
         BankStatus status = move(actor, "payment accepted", () -> fromBank.transferFromLocked(p.amount(), toBank));
         if (status != BankStatus.SUCCESS) return statusToResult(status, PaymentResult.OK);
         to.removeQueuedPayment(paymentId);
+        notifyMembers(from, BankPermission.WITHDRAW, BankSystemTextMessages.getPaymentAcceptedNotice(
+                to.getAccountName(), MoneyFormat.format(p.amount()), p.itemID().getName()));
         return PaymentResult.OK;
     }
 
@@ -136,7 +143,20 @@ public final class PaymentService {
         ServerBankAccount to = account(receiverAccount);
         if (to == null) return PaymentResult.NO_TARGET_ACCOUNT;
         if (!to.hasPermission(actor, BankPermission.DEPOSIT)) return PaymentResult.NO_PERMISSION;
-        return release(to, paymentId) ? PaymentResult.OK : PaymentResult.NOT_FOUND;
+        QueuedPayment p = to.getQueuedPayment(paymentId);
+        if (p == null || !release(to, paymentId)) return PaymentResult.NOT_FOUND;
+        ServerBankAccount from = account(p.senderAccountNr());
+        if (from != null)
+            notifyMembers(from, BankPermission.WITHDRAW, BankSystemTextMessages.getPaymentDeniedNotice(
+                    to.getAccountName(), MoneyFormat.format(p.amount()), p.itemID().getName()));
+        return PaymentResult.OK;
+    }
+
+    /** BS-337: chat line to every member of {@code account} holding {@code needed}, on whichever server they are. */
+    private static void notifyMembers(ServerBankAccount account, BankPermission needed, String message) {
+        for (net.kroia.banksystem.banking.clientdata.BankUserData u : account.getUserData())
+            if ((u.permissions & needed.getValue()) != 0)
+                net.kroia.banksystem.networking.multi_server.ClientConsoleMessagePacket.sendMessageFromMaster(u.userUUID, message);
     }
 
     /** WITHDRAW on the sending account of the queued payment. Releases the reserve. */

@@ -24,6 +24,7 @@ import net.kroia.modutilities.gui.elements.CloseButton;
 import net.kroia.modutilities.gui.elements.Frame;
 import net.kroia.modutilities.gui.elements.ItemView;
 import net.kroia.modutilities.gui.elements.Label;
+import net.kroia.modutilities.gui.elements.TabElement;
 import net.kroia.modutilities.gui.elements.TextBox;
 import net.kroia.modutilities.gui.elements.VerticalListView;
 import net.kroia.modutilities.gui.elements.base.GuiElement;
@@ -36,8 +37,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * BS-329 P4: the Transfers screen of one account. Three tabs: "New transfer" (one-time transfer or standing order,
- * plus the account's standing orders), "Queue" (payments waiting for this account to accept, and this account's own
+ * BS-329 P4: the Transfers screen of one account. Four tabs (BS-337: MU TabElement): "New transfer" (one-time transfer or
+ * standing order), "Standing orders", "Queue" (payments waiting for this account to accept, and this account's own
  * waiting payments to cancel) and "History". Everything goes through {@link PaymentRequest}; the server decides
  * (permissions, frozen, queue limit), the screen shows the {@link PaymentResult} text and reloads.
  */
@@ -65,11 +66,17 @@ public class TransfersScreen extends BankSystemGuiScreen {
     // chrome
     private final Label titleLabel = new Label(TITLE.getString());
     private final CloseButton closeButton = new CloseButton(this::onClose);
-    private final Button[] tabButtons = new Button[4];
+    /** BS-337: MU's tab widget; tab order new transfer, queue, history, standing orders. */
+    private final TabElement tabs = new TabElement();
     private final Frame[] tabFrames = {new Frame(), new Frame(), new Frame(), new Frame()};
     private final Label statusLabel = new Label("");
 
-    // tab 0: new transfer
+    // tab 0: new transfer, laid out as numbered steps (BS-337: the three receiver choices are alternatives)
+    private final Label stepTargetLabel = new Label(t("step_target"));
+    private final Label orLabel1 = new Label(t("or"));
+    private final Label orLabel2 = new Label(t("or"));
+    private final Label stepItemLabel = new Label(t("step_item"));
+    private final Label stepRepeatLabel = new Label(t("step_repeat"));
     private final Label targetLabel = new Label("");
     private final Button pickPlayerButton = new Button(t("pick_player"), this::onPickPlayer);
     private final Button pickCompanyButton = new Button(t("pick_company"), this::onPickCompany);
@@ -111,7 +118,8 @@ public class TransfersScreen extends BankSystemGuiScreen {
     private long editOrigTicks = 0;
     private int editOrigIdx = -1;
     private String editOrigMinutes = "";
-    private int tab = 0;
+    /** Tab seen by the last {@link #tick()}, to notice a switch. */
+    private int shownTab = 0;
 
     private static VerticalListView newList() {
         VerticalListView v = new VerticalListView();
@@ -133,12 +141,10 @@ public class TransfersScreen extends BankSystemGuiScreen {
         closeButton.setOutlineColor(0xFFde2510);
 
         String[] tabNames = {t("tab_new"), t("tab_queue"), t("tab_history"), t("orders_tab")};
-        for (int i = 0; i < 4; i++) {
-            final int idx = i;
-            tabButtons[i] = new Button(tabNames[i], () -> selectTab(idx));
-            addElement(tabButtons[i]);
-            addElement(tabFrames[i]);
-        }
+        String[] tabTips = {"tab_new_tooltip", "tab_queue_tooltip", "tab_history_tooltip", "orders_tab_tooltip"};
+        for (int i = 0; i < 4; i++) tabs.addTab(tabNames[i], tabFrames[i]);
+        tabs.setTitleElementHoverTooltipSupplier(i -> i >= 0 && i < tabTips.length ? t(tabTips[i]) : null);
+        addElement(tabs);
         addElement(titleLabel);
         addElement(closeButton);
         addElement(statusLabel);
@@ -178,7 +184,7 @@ public class TransfersScreen extends BankSystemGuiScreen {
         ordersLabel.setHoverTooltipSupplier(() -> t("orders_tooltip"));
 
         Frame f = tabFrames[0];
-        for (GuiElement e : new GuiElement[]{targetLabel, pickPlayerButton, pickCompanyButton, lookupBox, lookupButton,
+        for (GuiElement e : new GuiElement[]{stepTargetLabel, orLabel1, orLabel2, stepItemLabel, stepRepeatLabel, targetLabel, pickPlayerButton, pickCompanyButton, lookupBox, lookupButton,
                 itemButton, amountBox, repeatCheckBox, customMinutesBox, foreverCheckBox, runsBox, submitButton,
                 cancelEditButton})
             f.addChild(e);
@@ -191,19 +197,19 @@ public class TransfersScreen extends BankSystemGuiScreen {
         tabFrames[2].addChild(moreHistoryButton);
 
         resetEdit();
-        selectTab(0);
         reload();
     }
 
     // ---- state -------------------------------------------------------------------------------------------------
 
-    private void selectTab(int idx) {
-        tab = idx;
-        for (int i = 0; i < 4; i++) {
-            tabFrames[i].setEnabled(i == idx);
-            setButtonColor(tabButtons[i], i == idx ? SELECTED_COLOR : 0);
-        }
-        if (idx == 2 && historyLoaded == 0) loadMoreHistory();
+    /** The history loads its first page when its tab is first shown. */
+    @Override
+    public void tick() {
+        super.tick();
+        int sel = tabs.getSelectedTab();
+        if (sel == shownTab) return;
+        shownTab = sel;
+        if (sel == 2 && historyLoaded == 0) loadMoreHistory();
     }
 
     private void applyRepeatState() {
@@ -289,7 +295,7 @@ public class TransfersScreen extends BankSystemGuiScreen {
         historyList.removeChilds();
         historyLoaded = 0;
         historyGen++;
-        if (tab == 2) loadMoreHistory();
+        if (tabs.getSelectedTab() == 2) loadMoreHistory();
     }
 
     private void fillOrders(List<PaymentRequest.Order> orders) {
@@ -448,7 +454,7 @@ public class TransfersScreen extends BankSystemGuiScreen {
         foreverCheckBox.setChecked(o.remainingRuns() < 0);
         if (o.remainingRuns() >= 0) runsBox.setText(String.valueOf(o.remainingRuns()));
         applyRepeatState();
-        selectTab(0);
+        tabs.selectTab(0);
     }
 
     // ---- layout ------------------------------------------------------------------------------------------------
@@ -458,6 +464,10 @@ public class TransfersScreen extends BankSystemGuiScreen {
         open = false;
         if (parent != null && minecraft != null) net.kroia.modutilities.gui.client.ClientCompat.setScreen(parent);
         else super.onClose();
+    }
+
+    private int lw(Label l) {
+        return l.getTextWidth(l.getText()) + 2 * l.getPadding();
     }
 
     private int bw(Button b) {
@@ -470,36 +480,40 @@ public class TransfersScreen extends BankSystemGuiScreen {
         int w = getWidth() - 2 * p;
         closeButton.setBounds(getWidth() - p - 20, p, 20, 20);
         titleLabel.setBounds(p, p, w - 30, 20);
-        int x = p;
-        for (Button b : tabButtons) {
-            b.setBounds(x, p + 24, bw(b) + 10, rowH);
-            x = b.getRight() + sp;
-        }
-        int bodyTop = p + 24 + rowH + sp;
+        int tabsTop = p + 24;
         int statusH = Label.DEFAULT_HEIGHT;
         statusLabel.setBounds(p, getHeight() - p - statusH, w, statusH);
-        int bodyH = getHeight() - p - statusH - sp - bodyTop;
-        for (Frame f : tabFrames) f.setBounds(p, bodyTop, w, bodyH);
+        tabs.setBounds(p, tabsTop, w, getHeight() - p - statusH - sp - tabsTop);
+        int bodyH = tabs.getHeight() - tabs.getTitleHeight(); // the tab content area (TabElement sets the frames)
 
-        // tab 0
+        // tab 0: 1. receiver (one of three), 2. item and amount, 3. optional repeat
         int y = sp;
         int iw = w - 2 * sp;
-        targetLabel.setBounds(sp, y, iw, rowH);
-        y += rowH + sp;
-        pickPlayerButton.setBounds(sp, y, bw(pickPlayerButton), rowH);
-        pickCompanyButton.setBounds(pickPlayerButton.getRight() + sp, y, bw(pickCompanyButton), rowH);
+        int ind = 10; // step contents are indented under their step label
+        stepTargetLabel.setBounds(sp, y, iw, rowH);
+        y += rowH;
+        pickPlayerButton.setBounds(sp + ind, y, bw(pickPlayerButton), rowH);
+        orLabel1.setBounds(pickPlayerButton.getRight() + sp, y, lw(orLabel1), rowH);
+        pickCompanyButton.setBounds(orLabel1.getRight() + sp, y, bw(pickCompanyButton), rowH);
+        orLabel2.setBounds(pickCompanyButton.getRight() + sp, y, lw(orLabel2), rowH);
         lookupButton.setBounds(sp + iw - bw(lookupButton), y, bw(lookupButton), rowH);
-        int lookupLeft = pickCompanyButton.getRight() + sp;
+        int lookupLeft = orLabel2.getRight() + sp;
         lookupBox.setBounds(lookupLeft, y, Math.max(40, lookupButton.getLeft() - sp - lookupLeft), rowH);
+        y += rowH + 2;
+        targetLabel.setBounds(sp + ind, y, iw - ind, rowH);
         y += rowH + sp;
-        int itemW = Math.min(iw / 2, 180);
-        itemButton.setBounds(sp, y, itemW, rowH);
+        int stepW = Math.max(lw(stepItemLabel), lw(stepRepeatLabel));
+        stepItemLabel.setBounds(sp, y, stepW, rowH);
+        int x = stepItemLabel.getRight() + sp;
+        int itemW = Math.max(60, Math.min(iw / 2, 180));
+        itemButton.setBounds(x, y, itemW, rowH);
         itemIcon.setBounds(2, 2, 16, 16);
-        amountBox.setBounds(sp + itemW + sp, y, Math.min(100, iw - itemW - sp), rowH);
+        amountBox.setBounds(itemButton.getRight() + sp, y, Math.max(40, Math.min(100, sp + iw - itemButton.getRight() - sp)), rowH);
         y += rowH + sp;
+        stepRepeatLabel.setBounds(sp, y, stepW, rowH);
         int cw = repeatCheckBox.getTextWidth(repeatCheckBox.getText()) + 24;
-        repeatCheckBox.setBounds(sp, y, cw, rowH);
-        x = sp + cw + sp;
+        repeatCheckBox.setBounds(stepRepeatLabel.getRight() + sp, y, cw, rowH);
+        x = repeatCheckBox.getRight() + sp;
         for (Button b : intervalButtons) {
             b.setBounds(x, y, bw(b), rowH);
             x = b.getRight() + sp;
@@ -507,10 +521,14 @@ public class TransfersScreen extends BankSystemGuiScreen {
         customMinutesBox.setBounds(x, y, 50, rowH);
         y += rowH + sp;
         int fw = foreverCheckBox.getTextWidth(foreverCheckBox.getText()) + 24;
-        foreverCheckBox.setBounds(sp, y, fw, rowH);
-        runsBox.setBounds(sp + fw + sp, y, 50, rowH);
+        foreverCheckBox.setBounds(repeatCheckBox.getLeft(), y, fw, rowH);
+        runsBox.setBounds(foreverCheckBox.getRight() + sp, y, 50, rowH);
         y += rowH + sp;
-        submitButton.setBounds(sp, y, closeButton.getTextWidth(submitButton.getText()) + 30, rowH);
+        // BS-337: wide enough for every label it can show (Send / Create / Save standing order)
+        int submitW = 0;
+        for (String k : new String[]{"send", "create_order", "save_order"})
+            submitW = Math.max(submitW, closeButton.getTextWidth(t(k)) + 30);
+        submitButton.setBounds(sp, y, submitW, rowH);
         cancelEditButton.setBounds(submitButton.getRight() + sp, y, bw(cancelEditButton), rowH);
         y += rowH + sp;
 

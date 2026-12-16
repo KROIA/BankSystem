@@ -6,7 +6,6 @@ import net.kroia.banksystem.api.ledger.LedgerType;
 import net.kroia.banksystem.banking.BankPermission;
 import net.kroia.banksystem.banking.bankaccount.ServerBankAccount;
 import net.kroia.banksystem.banking.bankmanager.ServerBankManager;
-import net.kroia.banksystem.banking.clientdata.BankUserData;
 import net.kroia.banksystem.banking.company.Company;
 import net.kroia.banksystem.banking.company.CompanyManager;
 import net.kroia.banksystem.banking.bank.ServerBank;
@@ -20,11 +19,9 @@ import net.kroia.banksystem.data.table.TransactionLogManager;
 import net.kroia.banksystem.data.table.record.TransactionLogRecord;
 import net.kroia.banksystem.util.BankSystemGenericRequest;
 import net.kroia.banksystem.util.ItemID;
-import net.kroia.modutilities.ServerPlayerUtilities;
 import net.kroia.modutilities.networking.ExtraCodecUtils;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.server.level.ServerPlayer;
@@ -401,22 +398,12 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
         ItemID item = in.item() == null ? ItemID.INVALID_ID : in.item();
         switch (in.op()) {
             case SEND: {
-                PaymentResult r = PaymentService.send(actor, from, in.targetNr(), item, in.amount());
-                if (r == PaymentResult.QUEUED)
-                    notifyMembers(in.targetNr(), BankPermission.DEPOSIT, "banksystem.payment.queued.notify",
-                            nameOf(manager, from));
-                return Output.of(r);
+                return Output.of(PaymentService.send(actor, from, in.targetNr(), item, in.amount()));
             }
             case ACCEPT:
                 return Output.of(PaymentService.accept(actor, from, in.id()));
-            case DENY: {
-                QueuedPayment p = queued(from, in.id());
-                PaymentResult r = PaymentService.deny(actor, from, in.id());
-                if (r == PaymentResult.OK && p != null)
-                    notifyMembers(p.senderAccountNr(), BankPermission.WITHDRAW, "banksystem.payment.denied.notify",
-                            nameOf(manager, from));
-                return Output.of(r);
-            }
+            case DENY:
+                return Output.of(PaymentService.deny(actor, from, in.id()));
             case CANCEL:
                 return Output.of(PaymentService.cancel(actor, from, in.id()));
             case CREATE_ORDER: {
@@ -583,17 +570,6 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
     private static String nameOf(ISyncServerBankManager manager, int accountNr) {
         ISyncServerBankAccount a = manager.getBankAccount(accountNr);
         return a == null ? "" : a.getAccountName();
-    }
-
-    /** Tells the online members of {@code accountNr} holding {@code needed} (client-translated key, args %s %s). */
-    private void notifyMembers(int accountNr, BankPermission needed, String key, String otherName) {
-        ISyncServerBankAccount acc = getServerBankManager().getBankAccount(accountNr);
-        if (acc == null) return;
-        for (BankUserData u : acc.getUserData()) {
-            if ((u.permissions & needed.getValue()) == 0) continue;
-            ServerPlayer p = ServerPlayerUtilities.getOnlinePlayer(u.userUUID);
-            if (p != null) p.sendSystemMessage(Component.translatable(key, otherName, acc.getAccountName()));
-        }
     }
 
     private static CompletableFuture<Output> done(PaymentResult r) {
