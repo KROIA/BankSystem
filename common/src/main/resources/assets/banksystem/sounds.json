@@ -1,4 +1,10 @@
 {
+  "block.card_stamper.stamp": {
+    "subtitle": "subtitles.banksystem.block.card_stamper.stamp",
+    "sounds": [
+      "banksystem:block/card_stamper_stamp"
+    ]
+  },
   "block.share_stamper.print": {
     "subtitle": "subtitles.banksystem.block.share_stamper.print",
     "sounds": [

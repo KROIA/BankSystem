@@ -139,6 +139,9 @@ public class CardStamperBlockEntity extends BaseContainerBlockEntity {
         items.get(SLOT_BLANK).shrink(1);
         items.set(SLOT_OUTPUT, StampedCardItem.ofCard(accountNr, cardId, tint));
         setChanged();
+        // press comes down and cuts the card out of the blank
+        if (level != null) level.playSound(null, worldPosition, net.kroia.banksystem.minecraft.BankSystemSounds.CARD_STAMPER_STAMP.get(),
+                net.minecraft.sounds.SoundSource.BLOCKS, 0.6f, 1.0f);
     }
 
     private static Component resultText(PaymentResult r) {
