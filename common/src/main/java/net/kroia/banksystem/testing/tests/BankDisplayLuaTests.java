@@ -68,6 +68,7 @@ public class BankDisplayLuaTests extends TestSuite {
         addTest("configure_applies_like_the_packet", this::configure);
         addTest("configure_refuses_foreign_account_and_bad_type", this::configureRefused);
         addTest("frame_in_client_sync_tag_owner_not_refresh_without_frame", this::syncTag);
+        addTest("placeholder_switch_saved_and_synced", this::placeholder);
     }
 
     @Override
@@ -115,6 +116,9 @@ public class BankDisplayLuaTests extends TestSuite {
         @Override public int[] canvasSize() { return new int[]{256, 256}; }
         @Override public void sendFrame(DrawFrame frame) { sent.add(frame); }
         @Override public void applyFrame(DrawFrame frame) {}
+        boolean placeholder = true;
+        @Override public boolean isPlaceholderEnabled() { return placeholder; }
+        @Override public void setPlaceholderEnabled(boolean enabled) { placeholder = enabled; }
     }
 
     private static DisplayDrawing.Limits limits(int maxCalls, int maxRenders) {
@@ -404,5 +408,26 @@ public class BankDisplayLuaTests extends TestSuite {
         //client.loadWithComponents(net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING, registries, refresh)); // mc>=1.21.6
         if (!client.drawing().shown().equals(be.drawing().shown())) return fail("the client lost its frame on a refresh without one");
         return pass("update tag carries the frame, not the owner; a refresh leaves the frame out and the client keeps it");
+    }
+
+    /** BS-338: setPlaceholderEnabled(false) is kept in the block's tag (saved and client sync); a tag without it means on. */
+    private TestResult placeholder() {
+        BankSystemDisplayBlockEntity be = display(OWNER);
+        DrawingLogic lua = new DrawingLogic(be);
+        if (!Boolean.TRUE.equals(lua.isPlaceholderEnabled()[0])) return fail("a new display must show the placeholder");
+        var registries = getServer().registryAccess();
+        if (be.getUpdateTag(registries).contains("placeholderEnabled")) return fail("the default must not be written");
+        Object[] r = lua.setPlaceholderEnabled(false);
+        if (!Boolean.TRUE.equals(r[0])) return fail("setPlaceholderEnabled(false) answered " + java.util.Arrays.toString(r));
+        if (be.isPlaceholderEnabled()) return fail("the flag was not stored");
+        BankSystemDisplayBlockEntity client = display(null);
+        client.loadWithComponents(be.getUpdateTag(registries), registries); // mc<=1.21.5
+        //client.loadWithComponents(net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING, registries, be.getUpdateTag(registries))); // mc>=1.21.6
+        if (client.isPlaceholderEnabled()) return fail("the client did not get the switched-off placeholder");
+        lua.setPlaceholderEnabled(true);
+        client.loadWithComponents(be.getUpdateTag(registries), registries); // mc<=1.21.5
+        //client.loadWithComponents(net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING, registries, be.getUpdateTag(registries))); // mc>=1.21.6
+        if (!client.isPlaceholderEnabled()) return fail("switching it back on did not reach the client");
+        return pass("placeholder flag via Lua, in the sync tag, default on");
     }
 }

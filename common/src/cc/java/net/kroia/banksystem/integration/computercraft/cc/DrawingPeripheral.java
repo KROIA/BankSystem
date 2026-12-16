@@ -80,6 +80,20 @@ public abstract class DrawingPeripheral implements IPeripheral {
                 args.getDouble(3), args.optString(4, null)));
     }
 
+    /**
+     * setPlaceholderEnabled(enabled): false hides the "Right-click to configure" text of an unconfigured screen, so a
+     * script can use the whole screen without configuring it. Saved with the block; true brings the text back.
+     */
+    @LuaFunction
+    public final MethodResult setPlaceholderEnabled(boolean enabled) {
+        return MethodResult.of(drawingLogic().setPlaceholderEnabled(enabled));
+    }
+
+    @LuaFunction
+    public final MethodResult isPlaceholderEnabled() {
+        return MethodResult.of(drawingLogic().isPlaceholderEnabled());
+    }
+
     @LuaFunction
     public final MethodResult render() {
         return MethodResult.of(drawingLogic().render());
