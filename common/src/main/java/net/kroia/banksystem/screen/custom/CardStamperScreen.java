@@ -97,6 +97,13 @@ public class CardStamperScreen extends BankSystemGuiContainerScreen<CardStamperC
         StampCardRequest.send(menu.getBlockPos(), form.accountNr(), form.cardId(), form.tint(), edit);
     }
 
+    /** The form saved card {@code cardId}: the card in the edit slot gets the saved color (the item carries its own tint). */
+    void onCardSaved(int accountNr, int cardId, int tint) {
+        CardRef ref = StampedCardItem.getCardRef(menu.getSlot(net.kroia.banksystem.minecraft.entity.custom.CardStamperBlockEntity.SLOT_COPY).getItem());
+        if (ref == null || ref.accountNr() != accountNr || ref.cardId() != cardId) return;
+        StampCardRequest.sendRetint(menu.getBlockPos(), accountNr, cardId, tint);
+    }
+
     private static void stampSkipped(String why) {
         BACKEND_INSTANCES.LOGGER.warn("[CardStamperScreen] stamp not sent: " + why);
     }

@@ -116,6 +116,17 @@ public class CardStamperBlockEntity extends BaseContainerBlockEntity {
         }));
     }
 
+    /**
+     * Recolors the stamped card in the edit slot (the tint lives on the item, not in the card data). Cosmetic and
+     * only for the card that is in the slot, so it needs no account right.
+     */
+    public void retintEditCard(int accountNr, int cardId, int tint) {
+        net.kroia.banksystem.minecraft.component.CardRef ref = StampedCardItem.getCardRef(items.get(SLOT_COPY));
+        if (ref == null || ref.accountNr() != accountNr || ref.cardId() != cardId) return;
+        items.set(SLOT_COPY, StampedCardItem.ofCard(accountNr, cardId, tint));
+        setChanged();
+    }
+
     private @Nullable Component precheck() {
         if (!(items.get(SLOT_BLANK).getItem() instanceof BlankCardItem))
             return Component.translatable("gui.banksystem.card_stamper.no_blank");

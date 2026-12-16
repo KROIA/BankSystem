@@ -41,7 +41,9 @@ public enum PaymentResult {
     CARD_LIMIT,
     /** BS-330: card settings refused (bad name, limit, period, too many entries, user not an account member). */
     CARD_INVALID,
-    FAILED;
+    FAILED,
+    /** BS-341: the player is not (any more) a member of the card's account: no card info. */
+    CARD_NOT_MEMBER;
 
     public boolean isSuccess() {
         return this == OK || this == PAID || this == QUEUED;

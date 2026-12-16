@@ -528,11 +528,12 @@ public class CardServiceTests extends TestSuite {
                 && o.cards().get(0).nextResetMs() == T0 + CardSpec.PERIOD_DAY);
         if (!r.passed()) return r;
         Input info = new Input(Op.CARD_INFO, a.getAccountNumber(), 0, cardId, money, 0, 0, 0, false, "", 0, 0);
-        r = assertEquals("info by a non-member, not listed", PaymentResult.NO_PERMISSION, call(info, "", EVE).result());
+        r = assertEquals("info by a non-member, not listed", PaymentResult.CARD_NOT_MEMBER, call(info, "", EVE).result());
         if (!r.passed()) return r;
-        // a listed card user who left the account may still read the card's info
+        // BS-341: a listed card user who left the account sees no card info, only the refusal
         a.removeUser(CAROL);
-        r = assertEquals("info by a listed ex-member", PaymentResult.OK, call(info, "", CAROL).result());
+        Output gone = call(info, "", CAROL);
+        r = assertTrue("info by a listed ex-member refused, no data", gone.result() == PaymentResult.CARD_NOT_MEMBER && gone.cards().isEmpty());
         if (!r.passed()) return r;
         charge(BOB, 200L);
         now[0] = T0 + CardSpec.PERIOD_DAY + 1;

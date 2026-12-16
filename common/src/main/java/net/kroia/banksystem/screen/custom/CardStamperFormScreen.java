@@ -320,7 +320,7 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
                     if (out.result() != PaymentResult.OK) { showResult(out.result()); return; }
                     for (PaymentRequest.CardView c : out.cards()) {
                         Button b = new Button(c.name().isEmpty() ? "#" + c.cardId() : c.name() + " (#" + c.cardId() + ")",
-                                () -> apply(c));
+                                () -> { tint = c.tint(); apply(c); }); // picked in the list: its own color, not the form's old one
                         b.setId("card_pick_" + c.cardId());
                         b.setHeight(18);
                         cardList.addChild(b);
@@ -331,6 +331,7 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
                         pendingCardId = 0;
                         for (PaymentRequest.CardView c : out.cards()) if (c.cardId() == id) apply(c);
                     }
+                    refreshButtons();
                     updateLayout(getGui());
                 }));
     }
@@ -450,7 +451,11 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
                 .thenAccept(out -> runLater(() -> {
                     if (!open) return;
                     showResult(out.result());
-                    if (out.result() == PaymentResult.OK) refreshCards();
+                    if (out.result() == PaymentResult.OK) {
+                        refreshCards();
+                        // the physical card keeps its own tint: re-color the one in the stamper's edit slot
+                        if (parent instanceof CardStamperScreen st) st.onCardSaved(account.accountNumber, cardId, tint());
+                    }
                 }));
     }
 
@@ -478,6 +483,9 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
     private void refreshButtons() {
         saveButton.setEnabled(cardId != 0);
         newCardButton.setEnabled(cardId != 0);
+        for (GuiElement e : cardList.getChilds()) // mark the loaded card's button
+            if (e instanceof Button b && b.getId() != null && b.getId().startsWith("card_pick_"))
+                setButtonColor(b, b.getId().equals("card_pick_" + cardId) ? SELECTED_COLOR : 0);
     }
 
     @Override

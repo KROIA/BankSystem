@@ -78,7 +78,8 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
     private static final Component CARD_RESET_USED = Component.translatable(PREFIX+"card_reset_used");
     private static final Component CARD_RESET_TOOLTIP = Component.translatable(PREFIX+"card_reset_tooltip");
     private static final Component CARD_DELETE_BUTTON = Component.translatable(PREFIX+"card_delete");
-    private static final int CARD_ROW_HEIGHT = 36;
+    private static final int CARD_ROW_HEIGHT = 40;
+    private static final int CARD_ITEM_ROW_HEIGHT = 20;
     private static final int CARD_REFRESH_TICKS = 100;
 
     private static class ItemViewButton extends Button{
@@ -160,6 +161,8 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
     private final List<PaymentRequest.CardView> cardViews = new ArrayList<>();
     private String cardSignature = null;
     private int cardsGen = 0;
+    /** BS-341: card ids whose row is expanded (kept over reloads). */
+    private final Set<Integer> expandedCards = new HashSet<>();
 
     private int lastTickCount = 0;
     private int cardTickCount = 0;
@@ -605,7 +608,9 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
         if (hasCards) {
             // Card section under the bank list: its rows, at most 40 % of the column but always one full row.
             int cardsAreaMax = Math.max(Label.DEFAULT_HEIGHT + CARD_ROW_HEIGHT + 2, listHeight * 2 / 5);
-            int cardsListH = Math.min(cardViews.size() * (CARD_ROW_HEIGHT + 2), cardsAreaMax - Label.DEFAULT_HEIGHT);
+            int cardsContentH = 0;
+            for (PaymentRequest.CardView c : cardViews) cardsContentH += cardRowHeight(c) + 2;
+            int cardsListH = Math.min(cardsContentH, cardsAreaMax - Label.DEFAULT_HEIGHT);
             int sectionH = Label.DEFAULT_HEIGHT + cardsListH + spacing;
             bankElementListView.setBounds(rowLeft, bankListTop, rightWidth, Math.max(0, listHeight - sectionH));
             int sectionTop = bankElementListView.getBottom() + spacing;
@@ -679,22 +684,38 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
         net.kroia.modutilities.gui.client.ClientCompat.setScreen(popup);
     }
 
+    private int cardRowHeight(PaymentRequest.CardView c) {
+        return CARD_ROW_HEIGHT + (expandedCards.contains(c.cardId()) ? c.limits().size() * CARD_ITEM_ROW_HEIGHT + 2 : 0);
+    }
+
     /**
-     * One card: color swatch, name, on/off, the manage buttons (MANAGE only) and below them a usage bar. A card has
-     * one limit per item and amounts of different items cannot be added, so the bar shows the item closest to its
-     * limit (the one that decides when a payment is refused); the tooltip lists every item.
+     * One card in a frame: expand button, color swatch, name, on/off, the manage buttons (MANAGE only) and below
+     * them a usage bar. A card has one limit per item and amounts of different items cannot be added, so the bar
+     * shows the item closest to its limit (the one that decides when a payment is refused); expanded, the row lists
+     * every item with its own bar and its used / limit label.
      */
-    private class CardRow extends GuiElement {
+    private class CardRow extends Frame {
+        private static final int PAD = 3;
+        private final PaymentRequest.CardView card;
+        private final Button expandButton;
         private final Frame swatch = new Frame();
         private final Label nameLabel;
         private final Label stateLabel;
         private final CardUsageBar bar = new CardUsageBar();
         private final Button toggleButton, resetButton, deleteButton;
+        private final List<ItemView> itemIcons = new ArrayList<>();
+        private final List<CardUsageBar> itemBars = new ArrayList<>();
+        private final List<Label> itemLimits = new ArrayList<>();
 
         CardRow(PaymentRequest.CardView c) {
+            card = c;
             setId("card_row_" + c.cardId());
-            setEnableBackground(false);
-            setEnableOutline(false);
+            setBackgroundColor(0xFF262626);
+            setEnableBackground(true);
+            setOutlineColor(0xFF666666);
+            setEnableOutline(true);
+            expandButton = new Button(expandedCards.contains(c.cardId()) ? "-" : "+", this::toggleExpanded);
+            expandButton.setId("card_expand_" + c.cardId());
             swatch.setBackgroundColor(0xFF000000 | (c.tint() & 0xFFFFFF));
             swatch.setEnableBackground(true);
             swatch.setOutlineColor(0xFFDDDDDD);
@@ -714,10 +735,30 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
                             .append(MoneyFormat.format(l.used())).append(" / ").append(MoneyFormat.format(l.limit()));
                 return sb.toString();
             });
+            addChild(expandButton);
             addChild(swatch);
             addChild(nameLabel);
             addChild(stateLabel);
             addChild(bar);
+            for (int i = 0; i < c.limits().size(); i++) {
+                PaymentRequest.CardLimitView l = c.limits().get(i);
+                ItemView icon = new ItemView();
+                icon.setItemStack(l.item().getStack());
+                CardUsageBar itemBar = new CardUsageBar();
+                itemBar.setRatio(CardUsageBar.ratioOf(l));
+                String name = net.kroia.banksystem.util.ItemDisplayName.of(l.item());
+                itemBar.setHoverTooltipSupplier(() -> name + ": " + Math.round(itemBar.getRatio() * 100) + " %");
+                Label limit = new Label(MoneyFormat.format(l.used()) + " / " + MoneyFormat.format(l.limit()));
+                limit.setAlignment(Label.Alignment.RIGHT);
+                limit.setId("card_item_limit_" + c.cardId() + "_" + i);
+                itemBar.setId("card_item_bar_" + c.cardId() + "_" + i);
+                itemIcons.add(icon);
+                itemBars.add(itemBar);
+                itemLimits.add(limit);
+                addChild(icon);
+                addChild(itemBar);
+                addChild(limit);
+            }
             if (canManage) {
                 toggleButton = new Button((c.enabled() ? CARD_DISABLE : CARD_ENABLE).getString(), () -> onCardToggle(c));
                 resetButton = new Button(CARD_RESET_USED.getString(), () -> onCardReset(c));
@@ -733,31 +774,56 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
             } else {
                 toggleButton = resetButton = deleteButton = null;
             }
-            setHeight(CARD_ROW_HEIGHT);
+            showItems(expandedCards.contains(c.cardId()));
+            setHeight(cardRowHeight(c));
         }
 
-        @Override
-        protected void render() {}
+        private void showItems(boolean on) {
+            for (int i = 0; i < itemIcons.size(); i++) {
+                itemIcons.get(i).setEnabled(on);
+                itemBars.get(i).setEnabled(on);
+                itemLimits.get(i).setEnabled(on);
+            }
+        }
+
+        private void toggleExpanded() {
+            boolean on = expandedCards.add(card.cardId());
+            if (!on) expandedCards.remove(card.cardId());
+            expandButton.setLabel(on ? "-" : "+");
+            showItems(on);
+            setHeight(cardRowHeight(card));
+            cardListView.layoutChangedInternal(); // the list does not notice a child's new height itself
+            updateLayout(getGui());
+        }
 
         @Override
         protected void layoutChanged() {
             if (bar == null) return; // super constructor
-            int w = getWidth();
-            // line 1: swatch, name (all the remaining width), on/off. line 2: usage bar, then the manage buttons.
+            int w = getWidth() - 2 * PAD;
+            // line 1: expand button, swatch, name (all the remaining width), on/off. line 2: usage bar, then the manage buttons.
             int stateW = Math.max(getTextWidth(CARD_ON.getString()), getTextWidth(CARD_OFF.getString())) + 6;
-            swatch.setBounds(1, 2, 12, 12);
-            stateLabel.setBounds(w - stateW, 0, stateW, 16);
-            nameLabel.setBounds(16, 0, Math.max(0, w - stateW - 16), 16);
-            int x = w;
+            expandButton.setBounds(PAD, PAD, 14, 16);
+            swatch.setBounds(PAD + 17, PAD + 2, 12, 12);
+            stateLabel.setBounds(PAD + w - stateW, PAD, stateW, 16);
+            nameLabel.setBounds(PAD + 32, PAD, Math.max(0, w - stateW - 32), 16);
+            int x = PAD + w;
             if (deleteButton != null) {
                 for (Button b : new Button[]{deleteButton, resetButton, toggleButton}) {
                     int bw = getTextWidth(b.getText()) + 10;
                     x -= bw;
-                    b.setBounds(x, 17, bw, 16);
+                    b.setBounds(x, PAD + 17, bw, 16);
                     x -= 2;
                 }
             }
-            bar.setBounds(1, 21, Math.max(0, x - 3), 7);
+            bar.setBounds(PAD, PAD + 21, Math.max(0, x - PAD - 2), 7);
+            int y = CARD_ROW_HEIGHT;
+            for (int i = 0; i < itemIcons.size(); i++) {
+                int limitW = getTextWidth(itemLimits.get(i).getText()) + 6;
+                itemIcons.get(i).setBounds(PAD + 2, y + 2, 16, 16);
+                itemLimits.get(i).setBounds(PAD + w - limitW, y + 4, limitW, 12);
+                itemBars.get(i).setBounds(PAD + 22, y + 6, Math.max(0, w - 22 - limitW - 2), 8);
+                y += CARD_ITEM_ROW_HEIGHT;
+            }
         }
     }
 

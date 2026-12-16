@@ -34,6 +34,7 @@ public class StampCardRequest extends BankSystemNetworkPacket {
             ByteBufCodecs.INT, p -> p.cardId,
             ByteBufCodecs.INT, p -> p.tint,
             PaymentRequest.CardEdit.CODEC, p -> p.card,
+            ByteBufCodecs.BOOL, p -> p.retint,
             StampCardRequest::new);
 
     private final BlockPos pos;
@@ -41,17 +42,24 @@ public class StampCardRequest extends BankSystemNetworkPacket {
     private final int cardId;
     private final int tint;
     private final PaymentRequest.CardEdit card;
+    /** true = no stamping: give the stamped card in the edit slot (this account/card) the color {@code tint}. */
+    private final boolean retint;
 
-    public StampCardRequest(BlockPos pos, int accountNr, int cardId, int tint, PaymentRequest.CardEdit card) {
+    public StampCardRequest(BlockPos pos, int accountNr, int cardId, int tint, PaymentRequest.CardEdit card, boolean retint) {
         this.pos = pos;
         this.accountNr = accountNr;
         this.cardId = cardId;
         this.tint = tint;
         this.card = card;
+        this.retint = retint;
     }
 
     public static void send(BlockPos pos, int accountNr, int cardId, int tint, PaymentRequest.CardEdit card) {
-        new StampCardRequest(pos, accountNr, cardId, tint, card).sendToServer();
+        new StampCardRequest(pos, accountNr, cardId, tint, card, false).sendToServer();
+    }
+
+    public static void sendRetint(BlockPos pos, int accountNr, int cardId, int tint) {
+        new StampCardRequest(pos, accountNr, cardId, tint, net.kroia.banksystem.screen.custom.CardStamperFormScreen.emptyEdit(), true).sendToServer();
     }
 
     @Override
@@ -71,7 +79,8 @@ public class StampCardRequest extends BankSystemNetworkPacket {
             warn("stamp request dropped: no open stamper menu for the block at " + pos);
             return;
         }
-        stamper.stamp(player, accountNr, cardId, tint, card);
+        if (retint) stamper.retintEditCard(accountNr, cardId, tint);
+        else stamper.stamp(player, accountNr, cardId, tint, card);
     }
 
     @Override public @NotNull Type<? extends CustomPacketPayload> type() { return TYPE; }

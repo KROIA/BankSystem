@@ -364,10 +364,13 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
                 if (!(account instanceof ServerBankAccount acc)) return done(PaymentResult.NO_PERMISSION);
                 boolean allowed = canReadAccount(sender, slaveID, account);
                 if (in.op() == Op.CARD_INFO) {
+                    if (!allowed) { // BS-341: a removed member (still listed on the card) sees no card data
+                        debug("Denied CARD_INFO of account " + in.accountNr() + " to " + sender + ": not a member");
+                        return done(PaymentResult.CARD_NOT_MEMBER);
+                    }
                     CardSpec spec = acc.getCard((int) in.id());
-                    allowed |= spec != null && sender != null && spec.isUser(sender);
-                    if (allowed && spec == null) return done(PaymentResult.CARD_NOT_FOUND);
-                    if (allowed) return done(cards(manager, acc, List.of(spec), canReadAccount(sender, slaveID, account)));
+                    if (spec == null) return done(PaymentResult.CARD_NOT_FOUND);
+                    return done(cards(manager, acc, List.of(spec), true));
                 } else if (allowed) {
                     return done(cards(manager, acc, acc.getCards(), true));
                 }

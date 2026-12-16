@@ -34,7 +34,7 @@ import java.util.List;
  */
 public class CardInfoScreen extends BankSystemGuiScreen {
     private static final String PREFIX = "gui." + BankSystemMod.MOD_ID + ".card_info.";
-    private static final int BLOCK_HEIGHT = 54;
+    private static final int BLOCK_HEIGHT = 58;
     private static final int OK_COLOR = 0xFF55FF55;
     private static final int ERROR_COLOR = 0xFFFF6655;
 
@@ -161,7 +161,8 @@ public class CardInfoScreen extends BankSystemGuiScreen {
     }
 
     /** One limit: item icon + name, limit on the right, the bar, the used amount below the bar at its tip. */
-    private static class LimitBlock extends GuiElement {
+    private static class LimitBlock extends Frame {
+        private static final int PAD = 3;
         private final ItemView icon = new ItemView();
         private final Label nameLabel;
         private final Label limitLabel;
@@ -187,29 +188,29 @@ public class CardInfoScreen extends BankSystemGuiScreen {
             nameLabel.setId("card_info_item_" + index);
             bar.setRatio(CardUsageBar.ratioOf(l));
             bar.setHoverTooltipSupplier(() -> Math.round(bar.getRatio() * 100) + " %");
-            setEnableBackground(false);
-            setEnableOutline(false);
+            setBackgroundColor(0xFF262626); // BS-341: a frame separates the items
+            setEnableBackground(true);
+            setOutlineColor(0xFF666666);
+            setEnableOutline(true);
             for (GuiElement e : new GuiElement[]{icon, nameLabel, limitLabel, bar, usedLabel, balanceLabel}) addChild(e);
             setHeight(BLOCK_HEIGHT);
         }
 
         @Override
-        protected void render() {}
-
-        @Override
         protected void layoutChanged() {
             if (balanceLabel == null) return; // super constructor
-            int w = getWidth();
-            icon.setBounds(0, 0, 16, 16);
+            int w = getWidth() - 2 * PAD;
+            int o = PAD;
+            icon.setBounds(o, o, 16, 16);
             int limitW = Math.min(w / 2, getTextWidth(limitLabel.getText()) + 6);
-            limitLabel.setBounds(w - limitW, 1, limitW, 15);
-            nameLabel.setBounds(18, 1, Math.max(0, w - 18 - limitW - 2), 15);
-            bar.setBounds(2, 18, Math.max(0, w - 4), 8);
+            limitLabel.setBounds(o + w - limitW, o + 1, limitW, 15);
+            nameLabel.setBounds(o + 18, o + 1, Math.max(0, w - 18 - limitW - 2), 15);
+            bar.setBounds(o + 2, o + 18, Math.max(0, w - 4), 8);
             // used amount: centered under the tip of the filled part, kept inside the row
             int usedW = Math.min(w, getTextWidth(usedLabel.getText()) + 6);
             int x = bar.getLeft() + bar.tipX() - usedW / 2;
-            usedLabel.setBounds(Math.max(bar.getLeft(), Math.min(x, bar.getRight() - usedW)), 28, usedW, 12);
-            balanceLabel.setBounds(2, 41, Math.max(0, w - 4), 12);
+            usedLabel.setBounds(Math.max(bar.getLeft(), Math.min(x, bar.getRight() - usedW)), o + 28, usedW, 12);
+            balanceLabel.setBounds(o + 2, o + 41, Math.max(0, w - 4), 12);
         }
     }
 
