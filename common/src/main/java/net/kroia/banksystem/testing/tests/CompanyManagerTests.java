@@ -66,6 +66,7 @@ public class CompanyManagerTests extends TestSuite {
         addTest("max_supply_validation", this::testMaxSupplyValidation);
         addTest("monotonic_ids", this::testMonotonicIds);
         addTest("nbt_round_trip_preserves_fields", this::testNbtRoundTripPreservesFields);
+        addTest("nbt_round_trip_keeps_layered_share_look", this::testNbtRoundTripShareLook); // BS-328
         addTest("nbt_load_tolerates_missing_optional_fields", this::testNbtLoadTolerantMissingFields);
         addTest("load_drops_duplicate_name_keeping_older", this::testLoadDropsDuplicateNameKeepingOlder);
         addTest("transfer_founder_moves_uuid", this::testTransferFounderMovesUuid);
@@ -290,6 +291,26 @@ public class CompanyManagerTests extends TestSuite {
         if (loaded.getPayoutSchedules().size() != 0) return fail("payoutSchedules default not empty");
         if (loaded.getShareVisuals() == null) return fail("shareVisuals null after load");
         return pass("Company NBT round-trip preserved all fields.");
+    }
+
+    /** BS-328: a 4-layer look with a game item layer and a card tint survives the company save/load. */
+    private TestResult testNbtRoundTripShareLook() {
+        CompanyManager cm = fresh();
+        int id = cm.createCompany("LookCo", 43, FOUNDER_A, 100L).company.getCompanyId();
+        net.kroia.modutilities.layered.LayeredLook look = new net.kroia.modutilities.layered.LayeredLook(java.util.List.of(
+                new net.kroia.modutilities.layered.ItemLayer("banksystem:leaf", 0xFF010203),
+                new net.kroia.modutilities.layered.ItemLayer("banksystem:gear", "", 0xFFFFFFFF, true, 4),
+                net.kroia.modutilities.layered.ItemLayer.ofItem("minecraft:diamond"),
+                new net.kroia.modutilities.layered.ItemLayer("stockmarket:bars", 0xFFABCDEF)), 0xFF334455);
+        if (!cm.updateShareVisuals(id, new ShareVisuals(look, "LookCo Share", "d"))) return fail("updateShareVisuals refused");
+        Map<String, ListTag> data = new HashMap<>();
+        cm.save(data);
+        CompanyManager restored = fresh();
+        restored.load(data);
+        ShareVisuals v = restored.getById(id).getShareVisuals();
+        if (!look.equals(v.getLook())) return fail("look changed by the company save/load: " + v.getLook());
+        if (!"LookCo Share".equals(v.getDisplayName())) return fail("display name lost");
+        return pass("Layered share look round-trips through the company save.");
     }
 
     private TestResult testNbtLoadTolerantMissingFields() {

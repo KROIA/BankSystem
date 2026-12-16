@@ -24,7 +24,7 @@ import java.util.List;
  *
  * <p>Emission points (deferred to Task #46b editor and Task #47 stamper):
  * <ul>
- *   <li>Owner edits visuals via ShareVisualEditorScreen → broadcast to all clients.</li>
+ *   <li>Owner edits visuals via ShareLookEditor → broadcast to all clients.</li>
  *   <li>Stamper stamps / redeems shares → broadcast supply update (separate packet).</li>
  * </ul>
  */

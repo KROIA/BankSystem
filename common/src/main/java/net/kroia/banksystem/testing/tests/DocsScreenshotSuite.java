@@ -49,7 +49,7 @@ import net.kroia.banksystem.screen.custom.ModSettingsScreen;
 import net.kroia.banksystem.screen.custom.PayDividendScreen;
 import net.kroia.banksystem.screen.custom.PayoutEditScreen;
 import net.kroia.banksystem.screen.custom.ShareStamperScreen;
-import net.kroia.banksystem.screen.custom.ShareVisualEditorScreen;
+import net.kroia.banksystem.screen.custom.ShareLookEditor;
 import net.kroia.banksystem.screen.custom.atm.MoneyElement;
 import net.kroia.banksystem.testing.BankSystemTestCategories;
 import net.kroia.banksystem.util.ItemID;
@@ -892,8 +892,8 @@ public class DocsScreenshotSuite extends TestSuite {
 
     private @Nullable String shareVisuals() {
         if (!lookUpVisuals(fixture.companyId())) return "no share visuals of " + COMPANY + " on the client";
-        Gui.onClient(() -> ShareVisualEditorScreen.openScreen(null, fixture.companyId(), fixture.self(), true));
-        Gui.waitForScreen(ShareVisualEditorScreen.class, 100);
+        Gui.onClient(() -> ShareLookEditor.open(null, fixture.companyId(), fixture.self()));
+        Gui.waitForScreen(net.kroia.modutilities.layered.client.LayeredLookEditorScreen.class, 100);
         Gui.waitTicks(DATA_TICKS);
         return null;
     }

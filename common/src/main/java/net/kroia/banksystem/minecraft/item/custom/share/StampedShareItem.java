@@ -74,6 +74,26 @@ public class StampedShareItem extends Item {
         return getCompanyId(template);
     }
 
+    /**
+     * BS-328: the look of a share comes from its company, never from the stack. ModUtilities lets a look stored on the
+     * stack win over the company's look (the editor preview relies on that), and a stored look would also make the
+     * stack a different ItemID, so a real share must never carry the component. Removes it if something put it there
+     * (a command, another mod).
+     *
+     * @return true if the component was removed
+     */
+    public static boolean stripLook(ItemStack stack) {
+        if (stack == null || !stack.has(net.kroia.modutilities.layered.LayeredLookRegistry.COMPONENT.get())) return false;
+        stack.remove(net.kroia.modutilities.layered.LayeredLookRegistry.COMPONENT.get());
+        return true;
+    }
+
+    @Override // mc<=1.21.1
+    public void inventoryTick(@NotNull ItemStack stack, @NotNull Level level, @NotNull net.minecraft.world.entity.Entity entity, int slotId, boolean isSelected) { // mc<=1.21.1
+        if (!level.isClientSide) stripLook(stack); // mc<=1.21.1
+        super.inventoryTick(stack, level, entity, slotId, isSelected); // mc<=1.21.1
+    } // mc<=1.21.1
+
     /** Stamps a fresh single-item stack with the given {@code companyId}. */
     public static ItemStack ofCompany(Item stampedShareItem, int companyId) {
         ItemStack stack = new ItemStack(stampedShareItem);
