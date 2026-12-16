@@ -322,6 +322,12 @@ public class BankSystemModBackend implements BankSystemAPI {
         TickEvent.SERVER_POST.register(server -> VolatileItemComponents.serverTick());
         TickEvent.SERVER_POST.register(server -> net.kroia.banksystem.data.CreativeNoteFlow.tick()); // BS-227: every role
         LifecycleEvent.SERVER_BEFORE_START.register(BankSystemModBackend::onServerBeforeStart); // BS-274: every role
+        // SM-505: repeat a startup refusal as the last thing in the log, where the stop noise can't bury it.
+        LifecycleEvent.SERVER_STOPPED.register(server -> {
+            String report = lastRefusalReport;
+            lastRefusalReport = null;
+            if (report != null) INSTANCES.LOGGER.error(report);
+        });
         AdminFlagSync.init(); // Task #107: LuckPerms listener, no-op without LuckPerms
 
         if (BankSystemMod.ENABLE_DEV_FEATURES) {
@@ -646,9 +652,15 @@ public class BankSystemModBackend implements BankSystemAPI {
      * client a {@link StartupRefusal}; its tick shows the explanation screen once the server
      * thread has ended.
      */
+    /** SM-505: the refusal block, logged again once the server has stopped. */
+    private static volatile @Nullable String lastRefusalReport = null;
+
     private static void refuseStartup(MinecraftServer server, BankSystemStartupAbortException e) {
-        INSTANCES.LOGGER.error("BankSystem refused to load this world. Stopping the server; nothing was saved.\n"
-                + e.getMessage());
+        String banner = "=".repeat(78);
+        String report = "\n" + banner + "\nBankSystem refused to load this world. Stopping the server; nothing was saved.\n"
+                + e.getMessage() + "\n" + banner;
+        lastRefusalReport = report;
+        INSTANCES.LOGGER.error(report);
         TickEvent.SERVER_POST.unregister(ON_SERVER_TICK);
         LifecycleEvent.SERVER_LEVEL_SAVE.unregister(ON_LEVEL_SAVE);
         if (server.isDedicatedServer()) {
