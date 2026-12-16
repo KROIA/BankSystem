@@ -354,6 +354,8 @@ public class ShopCounterScreen extends BankSystemGuiScreen {
         usageBar.setEnabled(limited);
         usedLabel.setEnabled(limited);
         usageBar.setRatio(limited && view.cardLimit() > 0 && view.cardUsed() >= 0 ? (float) ((double) view.cardUsed() / view.cardLimit()) : 0f);
+        boolean preview = limited && view.cardLimit() > 0 && view.cardUsed() >= 0 && st == State.PENDING;
+        usageBar.setPreviewRatio(preview ? (float) ((double) (view.cardUsed() + view.amount()) / view.cardLimit()) : 0f);
         usedLabel.setText(t("used", MoneyFormat.format(Math.max(0, view.cardUsed())), MoneyFormat.format(view.cardLimit())));
         boolean pending = st == State.PENDING;
         acceptButton.setEnabled(pending);

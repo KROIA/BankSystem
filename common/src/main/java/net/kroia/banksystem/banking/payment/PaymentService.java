@@ -350,9 +350,15 @@ public final class PaymentService {
 
     public static CardCreated createCard(UUID actor, int accountNr, String name, int tint, List<UUID> users,
                                          List<CardSpec.ItemLimit> limits, long periodMs, boolean onlyListed) {
+        return createCard(actor, accountNr, name, tint, users, limits, periodMs, onlyListed, true);
+    }
+
+    /** {@code adminBypass} false: a BankSystem admin needs MANAGE like everyone (the stamper allows the bypass in creative only). */
+    public static CardCreated createCard(UUID actor, int accountNr, String name, int tint, List<UUID> users,
+                                         List<CardSpec.ItemLimit> limits, long periodMs, boolean onlyListed, boolean adminBypass) {
         ServerBankAccount acc = account(accountNr);
         if (acc == null) return new CardCreated(PaymentResult.NO_SENDER_ACCOUNT, 0);
-        if (!canManageCards(actor, acc)) return new CardCreated(PaymentResult.NO_PERMISSION, 0);
+        if (!canManageCards(actor, acc, adminBypass)) return new CardCreated(PaymentResult.NO_PERMISSION, 0);
         PaymentResult check = checkCardSettings(acc, name, users, limits, periodMs);
         if (check != PaymentResult.OK) return new CardCreated(check, 0);
         int id = acc.allocateCardId();
@@ -411,15 +417,22 @@ public final class PaymentService {
      * account)? OK, or NO_SENDER_ACCOUNT / NO_PERMISSION / CARD_NOT_FOUND. Master only.
      */
     public static PaymentResult checkLinkCard(UUID actor, int accountNr, int cardId) {
+        return checkLinkCard(actor, accountNr, cardId, true);
+    }
+
+    public static PaymentResult checkLinkCard(UUID actor, int accountNr, int cardId, boolean adminBypass) {
         ServerBankAccount acc = account(accountNr);
         if (acc == null) return PaymentResult.NO_SENDER_ACCOUNT;
-        if (!canManageCards(actor, acc)) return PaymentResult.NO_PERMISSION;
+        if (!canManageCards(actor, acc, adminBypass)) return PaymentResult.NO_PERMISSION;
         return acc.getCard(cardId) == null ? PaymentResult.CARD_NOT_FOUND : PaymentResult.OK;
     }
 
-    private static boolean canManageCards(UUID actor, ServerBankAccount acc) {
+    private static boolean canManageCards(UUID actor, ServerBankAccount acc) { return canManageCards(actor, acc, true); }
+
+    private static boolean canManageCards(UUID actor, ServerBankAccount acc, boolean adminBypass) {
         ISyncServerBankManager m = manager();
-        return actor != null && (acc.hasPermission(actor, BankPermission.MANAGE) || (m != null && m.isBanksystemAdmin(actor)));
+        return actor != null && (acc.hasPermission(actor, BankPermission.MANAGE)
+                || (adminBypass && m != null && m.isBanksystemAdmin(actor)));
     }
 
     private static PaymentResult checkCardSettings(ServerBankAccount acc, String name, List<UUID> users,

@@ -164,11 +164,11 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
                 .thenCombine(getBankManager().getBankManagerDataAsync(), (own, all) -> {
                     Map<Integer, BankAccountData> out = new java.util.HashMap<>();
                     if (own != null) for (BankAccountData a : own) out.put(a.accountNumber, a);
-                    if (all != null) {
-                        for (BankAccountData a : all.bankAccountsData().bankAccountMap().values()) {
-                            adminView = true;
+                    var me = net.minecraft.client.Minecraft.getInstance().player;
+                    if (all != null && me != null && me.isCreative()) { // the server allows the admin bypass in creative only
+                        adminView = true;
+                        for (BankAccountData a : all.bankAccountsData().bankAccountMap().values())
                             out.putIfAbsent(a.accountNumber, a); // the player's own data (with its members) wins
-                        }
                     }
                     return new ArrayList<>(out.values());
                 })

@@ -83,6 +83,8 @@ public class ShopCounterTests extends TestSuite {
         addTest("charge_refusals_limit_frozen_wrong_card_not_user", this::refusals);
         addTest("target_needs_owner_deposit_and_is_rechecked", this::targetDeposit);
         addTest("admin_config_and_workers", this::adminAndWorkers);
+        addTest("admin_bypass_needs_creative_and_configured_opens_entry", this::adminCreative);
+        addTest("customer_reopening_sees_no_last_payment", this::customerPrivacy);
         addTest("block_removed_closes_sessions", this::removed);
         addTest("owner_item_overrides_default", this::ownerItem);
         addTest("offer_freezes_the_payment_item", this::offerFreezesItem);
@@ -102,6 +104,7 @@ public class ShopCounterTests extends TestSuite {
     public void setup() {
         if (getServer() == null) return;
         ShopCounterBlockEntity.alive_forTesting = u -> true;
+        ShopCounterBlockEntity.creative_forTesting = u -> true;
         ShopCounterViewPacket.sent_forTesting = (u, v) -> views.add(v);
         level = getServer().overworld();
         pos = level.getSharedSpawnPos().offset(5, 40, 5);
@@ -118,6 +121,7 @@ public class ShopCounterTests extends TestSuite {
     @Override
     public void teardown() {
         ShopCounterBlockEntity.alive_forTesting = null;
+        ShopCounterBlockEntity.creative_forTesting = null;
         ShopCounterViewPacket.sent_forTesting = null;
         StockMarketBridge.setTradingCurrencyTestHook(null);
         PaymentService.setClock(null);
@@ -438,6 +442,45 @@ public class ShopCounterTests extends TestSuite {
         if (!r.passed()) return r;
         return refused("config ops need config mode", (be.setConfigMode(ADMIN, false) == null)
                 ? await(be.addWorker(ADMIN, BOB), 5_000) : Component.empty());
+    }
+
+    private TestResult adminCreative() {
+        if (manager == null) return skip("needs the master");
+        if (!ready()) return fail("fixture");
+        ShopCounterBlockEntity.creative_forTesting = u -> false; // admin in survival: a stranger
+        TestResult r = refused("survival admin cannot open", be.openStaff(ADMIN));
+        ShopCounterBlockEntity.creative_forTesting = u -> true;
+        if (!r.passed()) return r;
+        r = ok("creative admin opens", be.openStaff(ADMIN));
+        if (!r.passed()) return r;
+        r = assertFalse("configured counter stays out of config mode", be.isConfigMode());
+        if (!r.passed()) return r;
+        r = assertEquals("entry screen", ShopCounterBlockEntity.Screen.CHECKOUT, await(be.buildView(ADMIN), 5_000).screen());
+        if (!r.passed()) return r;
+        ShopCounterBlockEntity.creative_forTesting = u -> false;
+        r = refused("survival admin cannot switch config mode", be.setConfigMode(ADMIN, true));
+        ShopCounterBlockEntity.creative_forTesting = u -> true;
+        return r;
+    }
+
+    private TestResult customerPrivacy() {
+        if (manager == null) return skip("needs the master");
+        if (!ready()) return fail("fixture");
+        be.openStaff(ALICE);
+        be.setAmount(ALICE, 500);
+        be.sendOffer(ALICE);
+        be.openCustomer(CAROL, ref());
+        be.accept(CAROL, ref());
+        TestResult r = assertEquals("payer sees the result", ShopCounterBlockEntity.KEY_PAID, await(be.buildView(CAROL), 5_000).result());
+        if (!r.passed()) return r;
+        be.close(CAROL);
+        ok("customer reopens", be.openCustomer(CAROL, ref()));
+        ShopCounterViewPacket.View v = await(be.buildView(CAROL), 5_000);
+        r = assertEquals("no result", "", v.result());
+        if (!r.passed()) return r;
+        r = assertEquals("no amount", 0L, v.amount());
+        if (!r.passed()) return r;
+        return assertEquals("empty state", State.ENTRY, v.state());
     }
 
     private TestResult removed() {

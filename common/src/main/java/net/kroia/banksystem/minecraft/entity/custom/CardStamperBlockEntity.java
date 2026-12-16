@@ -76,11 +76,11 @@ public class CardStamperBlockEntity extends BaseContainerBlockEntity {
             PaymentResult r;
             if (id == 0) {
                 PaymentService.CardCreated c = PaymentService.createCard(actor, accountNr, form.name(), tint, form.users(),
-                        form.limits(), form.periodMs(), form.onlyListed());
+                        form.limits(), form.periodMs(), form.onlyListed(), player.isCreative());
                 r = c.result();
                 id = c.cardId();
             } else {
-                r = PaymentService.checkLinkCard(actor, accountNr, id);
+                r = PaymentService.checkLinkCard(actor, accountNr, id, player.isCreative());
             }
             if (r != PaymentResult.OK) { notice(player, resultText(r)); return; }
             finish(accountNr, id, tint);
@@ -94,7 +94,7 @@ public class CardStamperBlockEntity extends BaseContainerBlockEntity {
         java.util.concurrent.CompletableFuture<PaymentRequest.Output> f;
         try {
             f = BankSystemNetworking.PAYMENT_REQUEST.sendRequestToMaster(actor, new PaymentRequest.Input(
-                    PaymentRequest.Op.CARD_STAMP, accountNr, 0, cardId, ItemID.INVALID_ID, 0, 0, 0, false, "", 0, 0, form));
+                    PaymentRequest.Op.CARD_STAMP, accountNr, 0, cardId, ItemID.INVALID_ID, 0, 0, 0, player.isCreative(), "", 0, 0, form));
         } catch (RuntimeException e) {
             stampPending = false;
             notice(player, resultText(PaymentResult.FAILED));

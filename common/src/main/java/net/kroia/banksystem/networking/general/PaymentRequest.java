@@ -104,7 +104,7 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
         CARD_CHARGE,
         /**
          * BS-330 C3. accountNr, id = card id (0 = create a new card from {@code card}, else stamp a copy of that card:
-         * only the rights and the card's existence are checked). Output.id = the card id to stamp. Trusted slave only:
+         * only the rights and the card's existence are checked). {@code flag} = the stamping player is in creative mode (only then does a BankSystem admin's bypass count). Output.id = the card id to stamp. Trusted slave only:
          * a slave's card stamper block asks it for the player given to {@code sendRequestToMaster}; the master's own
          * stamper calls {@link PaymentService} directly.
          */
@@ -445,13 +445,13 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
             case CARD_STAMP: {
                 int cardId = (int) in.id();
                 if (cardId != 0) {
-                    PaymentResult r = PaymentService.checkLinkCard(actor, from, cardId);
+                    PaymentResult r = PaymentService.checkLinkCard(actor, from, cardId, in.flag());
                     return new Output(r, cardId, false, List.of(), List.of(), List.of(), List.of(), List.of(), false);
                 }
                 CardEdit c = in.card();
                 if (c == null) return Output.of(PaymentResult.CARD_INVALID);
                 PaymentService.CardCreated r = PaymentService.createCard(actor, from, c.name(), c.tint(), c.users(),
-                        c.limits(), c.periodMs(), c.onlyListed());
+                        c.limits(), c.periodMs(), c.onlyListed(), in.flag());
                 return new Output(r.result(), r.cardId(), false, List.of(), List.of(), List.of(), List.of(), List.of(), false);
             }
             case CARD_CHARGE:

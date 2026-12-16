@@ -102,6 +102,8 @@ public class ShopCounterBlockEntity extends BlockEntity {
     private @Nullable UUID customer;
     private @Nullable CardRef customerRef;
     private boolean chargeInFlight = false;
+    /** The customer who was at the screen when the sale ended: only he sees the result; reopening shows an empty screen. */
+    private @Nullable UUID resultViewer;
 
     public ShopCounterBlockEntity(BlockPos pos, BlockState blockState) {
         super(BankSystemEntities.SHOP_COUNTER_BLOCK_ENTITY.get(), pos, blockState);
@@ -152,11 +154,25 @@ public class ShopCounterBlockEntity extends BlockEntity {
 
     private boolean isOwner(UUID u) { return u.equals(owner); }
 
-    /** BankSystem admin: master only (a slave has no sync manager). */
+    /** Tests only: replaces the game mode check of {@link #isAdmin} (fake UUIDs are offline). */
+    public static volatile @Nullable Predicate<UUID> creative_forTesting;
+
+    /**
+     * BankSystem admin acting as one: master only (a slave has no sync manager), and only in creative mode. In survival
+     * an admin has no more rights here than any player. Checked on every admin-only action, so a mode change takes
+     * effect at once.
+     */
     private static boolean isAdmin(UUID u) {
+        Predicate<UUID> t = creative_forTesting;
+        if (t != null ? !t.test(u) : !isCreative(u)) return false;
         IBankManager bm = BankSystemMod.getAPI().getServerBankManager();
         var sync = bm == null ? null : bm.getSync();
         return sync != null && sync.isBanksystemAdmin(u);
+    }
+
+    private static boolean isCreative(UUID u) {
+        ServerPlayer p = ServerPlayerUtilities.getOnlinePlayer(u);
+        return p != null && p.isCreative();
     }
 
     private static Component msg(String key) { return Component.translatable(P + key); }
@@ -175,12 +191,13 @@ public class ShopCounterBlockEntity extends BlockEntity {
 
     private void freeDeadSessions() {
         if (staff != null && !alive(staff)) staff = null;
-        if (customer != null && !alive(customer)) { customer = null; customerRef = null; }
+        if (customer != null && !alive(customer)) { customer = null; customerRef = null; resultViewer = null; }
     }
 
     /**
-     * Owner, worker or BankSystem admin opens the counter. The staff slot is exclusive. An admin who is not a worker
-     * puts the counter into config mode (that is what he is there for).
+     * Owner, worker or BankSystem admin (creative only) opens the counter. The staff slot is exclusive. An admin who is
+     * not a worker puts a counter that has no target account yet into config mode; a configured one opens as the
+     * normal entry screen (the config switch stays available to him there).
      */
     public @Nullable Component openStaff(UUID u) {
         boolean worker = isWorker(u);
@@ -190,7 +207,7 @@ public class ShopCounterBlockEntity extends BlockEntity {
         freeDeadSessions();
         if (staff != null && !staff.equals(u)) return msg("busy_staff");
         staff = u;
-        if (admin && !configMode) setConfigMode_(true);
+        if (admin && !configMode && targetAccount == 0) setConfigMode_(true);
         pushAll();
         return null;
     }
@@ -210,7 +227,7 @@ public class ShopCounterBlockEntity extends BlockEntity {
     /** The player closed the screen. */
     public void close(UUID u) {
         if (u.equals(staff)) staff = null;
-        if (u.equals(customer)) { customer = null; customerRef = null; }
+        if (u.equals(customer)) { customer = null; customerRef = null; resultViewer = null; }
     }
 
     @Override
@@ -464,6 +481,7 @@ public class ShopCounterBlockEntity extends BlockEntity {
     private void finish(String forCustomer, String forWorker) {
         chargeInFlight = false;
         state = State.RESULT;
+        resultViewer = customer;
         resultCustomer = forCustomer;
         resultWorker = forWorker;
         // soft beep for both sides: rising chime when paid, low buzz for any refusal
@@ -510,14 +528,18 @@ public class ShopCounterBlockEntity extends BlockEntity {
         final ItemID pay = shownItem();
         final boolean isDefault = isItemDefault();
         final boolean ownerView = isOwner(viewer);
-        final String result = screen == Screen.CUSTOMER ? resultCustomer : resultWorker;
+        // privacy: a customer who was not there when the sale ended sees neither its result nor its amount; the same
+        // for an amount the worker is still typing (the customer sees it once the offer is sent)
+        final boolean hide = screen == Screen.CUSTOMER
+                && (state == State.ENTRY || (state == State.RESULT && !viewer.equals(resultViewer)));
+        final String result = hide ? "" : screen == Screen.CUSTOMER ? resultCustomer : resultWorker;
         final List<Worker> ws = new ArrayList<>();
         if (screen == Screen.CONFIG) {
             if (owner != null) ws.add(new Worker(owner, ownerName));
             ws.addAll(workers);
         }
-        final State st = state;
-        final long amt = amount;
+        final State st = hide ? State.ENTRY : state;
+        final long amt = hide ? 0 : amount;
         final int target = targetAccount;
         final boolean cfg = configMode;
         final CardRef ref = customerRef;

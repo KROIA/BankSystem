@@ -5,7 +5,6 @@ import net.kroia.banksystem.minecraft.component.CardRef;
 import net.kroia.banksystem.minecraft.entity.custom.ShopCounterBlockEntity;
 import net.kroia.banksystem.minecraft.item.custom.card.StampedCardItem;
 import net.kroia.modutilities.RegistryCompat;
-import net.kroia.modutilities.gui.ScreenNotice;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -116,10 +115,11 @@ public class ShopCounterBlock extends Block implements EntityBlock {
         return InteractionResult.SUCCESS;
     }
 
-    /** A refusal is shown over an open screen and, because opening has no screen yet, also in the action bar. */
+    /**
+     * A refusal to open is shown in the action bar only: no counter screen is open, and a ScreenNotice sent now would
+     * linger on the client and appear in the screen the player opens next.
+     */
     private static void notice(ServerPlayer player, @Nullable Component refusal) {
-        if (refusal == null) return;
-        ScreenNotice.send(player, refusal);
-        player.displayClientMessage(refusal, true);
+        if (refusal != null) player.displayClientMessage(refusal, true);
     }
 }

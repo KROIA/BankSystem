@@ -1409,7 +1409,8 @@ public final class AsyncCompanyManager {
                     // asking through one learns that this slave can't stamp (STAMPER_APPLY is trusted-only).
                     CloseShareMarketInput in = input.decodeParams();
                     boolean untrusted = isFromUntrustedSlave(slaveID);
-                    int gate = gateManage(in.companyId(), in.callerUUID(), bm, cm, !untrusted);
+                    boolean noBypass = (in.companyId() & GATE_NO_ADMIN_BYPASS) != 0; // the player is not in creative
+                    int gate = gateManage(in.companyId() & ~GATE_NO_ADMIN_BYPASS, in.callerUUID(), bm, cm, !untrusted && !noBypass);
                     yield OutputData.of(FunctionType.STAMPER_GATE, gate == CODE_OK && untrusted ? CODE_UNTRUSTED_SLAVE : gate);
                 }
             });
@@ -1949,7 +1950,15 @@ public final class AsyncCompanyManager {
 
     /** BS-262 — slave: may {@code caller} manage {@code companyId}? A CODE_* (CODE_UNTRUSTED_SLAVE included); null = no answer. */
     public static CompletableFuture<Integer> stamperGateAsync(int companyId, UUID caller) {
-        InputData input = InputData.of(FunctionType.STAMPER_GATE, new CloseShareMarketInput(companyId, caller));
+        return stamperGateAsync(companyId, caller, true);
+    }
+
+    /** Flag in the companyId of STAMPER_GATE (keeps the codec): the caller is not in creative, his admin flag does not count. */
+    private static final int GATE_NO_ADMIN_BYPASS = 1 << 30;
+
+    /** {@code adminBypass} false: the admin flag does not count (the stamper allows it in creative mode only). */
+    public static CompletableFuture<Integer> stamperGateAsync(int companyId, UUID caller, boolean adminBypass) {
+        InputData input = InputData.of(FunctionType.STAMPER_GATE, new CloseShareMarketInput(adminBypass ? companyId : companyId | GATE_NO_ADMIN_BYPASS, caller));
         CompletableFuture<Integer> f = new CompletableFuture<>();
         dispatchInput(input).thenAccept(o -> f.complete(o == null ? null : o.decodeResult()));
         return f;

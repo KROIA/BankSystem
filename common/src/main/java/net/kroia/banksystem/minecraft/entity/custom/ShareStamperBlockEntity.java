@@ -192,6 +192,22 @@ public class ShareStamperBlockEntity extends BaseContainerBlockEntity implements
         return BACKEND_INSTANCES != null && BACKEND_INSTANCES.isSlaveServer;
     }
 
+    /** Tests only: replaces the game mode check of {@link #adminBypass} (fake UUIDs are offline). */
+    public static volatile @Nullable java.util.function.Predicate<UUID> creative_forTesting;
+
+    /** The admin bypass of the stamper counts only while the player is in creative mode (this server's online player). */
+    public static boolean creativeOnline(UUID uuid) {
+        java.util.function.Predicate<UUID> t = creative_forTesting;
+        if (t != null) return t.test(uuid);
+        net.minecraft.server.level.ServerPlayer p = net.kroia.modutilities.ServerPlayerUtilities.getOnlinePlayer(uuid);
+        return p != null && p.isCreative();
+    }
+
+    /** BankSystem admin acting as one: master-side flag and creative mode. */
+    public static boolean adminBypass(IServerBankManager bm, UUID uuid) {
+        return bm.isBanksystemAdmin(uuid) && creativeOnline(uuid);
+    }
+
     /**
      * MANAGE gate check — founder OR MANAGE on bound account OR banksystem admin. On a slave it reads the
      * cached STAMPER_GATE answer for the current viewer (BS-262, see {@link #slaveGateAllows}).
@@ -207,7 +223,7 @@ public class ShareStamperBlockEntity extends BaseContainerBlockEntity implements
         if (BACKEND_INSTANCES == null || BACKEND_INSTANCES.SERVER_BANK_MANAGER == null) return false;
         IServerBankManager bm = BACKEND_INSTANCES.SERVER_BANK_MANAGER.getSync();
         if (bm == null) return false;
-        if (bm.isBanksystemAdmin(uuid)) return true;
+        if (adminBypass(bm, uuid)) return true;
         IServerBankAccount acc = bm.getBankAccount(company.getBankAccountNr());
         return acc != null && acc.hasPermission(uuid, BankPermission.MANAGE);
     }
@@ -449,7 +465,7 @@ public class ShareStamperBlockEntity extends BaseContainerBlockEntity implements
         net.minecraft.server.MinecraftServer srv = level != null ? level.getServer() : null;
         if (srv == null) return;
         gateAskedAt = System.currentTimeMillis();
-        net.kroia.banksystem.banking.company.AsyncCompanyManager.stamperGateAsync(companyId, uuid).thenAccept(code -> srv.execute(() -> {
+        net.kroia.banksystem.banking.company.AsyncCompanyManager.stamperGateAsync(companyId, uuid, creativeOnline(uuid)).thenAccept(code -> srv.execute(() -> {
             gateViewer = uuid;
             gateCompanyId = companyId;
             gateAllowed = code != null && code == net.kroia.banksystem.banking.company.AsyncCompanyManager.CODE_OK;

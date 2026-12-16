@@ -812,9 +812,13 @@ public class CompanyManagerTests extends TestSuite {
             if (stamper.hasManagePermission(depositor)) return fail("worker without MANAGE allowed");
             if (!stamper.hasManagePermission(manager)) return fail("MANAGE worker refused");
             if (!stamper.hasManagePermission(founder)) return fail("founder refused");
-            if (!stamper.hasManagePermission(admin)) return fail("BankSystem admin refused");
-            return pass("outsider + DEPOSIT worker refused; MANAGE worker, founder, BS admin allowed");
+            net.kroia.banksystem.minecraft.entity.custom.ShareStamperBlockEntity.creative_forTesting = u -> false;
+            if (stamper.hasManagePermission(admin)) return fail("BankSystem admin in survival allowed");
+            net.kroia.banksystem.minecraft.entity.custom.ShareStamperBlockEntity.creative_forTesting = u -> true;
+            if (!stamper.hasManagePermission(admin)) return fail("BankSystem admin in creative refused");
+            return pass("outsider + DEPOSIT worker refused; MANAGE worker, founder, creative BS admin allowed, survival admin refused");
         } finally {
+            net.kroia.banksystem.minecraft.entity.custom.ShareStamperBlockEntity.creative_forTesting = null;
             if (stamper != null) stamper.unbind();
             if (c != null) cm.deleteCompany(c.getCompanyId());
             if (account != null) bm.deleteBankAccount(account.getAccountNumber());
