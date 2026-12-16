@@ -1314,6 +1314,12 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
 
 
     @Override
+    public List<IServerBankAccount> getAllBankAccounts()
+    {
+        return new ArrayList<>(bankAccounts.values());
+    }
+
+    @Override
     public @Nullable IServerBankAccount getBankAccountByName(String accountName)
     {
         for(Map.Entry<Integer, ServerBankAccount> entry : bankAccounts.entrySet()) {

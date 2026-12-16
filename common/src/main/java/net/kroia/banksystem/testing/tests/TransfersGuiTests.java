@@ -49,6 +49,7 @@ public class TransfersGuiTests extends TestSuite {
     public void registerTests() {
         addTest("open_from_management_screen", this::openFromManagement);
         addTest("one_time_transfer", this::oneTimeTransfer);
+        addTest("account_browser_picks_target", this::browserPicks);
         addTest("standing_order_create_and_delete", this::standingOrder);
         addTest("auto_accept_off_queues_and_accept_pays", this::queueAndAccept);
     }
@@ -154,6 +155,24 @@ public class TransfersGuiTests extends TestSuite {
         return assertTrue("src " + after.srcMoney() + ", dst " + after.dstMoney() + " (expected "
                         + (TransfersGuiFixtureRequest.START_BALANCE - 500) + " / 500)",
                 after.srcMoney() == TransfersGuiFixtureRequest.START_BALANCE - 500 && after.dstMoney() == 500);
+    }
+
+    /** BS-340: the browse dialog finds the receiver by part of its name; clicking the row selects it. */
+    private TestResult browserPicks() {
+        String skip = skipReason();
+        if (skip != null) return skip(skip);
+        Output fx = fixture(TransfersGuiFixtureRequest.Op.PREPARE);
+        if (fx.src() == 0) return fail("fixture not prepared");
+        openTransfers(fx.src());
+        Gui.click(byId("transfers_browse"));
+        setText(byId("picker_filter"), TransfersGuiFixtureRequest.DST.substring(2));
+        Gui.onClient(() -> { // setText does not fire the user callback; send the search like a keystroke would
+            var s = net.minecraft.client.Minecraft.getInstance().screen;
+            if (s instanceof net.kroia.banksystem.screen.uiElements.AccountBrowserPopup p) p.refreshSearch();
+        });
+        Gui.click(byText(TransfersGuiFixtureRequest.DST + " (#" + fx.dst() + ")"));
+        waitFor(n -> "transfers_target".equals(n.name()) && n.text().contains("#" + fx.dst()), "target " + fx.dst());
+        return pass("browser row selected the target");
     }
 
     private TestResult standingOrder() {

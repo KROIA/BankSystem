@@ -65,6 +65,7 @@ public class PaymentRequestTests extends TestSuite {
         addTest("list_shows_incoming_outgoing_orders", this::listContent);
         addTest("history_needs_membership", this::historyAccess);
         addTest("resolve_returns_only_number_and_name", this::resolveExact);
+        addTest("search_accounts_by_name_number_member_capped", this::searchAccounts);
         addTest("accept_deny_cancel_through_request", this::queueOps);
     }
 
@@ -270,6 +271,31 @@ public class PaymentRequestTests extends TestSuite {
         r = assertTrue("empty finds nothing", call(textOp(Op.RESOLVE, ""), "", EVE).accounts().isEmpty());
         if (!r.passed()) return r;
         return assertEquals("untrusted slave", PaymentResult.NO_PERMISSION, call(textOp(Op.RESOLVE, "B329RA"), UNTRUSTED, EVE).result());
+    }
+
+    /** BS-340: partial name / number / member name match; short text finds nothing; number + name only; capped. */
+    private TestResult searchAccounts() {
+        if (!fixture()) return fail("fixture");
+        Output byName = call(textOp(Op.SEARCH_ACCOUNTS, "b329ra"), "", EVE);
+        TestResult r = assertTrue("partial name, any case", byName.accounts().size() == 1
+                && byName.accounts().get(0).accountNr() == a.getAccountNumber());
+        if (!r.passed()) return r;
+        Output byNr = call(textOp(Op.SEARCH_ACCOUNTS, String.valueOf(b.getAccountNumber())), "", EVE);
+        r = assertTrue("number", byNr.accounts().stream().anyMatch(x -> x.accountNr() == b.getAccountNumber()));
+        if (!r.passed()) return r;
+        // BOB's player name matches account b (and not a)
+        Output byMember = call(textOp(Op.SEARCH_ACCOUNTS, "B329R0c32a"), "", EVE);
+        r = assertTrue("member player name", byMember.accounts().stream().anyMatch(x -> x.accountNr() == b.getAccountNumber())
+                && byMember.accounts().stream().noneMatch(x -> x.accountNr() == a.getAccountNumber()));
+        if (!r.passed()) return r;
+        r = assertTrue("only number + name", byName.incoming().isEmpty() && byName.orders().isEmpty()
+                && byName.history().isEmpty() && byName.id() == 0 && !byName.hasMore());
+        if (!r.passed()) return r;
+        r = assertTrue("one character finds nothing", call(textOp(Op.SEARCH_ACCOUNTS, "B"), "", EVE).accounts().isEmpty());
+        if (!r.passed()) return r;
+        r = assertTrue("capped", call(textOp(Op.SEARCH_ACCOUNTS, "00"), "", EVE).accounts().size() <= PaymentRequest.MAX_SEARCH_RESULTS);
+        if (!r.passed()) return r;
+        return assertEquals("untrusted slave", PaymentResult.NO_PERMISSION, call(textOp(Op.SEARCH_ACCOUNTS, "B329RA"), UNTRUSTED, EVE).result());
     }
 
     private static Input textOp(Op op, String text) {

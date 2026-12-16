@@ -1,5 +1,6 @@
 package net.kroia.banksystem.networking.general;
 
+import net.kroia.banksystem.api.bankaccount.IServerBankAccount;
 import net.kroia.banksystem.api.bankaccount.ISyncServerBankAccount;
 import net.kroia.banksystem.api.bankmanager.ISyncServerBankManager;
 import net.kroia.banksystem.api.ledger.LedgerType;
@@ -43,7 +44,7 @@ import java.util.concurrent.CompletableFuture;
  *       (WITHDRAW to send / orders / cancel, DEPOSIT to accept / deny); SET_AUTO_ACCEPT needs MANAGE here.</li>
  *   <li>LIST, HISTORY: members of the account, or a BankSystem admin ({@link #canReadAccount}: no admin shortcut
  *       through an untrusted slave, members still read, like BalanceHistoryRequest). Others get {@code NO_PERMISSION}.</li>
- *   <li>RESOLVE, RESOLVE_PLAYER, LIST_COMPANIES: refused from an untrusted slave (they would let it scan the
+ *   <li>RESOLVE, RESOLVE_PLAYER, LIST_COMPANIES, SEARCH_ACCOUNTS (BS-340): refused from an untrusted slave (they would let it scan the
  *       account space); otherwise open to every player. They return only account number + name.</li>
  *   <li>BS-330 card ops. CARD_CREATE, CARD_EDIT, CARD_DELETE, CARD_RESET: mutations as above (untrusted slave refused;
  *       MANAGE on the account or BankSystem admin, checked in {@link PaymentService}). CARD_CHARGE and CARD_STAMP: only from a trusted
@@ -58,6 +59,10 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
 
     public static final int MAX_HISTORY_PAGE = 100;
     public static final int MAX_RESOLVE_TEXT = 64;
+    /** BS-340: SEARCH_ACCOUNTS answers at most this many accounts (hasMore = refine the search). */
+    public static final int MAX_SEARCH_RESULTS = 50;
+    /** BS-340: SEARCH_ACCOUNTS needs at least this many characters, so it cannot dump every account. */
+    public static final int MIN_SEARCH_CHARS = 2;
 
     public enum Op {
         /** accountNr = from, targetNr = to, item, amount. Result PAID / QUEUED / refusal. */
@@ -86,6 +91,12 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
         RESOLVE_PLAYER,
         /** Fills accounts with every company (company name + its account number). */
         LIST_COMPANIES,
+        /**
+         * BS-340 account browser. text = part of an account name, an account number, or a member's player name (all
+         * case-insensitive, at least {@link #MIN_SEARCH_CHARS}). Fills accounts (number + name, sorted by name, at most
+         * {@link #MAX_SEARCH_RESULTS}) + hasMore. Never a balance.
+         */
+        SEARCH_ACCOUNTS,
         /** accountNr, offset, limit (max {@link #MAX_HISTORY_PAGE}). Fills history (TRANSFER rows, newest first) + hasMore. */
         HISTORY,
         /** BS-330. accountNr, id = card id. Fills cards with that one card (used already reset if its period ended). */
@@ -378,7 +389,7 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
                         + (slaveID.isEmpty() ? "" : " via slave " + slaveID));
                 return done(PaymentResult.NO_PERMISSION);
             }
-            case RESOLVE, RESOLVE_PLAYER, LIST_COMPANIES: {
+            case RESOLVE, RESOLVE_PLAYER, LIST_COMPANIES, SEARCH_ACCOUNTS: {
                 if (isBlockedForUntrustedSlave(slaveID)) return done(PaymentResult.NO_PERMISSION);
                 return done(resolve(in, manager));
             }
@@ -520,7 +531,35 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
                 p.itemID(), p.amount(), p.createdAtMillis(), p.sourceOrderId());
     }
 
+    /** BS-340: accounts whose name, number or a member's name contains {@code text}; see {@link Op#SEARCH_ACCOUNTS}. */
+    static Output searchAccounts(String rawText, ISyncServerBankManager manager) {
+        String text = rawText == null ? "" : rawText.trim();
+        if (text.length() > MAX_RESOLVE_TEXT) text = text.substring(0, MAX_RESOLVE_TEXT);
+        if (text.length() < MIN_SEARCH_CHARS) return Output.of(PaymentResult.OK);
+        String q = text.toLowerCase(java.util.Locale.ROOT);
+        List<AccountRef> hits = new ArrayList<>();
+        for (IServerBankAccount acc : manager.getAllBankAccounts()) {
+            boolean match = acc.getAccountName().toLowerCase(java.util.Locale.ROOT).contains(q)
+                    || String.valueOf(acc.getAccountNumber()).contains(q);
+            if (!match) {
+                for (net.kroia.banksystem.banking.clientdata.BankUserData u : acc.getUserData())
+                    if (u.userName.toLowerCase(java.util.Locale.ROOT).contains(q)) { match = true; break; }
+            }
+            if (!match) {
+                net.kroia.banksystem.banking.User owner = acc.getPersonalBankOwner();
+                match = owner != null && owner.getName().toLowerCase(java.util.Locale.ROOT).contains(q);
+            }
+            if (match) hits.add(new AccountRef(acc.getAccountNumber(), acc.getAccountName()));
+        }
+        hits.sort(java.util.Comparator.comparing(AccountRef::name, String.CASE_INSENSITIVE_ORDER)
+                .thenComparingInt(AccountRef::accountNr));
+        boolean more = hits.size() > MAX_SEARCH_RESULTS;
+        List<AccountRef> page = more ? new ArrayList<>(hits.subList(0, MAX_SEARCH_RESULTS)) : hits;
+        return new Output(PaymentResult.OK, 0, false, List.of(), List.of(), List.of(), page, List.of(), more);
+    }
+
     private Output resolve(Input in, ISyncServerBankManager manager) {
+        if (in.op() == Op.SEARCH_ACCOUNTS) return searchAccounts(in.text(), manager);
         List<AccountRef> out = new ArrayList<>();
         String text = in.text() == null ? "" : in.text().trim();
         if (text.length() > MAX_RESOLVE_TEXT) text = text.substring(0, MAX_RESOLVE_TEXT);

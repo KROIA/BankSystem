@@ -9,6 +9,7 @@ import net.kroia.banksystem.minecraft.item.custom.money.MoneyItem;
 import net.kroia.banksystem.networking.BankSystemNetworking;
 import net.kroia.banksystem.networking.general.PaymentRequest;
 import net.kroia.banksystem.networking.general.PaymentRequest.Op;
+import net.kroia.banksystem.screen.uiElements.AccountBrowserPopup;
 import net.kroia.banksystem.screen.uiElements.CompanyPickerPopup;
 import net.kroia.banksystem.screen.uiElements.PlayerPickerPopup;
 import net.kroia.banksystem.util.BankSystemGuiScreen;
@@ -82,6 +83,7 @@ public class TransfersScreen extends BankSystemGuiScreen {
     private final Button pickCompanyButton = new Button(t("pick_company"), this::onPickCompany);
     private final TextBox lookupBox = new TextBox();
     private final Button lookupButton = new Button(t("lookup"), this::onLookup);
+    private final Button browseButton = new Button(t("browse"), this::onBrowse);
     private final Button itemButton = new Button("", this::onPickItem);
     private final ItemView itemIcon = new ItemView();
     private final TextBox amountBox = new TextBox();
@@ -152,6 +154,7 @@ public class TransfersScreen extends BankSystemGuiScreen {
         // ids for the GUI test (TransfersGuiTests)
         targetLabel.setId("transfers_target");
         lookupBox.setId("transfers_lookup");
+        browseButton.setId("transfers_browse");
         itemButton.setId("transfers_item");
         amountBox.setId("transfers_amount");
         submitButton.setId("transfers_submit");
@@ -184,7 +187,7 @@ public class TransfersScreen extends BankSystemGuiScreen {
         ordersLabel.setHoverTooltipSupplier(() -> t("orders_tooltip"));
 
         Frame f = tabFrames[0];
-        for (GuiElement e : new GuiElement[]{stepTargetLabel, orLabel1, orLabel2, stepItemLabel, stepRepeatLabel, targetLabel, pickPlayerButton, pickCompanyButton, lookupBox, lookupButton,
+        for (GuiElement e : new GuiElement[]{stepTargetLabel, orLabel1, orLabel2, stepItemLabel, stepRepeatLabel, targetLabel, pickPlayerButton, pickCompanyButton, lookupBox, lookupButton, browseButton,
                 itemButton, amountBox, repeatCheckBox, customMinutesBox, foreverCheckBox, runsBox, submitButton,
                 cancelEditButton})
             f.addChild(e);
@@ -376,6 +379,10 @@ public class TransfersScreen extends BankSystemGuiScreen {
         switchScreen(new CompanyPickerPopup(this, c -> setTarget(c.accountNr(), c.name())));
     }
 
+    private void onBrowse() {
+        switchScreen(new AccountBrowserPopup(this, a -> setTarget(a.accountNr(), a.name())));
+    }
+
     private void onLookup() {
         BankSystemNetworking.PAYMENT_REQUEST.sendRequestToServer(input(Op.RESOLVE, 0, 0, 0, null, 0, 0, 0, false, lookupBox.getText(), 0, 0))
                 .thenAccept(out -> runLater(() -> applyResolved(out.accounts())));
@@ -496,7 +503,8 @@ public class TransfersScreen extends BankSystemGuiScreen {
         orLabel1.setBounds(pickPlayerButton.getRight() + sp, y, lw(orLabel1), rowH);
         pickCompanyButton.setBounds(orLabel1.getRight() + sp, y, bw(pickCompanyButton), rowH);
         orLabel2.setBounds(pickCompanyButton.getRight() + sp, y, lw(orLabel2), rowH);
-        lookupButton.setBounds(sp + iw - bw(lookupButton), y, bw(lookupButton), rowH);
+        browseButton.setBounds(sp + iw - bw(browseButton), y, bw(browseButton), rowH);
+        lookupButton.setBounds(browseButton.getLeft() - sp - bw(lookupButton), y, bw(lookupButton), rowH);
         int lookupLeft = orLabel2.getRight() + sp;
         lookupBox.setBounds(lookupLeft, y, Math.max(40, lookupButton.getLeft() - sp - lookupLeft), rowH);
         y += rowH + 2;
