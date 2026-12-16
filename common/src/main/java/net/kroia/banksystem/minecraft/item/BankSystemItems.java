@@ -38,7 +38,10 @@ public class BankSystemItems {
         // Force the class to be loaded to initialize static fields
         if(initialized) return;
         initialized = true;
-
+        // BS-328: the 45 bundled share symbols are statically registered layer symbols ("banksystem:<id>").
+        // Admin-added symbols are registered at runtime by ClientSymbolRegistry.
+        net.kroia.modutilities.layered.LayeredLookRegistry.registerSymbols(BankSystemMod.MOD_ID, "share_symbol",
+                net.kroia.banksystem.banking.company.ShareSymbolStore.BUNDLED_IDS);
     }
 
 

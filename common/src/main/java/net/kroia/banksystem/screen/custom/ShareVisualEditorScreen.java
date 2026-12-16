@@ -207,7 +207,9 @@ public class ShareVisualEditorScreen extends BankSystemGuiScreen {
         int fgTint = fgPanel.getEffectiveTint();
 
         AsyncCompanyManager.updateShareVisualsAsync(
-                        companyId, bgSym, bgTint, fgSym, fgTint, selectedBaseTint, displayName, description, caller)
+                        companyId, new ShareVisuals(new ShareVisuals.ShareLayer(bgSym, bgTint),
+                                new ShareVisuals.ShareLayer(fgSym, fgTint), selectedBaseTint, displayName, description).getLook(),
+                        displayName, description, caller)
                 .thenAccept(out -> Minecraft.getInstance().execute(this::closeToParent));
     }
 

@@ -392,8 +392,8 @@ public class DocsScreenshotSuite extends TestSuite {
 
     private void visuals(int companyId, String bg, int bgTint, String fg, int fgTint, int base, String name, String description,
                          UUID self, List<String> notes) {
-        AsyncCompanyManager.UpdateShareVisualsOutput out = await(AsyncCompanyManager.updateShareVisualsAsync(companyId, bg, bgTint,
-                fg, fgTint, base, name, description, self), WAIT_MS);
+        AsyncCompanyManager.UpdateShareVisualsOutput out = await(AsyncCompanyManager.updateShareVisualsAsync(companyId,
+                net.kroia.banksystem.banking.company.ShareVisuals.fromLegacy(bg, bgTint, fg, fgTint, base), name, description, self), WAIT_MS);
         if (out == null || out.resultCode() != AsyncCompanyManager.CODE_OK)
             notes.add("share visuals of " + name + ": " + (out == null ? "no answer" : "code " + out.resultCode()));
     }

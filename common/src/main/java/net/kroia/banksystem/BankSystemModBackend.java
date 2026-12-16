@@ -1203,10 +1203,7 @@ public class BankSystemModBackend implements BankSystemAPI {
                 net.kroia.banksystem.banking.company.ShareVisuals internal =
                         net.kroia.banksystem.client.cache.ShareVisualCache.getVisualsOrPlaceholder(companyId);
                 return new net.kroia.banksystem.api.company.ShareVisuals(
-                        internal.getBgLayer().symbolId(),
-                        internal.getBgLayer().tint(),
-                        internal.getFgLayer().symbolId(),
-                        internal.getFgLayer().tint(),
+                        internal.getLook(),
                         net.minecraft.network.chat.Component.literal(internal.getDisplayName()),
                         net.minecraft.network.chat.Component.literal(internal.getDescription()),
                         net.kroia.banksystem.client.cache.ShareVisualCache.getIssued(companyId),

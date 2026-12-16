@@ -5,6 +5,7 @@ import net.kroia.banksystem.BankSystemMod;
 import net.kroia.banksystem.banking.company.ShareVisuals;
 import net.kroia.banksystem.client.cache.ShareVisualCache;
 import net.kroia.banksystem.util.BankSystemNetworkPacket;
+import net.kroia.modutilities.layered.LayeredLook;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -33,16 +34,12 @@ public class S2CCompanyVisualUpdatePacket extends BankSystemNetworkPacket {
             ResourceLocation.fromNamespaceAndPath(BankSystemMod.MOD_ID, "s2c_company_visual_update")); // mc<=1.21.10
             //Identifier.fromNamespaceAndPath(BankSystemMod.MOD_ID, "s2c_company_visual_update")); // mc>=1.21.11
 
-    // v2.1.0 two-layer wire format.
+    // BS-328 wire format: the layered look as NBT instead of two layers + base tint.
     public static final StreamCodec<RegistryFriendlyByteBuf, S2CCompanyVisualUpdatePacket> STREAM_CODEC =
             StreamCodec.of(
                     (buf, p) -> {
                         buf.writeVarInt(p.companyId);
-                        buf.writeUtf(p.bgSymbolId);
-                        buf.writeInt(p.bgTint);
-                        buf.writeUtf(p.fgSymbolId);
-                        buf.writeInt(p.fgTint);
-                        buf.writeInt(p.baseTint);
+                        ShareVisuals.writeLook(buf, p.look);
                         buf.writeUtf(p.displayName);
                         buf.writeUtf(p.description);
                         buf.writeVarLong(p.totalSharesIssued);
@@ -50,35 +47,23 @@ public class S2CCompanyVisualUpdatePacket extends BankSystemNetworkPacket {
                     },
                     buf -> new S2CCompanyVisualUpdatePacket(
                             buf.readVarInt(),
-                            buf.readUtf(), buf.readInt(),
-                            buf.readUtf(), buf.readInt(),
-                            buf.readInt(),
+                            ShareVisuals.readLook(buf),
                             buf.readUtf(), buf.readUtf(),
                             buf.readVarLong(), buf.readVarLong()));
 
     private final int companyId;
-    private final String bgSymbolId;
-    private final int bgTint;
-    private final String fgSymbolId;
-    private final int fgTint;
-    private final int baseTint;
+    private final LayeredLook look;
     private final String displayName;
     private final String description;
     private final long totalSharesIssued;
     private final long maxSupply;
 
     public S2CCompanyVisualUpdatePacket(int companyId,
-                                        String bgSymbolId, int bgTint,
-                                        String fgSymbolId, int fgTint,
-                                        int baseTint,
+                                        LayeredLook look,
                                         String displayName, String description,
                                         long totalSharesIssued, long maxSupply) {
         this.companyId = companyId;
-        this.bgSymbolId = bgSymbolId == null ? "" : bgSymbolId;
-        this.bgTint = bgTint;
-        this.fgSymbolId = fgSymbolId == null ? "" : fgSymbolId;
-        this.fgTint = fgTint;
-        this.baseTint = baseTint;
+        this.look = look == null ? LayeredLook.EMPTY : look;
         this.displayName = displayName == null ? "" : displayName;
         this.description = description == null ? "" : description;
         this.totalSharesIssued = totalSharesIssued;
@@ -88,11 +73,7 @@ public class S2CCompanyVisualUpdatePacket extends BankSystemNetworkPacket {
     public S2CCompanyVisualUpdatePacket(int companyId, ShareVisuals visuals,
                                         long totalSharesIssued, long maxSupply) {
         this(companyId,
-                visuals != null ? visuals.getBgLayer().symbolId() : "",
-                visuals != null ? visuals.getBgLayer().tint() : 0xFFFFFFFF,
-                visuals != null ? visuals.getFgLayer().symbolId() : "",
-                visuals != null ? visuals.getFgLayer().tint() : 0xFFFFFFFF,
-                visuals != null ? visuals.getBaseTint() : 0xFFFFFFFF,
+                visuals != null ? visuals.getLook() : LayeredLook.EMPTY,
                 visuals != null ? visuals.getDisplayName() : "",
                 visuals != null ? visuals.getDescription() : "",
                 totalSharesIssued, maxSupply);
@@ -153,10 +134,7 @@ public class S2CCompanyVisualUpdatePacket extends BankSystemNetworkPacket {
     @Override
     public void handleOnClient(NetworkManager.PacketContext context) {
         ShareVisualCache.put(companyId,
-                new ShareVisuals(
-                        new ShareVisuals.ShareLayer(bgSymbolId, bgTint),
-                        new ShareVisuals.ShareLayer(fgSymbolId, fgTint),
-                        baseTint, displayName, description),
+                new ShareVisuals(look, displayName, description),
                 totalSharesIssued, maxSupply);
     }
 }

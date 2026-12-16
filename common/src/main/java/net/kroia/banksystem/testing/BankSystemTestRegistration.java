@@ -130,6 +130,8 @@ public class BankSystemTestRegistration {
         // Task #45 (v2.1.0) — recurring payouts (schedule mutation, NBT roundtrip, cascade-strip).
         TestRegistry.register(new net.kroia.banksystem.testing.tests.PayoutManagerTests());
         TestRegistry.register(new net.kroia.banksystem.testing.tests.ShareSymbolStoreTests()); // BS-294
+        TestRegistry.register(new net.kroia.banksystem.testing.tests.ShareVisualsMigrationTests()); // BS-328
+        TestRegistry.register(new net.kroia.banksystem.testing.tests.ShareLayeredLookTests()); // BS-328
         // Task #48 (v2.1.0) — share ItemID volatility guard (distinct companies, distinct ItemIDs).
         TestRegistry.register(new net.kroia.banksystem.testing.tests.CompanyShareItemIDTests());
         // Task #51 (v2.1.0) — CompanyManagementScreen construct-smoke (client-only; skips on servers).
