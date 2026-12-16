@@ -57,12 +57,12 @@ public class SlaveCompanyMirrorTests extends TestSuite {
         return new S2CCompanyVisualBulkPacket.Entry(
                 id, ShareVisuals.fromLegacy("", 0xFF00FF00, "leaf", 0xFFFFFFFF, 0xFFFFFFFF), "Green Corp", "Sustainable widgets",
                 123L, 1000L, "GreenCorp", "internal desc", 4242,
-                List.of("Alex", "Bob"), 3);
+                List.of("FounderA", "FounderB"), 3);
     }
 
     private TestResult testListAllVisualsCodec() {
         AsyncCompanyManager.ListAllVisualsOutput src =
-                new AsyncCompanyManager.ListAllVisualsOutput(List.of(sample(1), sample(2)));
+                new AsyncCompanyManager.ListAllVisualsOutput(List.of(sample(1), sampleWith(2, fourLayers()))); // white card + coloured card
         RegistryFriendlyByteBuf buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), null);
         try {
             AsyncCompanyManager.ListAllVisualsOutput.STREAM_CODEC.encode(buf, src);
@@ -70,7 +70,8 @@ public class SlaveCompanyMirrorTests extends TestSuite {
                     AsyncCompanyManager.ListAllVisualsOutput.STREAM_CODEC.decode(buf);
             if (dec.entries().size() != 2) return fail("Expected 2, got " + dec.entries().size());
             if (dec.entries().get(0).companyId() != 1) return fail("cid[0] mismatch");
-            if (!sample(2).look().equals(dec.entries().get(1).look())) return fail("look[1] mismatch");
+            if (!sample(1).look().equals(dec.entries().get(0).look())) return fail("look[0] (white card) mismatch");
+            if (!fourLayers().equals(dec.entries().get(1).look())) return fail("look[1] (coloured card) mismatch");
             if (dec.entries().get(0).founderNames().size() != 2) return fail("founders size");
             return pass("ListAllVisualsOutput round-trip OK.");
         } finally {

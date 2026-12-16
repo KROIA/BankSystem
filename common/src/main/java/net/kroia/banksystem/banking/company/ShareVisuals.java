@@ -105,13 +105,17 @@ public final class ShareVisuals {
 
     /** Network form of a look: its persistent codec as NBT (bounded: 4 layers, 64 character ids). */
     public static void writeLook(FriendlyByteBuf buf, LayeredLook look) {
-        buf.writeNbt(LayeredLook.CODEC.encodeStart(NbtOps.INSTANCE, look != null ? look : LayeredLook.EMPTY)
+        // readNbt accepts only a compound, but the codec writes a white-card look as a plain list: wrap it.
+        CompoundTag wrap = new CompoundTag();
+        wrap.put("l", LayeredLook.CODEC.encodeStart(NbtOps.INSTANCE, look != null ? look : LayeredLook.EMPTY)
                 .result().orElseGet(net.minecraft.nbt.ListTag::new));
+        buf.writeNbt(wrap);
     }
 
     /** Reads {@link #writeLook}; an unreadable look gives {@link LayeredLook#EMPTY}. */
     public static LayeredLook readLook(FriendlyByteBuf buf) {
-        Tag t = buf.readNbt();
+        CompoundTag wrap = buf.readNbt();
+        Tag t = wrap == null ? null : wrap.get("l");
         return t == null ? LayeredLook.EMPTY : LayeredLook.CODEC.parse(NbtOps.INSTANCE, t).result().orElse(LayeredLook.EMPTY);
     }
 
