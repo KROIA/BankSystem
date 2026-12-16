@@ -1067,6 +1067,8 @@
   "gui.banksystem.bank_account_management_screen.card_reset_used": "Verbrauch zurücksetzen",
   "gui.banksystem.bank_account_management_screen.card_reset_tooltip": "Setzt die verbrauchte Menge jedes Items auf null zurück.",
   "gui.banksystem.bank_account_management_screen.card_delete": "Löschen",
+  "gui.banksystem.bank_account_management_screen.card_expand_tooltip": "Zeigt oder verbirgt die verbrauchte Menge jedes Items dieser Karte.",
+  "gui.banksystem.bank_account_management_screen.card_settings": "Einstellungen",
   "gui.banksystem.bank_account_management_screen.card_delete_title": "Karte %s löschen?",
   "gui.banksystem.bank_account_management_screen.card_delete_message": "Jede Kopie dieser Karte funktioniert nicht mehr. Das kann nicht rückgängig gemacht werden."
 }

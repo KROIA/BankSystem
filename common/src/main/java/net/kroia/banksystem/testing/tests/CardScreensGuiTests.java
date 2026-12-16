@@ -5,6 +5,7 @@ import net.kroia.banksystem.minecraft.component.CardRef;
 import net.kroia.banksystem.minecraft.item.custom.card.StampedCardItem;
 import net.kroia.banksystem.screen.custom.BankAccountManagementScreen;
 import net.kroia.banksystem.screen.custom.CardInfoScreen;
+import net.kroia.banksystem.screen.custom.CardSettingsScreen;
 import net.kroia.banksystem.screen.uiElements.AskPopupScreen;
 import net.kroia.banksystem.testing.BankSystemTestCategories;
 import net.kroia.banksystem.testing.CardScreensGuiFixtureRequest;
@@ -65,6 +66,7 @@ public class CardScreensGuiTests extends TestSuite {
         addTest("card_tooltip_has_account_and_id_only", this::tooltip);
         addTest("management_card_list_shows_the_card", this::listShows);
         addTest("management_disable_enable_reset_delete", this::manage);
+        addTest("management_card_settings_edit_limit", this::settingsEditLimit);
         addTest("management_layout_scale_2_and_3", this::managementLayout);
     }
 
@@ -291,6 +293,29 @@ public class CardScreensGuiTests extends TestSuite {
         Gui.click(waitFor(n -> AskPopupScreen.YES.getString().equals(n.text()), "popup yes"));
         Output gone = waitState(o -> !o.exists());
         return assertTrue("card deleted (state " + gone + ")", !gone.exists() && gone.cards() == 0);
+    }
+
+    /** BS-344: Settings button of a card row opens the settings screen; a changed limit is saved and shown in the row. */
+    private TestResult settingsEditLimit() {
+        if (skipsHere()) return skip("untrusted slave or master down");
+        Output fx = fixture(Op.PREPARE, 0, 0, 0);
+        if (fx.account() == 0) return fail("fixture not prepared");
+        openManagement(fx.account());
+        int id = fx.card();
+        Gui.click(byId("card_settings_" + id));
+        Gui.waitForScreen(CardSettingsScreen.class, 20);
+        long newLimit = CardScreensGuiFixtureRequest.LIMIT / 4;
+        GuiNode box = byId("card_limit_0");
+        Gui.onClient(() -> ((net.kroia.modutilities.gui.elements.TextBox) box.handle())
+                .setText(String.format("%d.%02d", newLimit / 100, newLimit % 100)));
+        Gui.click(byId("card_save"));
+        Gui.waitTicks(10);
+        Gui.click(byId("card_done"));
+        Gui.waitForScreen(BankAccountManagementScreen.class, 20);
+        Gui.click(byId("card_expand_" + id));
+        String want = MoneyFormat.format(newLimit);
+        GuiNode label = waitFor(n -> ("card_item_limit_" + id + "_0").equals(n.name()) && n.text().contains(want), "limit label with " + want);
+        return pass("row shows the new limit: " + label.text());
     }
 
     private TestResult managementLayout() {

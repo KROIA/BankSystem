@@ -1067,6 +1067,8 @@
   "gui.banksystem.bank_account_management_screen.card_reset_used": "Reset used",
   "gui.banksystem.bank_account_management_screen.card_reset_tooltip": "Sets the used amount of every item back to zero.",
   "gui.banksystem.bank_account_management_screen.card_delete": "Delete",
+  "gui.banksystem.bank_account_management_screen.card_expand_tooltip": "Shows or hides the used amount of every item of this card.",
+  "gui.banksystem.bank_account_management_screen.card_settings": "Settings",
   "gui.banksystem.bank_account_management_screen.card_delete_title": "Delete card %s?",
   "gui.banksystem.bank_account_management_screen.card_delete_message": "Every copy of this card stops working. This cannot be undone."
 }

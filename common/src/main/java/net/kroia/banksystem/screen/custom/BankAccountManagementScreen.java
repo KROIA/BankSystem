@@ -75,6 +75,8 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
     private static final Component CARD_OFF = Component.translatable(PREFIX+"card_off");
     private static final Component CARD_ENABLE = Component.translatable(PREFIX+"card_enable");
     private static final Component CARD_DISABLE = Component.translatable(PREFIX+"card_disable");
+    private static final Component CARD_EXPAND_TOOLTIP = Component.translatable(PREFIX+"card_expand_tooltip");
+    private static final Component CARD_SETTINGS_BUTTON = Component.translatable(PREFIX+"card_settings");
     private static final Component CARD_RESET_USED = Component.translatable(PREFIX+"card_reset_used");
     private static final Component CARD_RESET_TOOLTIP = Component.translatable(PREFIX+"card_reset_tooltip");
     private static final Component CARD_DELETE_BUTTON = Component.translatable(PREFIX+"card_delete");
@@ -162,6 +164,8 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
     private int cardsGen = 0;
     /** BS-341: card ids whose row is expanded (kept over reloads). */
     private final Set<Integer> expandedCards = new HashSet<>();
+    /** BS-344: last account data, for the member list of the card settings screen. */
+    private BankAccountData accountData;
 
     private int lastTickCount = 0;
     private int cardTickCount = 0;
@@ -665,6 +669,17 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
                 false, "", 0, 0, new PaymentRequest.CardEdit(c.name(), c.tint(), !c.enabled(), users, limits, c.periodMs(), c.onlyListed())));
     }
 
+    /** BS-344: opens the settings of one card; Back / Done returns here and reloads the rows. */
+    private void onCardSettings(PaymentRequest.CardView c) {
+        Map<UUID, String> members = new LinkedHashMap<>();
+        if (accountData != null) {
+            if (accountData.personalBankOwnerData != null)
+                members.put(accountData.personalBankOwnerData.userUUID(), accountData.personalBankOwnerData.userName());
+            for (BankUserData u : accountData.users.values()) members.putIfAbsent(u.userUUID, u.userName);
+        }
+        net.kroia.modutilities.gui.client.ClientCompat.setScreen(new CardSettingsScreen(this, c, members, this::loadCards));
+    }
+
     private void onCardReset(PaymentRequest.CardView c) {
         sendCardOp(new PaymentRequest.Input(PaymentRequest.Op.CARD_RESET, accountNumber, 0, c.cardId(), ItemID.INVALID_ID, 0, 0, 0,
                 false, "", 0, 0));
@@ -701,7 +716,7 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
         private final Label nameLabel;
         private final Label stateLabel;
         private final CardUsageBar bar = new CardUsageBar();
-        private final Button toggleButton, resetButton, deleteButton;
+        private final Button toggleButton, resetButton, deleteButton, settingsButton;
         private final List<ItemView> itemIcons = new ArrayList<>();
         private final List<CardUsageBar> itemBars = new ArrayList<>();
         private final List<Label> itemLimits = new ArrayList<>();
@@ -715,6 +730,7 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
             setEnableOutline(true);
             expandButton = new Button(expandedCards.contains(c.cardId()) ? "-" : "+", this::toggleExpanded);
             expandButton.setId("card_expand_" + c.cardId());
+            expandButton.setHoverTooltipSupplier(CARD_EXPAND_TOOLTIP::getString);
             swatch.setBackgroundColor(0xFF000000 | (c.tint() & 0xFFFFFF));
             swatch.setEnableBackground(true);
             swatch.setOutlineColor(0xFFDDDDDD);
@@ -759,6 +775,8 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
                 addChild(limit);
             }
             if (canManage) {
+                settingsButton = new Button(CARD_SETTINGS_BUTTON.getString(), () -> onCardSettings(c));
+                settingsButton.setId("card_settings_" + c.cardId());
                 toggleButton = new Button((c.enabled() ? CARD_DISABLE : CARD_ENABLE).getString(), () -> onCardToggle(c));
                 resetButton = new Button(CARD_RESET_USED.getString(), () -> onCardReset(c));
                 resetButton.setHoverTooltipSupplier(CARD_RESET_TOOLTIP::getString);
@@ -766,12 +784,13 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
                 toggleButton.setId("card_toggle_" + c.cardId());
                 resetButton.setId("card_reset_" + c.cardId());
                 deleteButton.setId("card_delete_" + c.cardId());
+                addChild(settingsButton);
                 addChild(toggleButton);
                 addChild(resetButton);
                 addChild(deleteButton);
-                if (!canEdit()) lockForUntrusted(toggleButton, resetButton, deleteButton);
+                if (!canEdit()) lockForUntrusted(settingsButton, toggleButton, resetButton, deleteButton);
             } else {
-                toggleButton = resetButton = deleteButton = null;
+                toggleButton = resetButton = deleteButton = settingsButton = null;
             }
             showItems(expandedCards.contains(c.cardId()));
             setHeight(cardRowHeight(c));
@@ -807,7 +826,7 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
             nameLabel.setBounds(PAD + 32, PAD, Math.max(0, w - stateW - 32), 16);
             int x = PAD + w;
             if (deleteButton != null) {
-                for (Button b : new Button[]{deleteButton, resetButton, toggleButton}) {
+                for (Button b : new Button[]{deleteButton, resetButton, toggleButton, settingsButton}) {
                     int bw = getTextWidth(b.getText()) + 10;
                     x -= bw;
                     b.setBounds(x, PAD + 17, bw, 16);
@@ -1163,6 +1182,7 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
             return;
         }
 
+        this.accountData = bankAccountData;
         this.canManage = isAdminMode || bankAccountData.hasPermission(getThisPlayerUUID(), BankPermission.MANAGE);
         this.personalBankOwnerData = bankAccountData.personalBankOwnerData;
         this.bankAccountName = bankAccountData.accountName;

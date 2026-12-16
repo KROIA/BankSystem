@@ -1067,6 +1067,8 @@
   "gui.banksystem.bank_account_management_screen.card_reset_used": "重置已用",
   "gui.banksystem.bank_account_management_screen.card_reset_tooltip": "将每种物品的已用数量重置为零。",
   "gui.banksystem.bank_account_management_screen.card_delete": "删除",
+  "gui.banksystem.bank_account_management_screen.card_expand_tooltip": "显示或隐藏此卡每种物品的已用数量。",
+  "gui.banksystem.bank_account_management_screen.card_settings": "设置",
   "gui.banksystem.bank_account_management_screen.card_delete_title": "删除卡 %s?",
   "gui.banksystem.bank_account_management_screen.card_delete_message": "此卡的所有副本都将失效。此操作无法撤销。"
 }

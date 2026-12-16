@@ -1067,6 +1067,8 @@
   "gui.banksystem.bank_account_management_screen.card_reset_used": "Verbruuch zruggsetze",
   "gui.banksystem.bank_account_management_screen.card_reset_tooltip": "Setzt d verbruchti Mängi vo jedem Item uf null zrugg.",
   "gui.banksystem.bank_account_management_screen.card_delete": "Lösche",
+  "gui.banksystem.bank_account_management_screen.card_expand_tooltip": "Zeigt oder versteckt die verbruchti Mängi vo jedem Item vo dere Charte.",
+  "gui.banksystem.bank_account_management_screen.card_settings": "Iistellige",
   "gui.banksystem.bank_account_management_screen.card_delete_title": "Charte %s lösche?",
   "gui.banksystem.bank_account_management_screen.card_delete_message": "Jedi Kopie vo dere Charte funktioniert nüme. Das cha nöd rückgängig gmacht wärde."
 }

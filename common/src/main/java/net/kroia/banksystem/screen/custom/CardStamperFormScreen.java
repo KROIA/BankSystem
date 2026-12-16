@@ -10,6 +10,7 @@ import net.kroia.banksystem.banking.payment.PaymentResult;
 import net.kroia.banksystem.networking.BankSystemNetworking;
 import net.kroia.banksystem.networking.general.PaymentRequest;
 import net.kroia.banksystem.networking.general.PaymentRequest.Op;
+import net.kroia.banksystem.screen.uiElements.CardSettingsElement;
 import net.kroia.banksystem.util.BankSystemGuiScreen;
 import net.kroia.banksystem.util.BankSystemTextMessages;
 import net.kroia.banksystem.util.ItemID;
@@ -50,12 +51,6 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
     private static final int SELECTED_COLOR = 0xFF3A7BD5;
     private static final int OK_COLOR = 0xFF55FF55;
     private static final int ERROR_COLOR = 0xFFFF6655;
-    private static final int[] PALETTE = {0xFFFFFF, 0xD8D8D8, 0x808080, 0x1D1D21, 0x835432, 0xB02E26, 0xF9801D, 0xFED83D,
-            0x80C71F, 0x5E7C16, 0x169C9C, 0x3AB3DA, 0x3C44AA, 0x8932B8, 0xC74EBD, 0xF38BAA};
-    private static final long[] PERIODS = {CardSpec.PERIOD_NEVER, CardSpec.PERIOD_HOUR, CardSpec.PERIOD_DAY,
-            CardSpec.PERIOD_WEEK, CardSpec.PERIOD_MONTH};
-    private static final String[] PERIOD_KEYS = {"period_never", "period_hour", "period_day", "period_week", "period_month"};
-
     private static String t(String key) {
         return Component.translatable(PREFIX + key).getString();
     }
@@ -76,18 +71,8 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
     private final Button newCardButton = new Button(t("new_card"), this::startNew);
 
     // right column
-    private final Label nameLabel = new Label(t("name"));
-    private final TextBox nameBox = new TextBox();
-    private final Label tintLabel = new Label(t("tint"));
-    private final EmptyButton[] swatches = new EmptyButton[PALETTE.length];
-    private final Label periodLabel = new Label(t("period"));
-    private final Button[] periodButtons = new Button[PERIODS.length];
-    private final Label usersLabel = new Label(t("users"));
-    private final VerticalListView userList = newList();
-    private final Label limitsLabel = new Label(t("limits"));
-    private final Button addItemButton = new Button(t("add_item"), this::onAddItem);
-    private final CheckBox onlyListedBox = new CheckBox(t("only_listed"));
-    private final VerticalListView limitList = newList();
+    private final CardSettingsElement settings = new CardSettingsElement(this, m -> status(false, m),
+            () -> updateLayout(getGui()));
     private final Button saveButton = new Button(t("save"), this::onSave);
     private final Button doneButton = new Button(t("done"), this::onClose);
 
@@ -95,11 +80,6 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
     private final List<BankAccountData> accounts = new ArrayList<>();
     private BankAccountData account;
     private int cardId = 0; // 0 = new card
-    private int tint = PALETTE[0];
-    private int periodIdx = 0;
-    private boolean enabled = true;
-    private final Map<UUID, CheckBox> userBoxes = new LinkedHashMap<>();
-    private final List<LimitRow> limitRows = new ArrayList<>();
     private int cardsGen = 0;
     /** Admins see every account (the server answers the full account map to admins only). */
     private volatile boolean adminView = false;
@@ -126,38 +106,13 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
         closeButton.setPressedColor(0xFFde2b10);
         closeButton.setOutlineColor(0xFFde2510);
 
-        nameBox.setId("card_name");
-        nameBox.setMaxChars(PaymentServiceLimits.MAX_NAME);
-        nameBox.setText("");
-        onlyListedBox.setId("card_only_listed");
-        onlyListedBox.setChecked(true);
-        onlyListedBox.setHoverTooltipSupplier(() -> t("only_listed_tooltip"));
         saveButton.setId("card_save");
         doneButton.setId("card_done");
-        addItemButton.setId("card_add_item");
-        for (int i = 0; i < PALETTE.length; i++) {
-            final int color = PALETTE[i];
-            swatches[i] = new EmptyButton(() -> { tint = color; refreshSwatches(); });
-            swatches[i].setHoverTooltipSupplier(() -> String.format("#%06X", color));
-        }
-        for (int i = 0; i < PERIODS.length; i++) {
-            final int idx = i;
-            periodButtons[i] = new Button(t(PERIOD_KEYS[i]), () -> { periodIdx = idx; refreshPeriods(); });
-        }
         accountLabel.setHoverTooltipSupplier(() -> t("account_tooltip"));
-        usersLabel.setHoverTooltipSupplier(() -> t("users_tooltip"));
-        limitsLabel.setHoverTooltipSupplier(() -> t("limits_tooltip"));
-        periodLabel.setHoverTooltipSupplier(() -> t("period_tooltip"));
-
         for (GuiElement e : new GuiElement[]{titleLabel, closeButton, statusLabel, accountLabel, accountList, cardsLabel,
-                cardList, newCardButton, nameLabel, nameBox, tintLabel, periodLabel, usersLabel, userList, limitsLabel,
-                addItemButton, onlyListedBox, limitList, saveButton, doneButton})
+                cardList, newCardButton, settings, saveButton, doneButton})
             addElement(e);
-        for (EmptyButton b : swatches) addElement(b);
-        for (Button b : periodButtons) addElement(b);
 
-        refreshSwatches();
-        refreshPeriods();
         refreshButtons();
         // own accounts, plus (admins only: the server sends the full account map to admins alone) every account
         getBankManager().getBankAccountsDataAsync(getThisPlayerUUID())
@@ -176,35 +131,18 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
         getBankManager().isServerTrustedAsync().thenAccept(t -> untrusted = !Boolean.TRUE.equals(t));
     }
 
-    /** Server-side name limit, mirrored for the text box. */
-    private static final class PaymentServiceLimits {
-        static final int MAX_NAME = net.kroia.banksystem.banking.payment.PaymentService.MAX_CARD_NAME;
-    }
-
     // ---- state read by CardStamperScreen ------------------------------------------------------------------------
 
     public int accountNr() { return account == null ? 0 : account.accountNumber; }
     public String accountName() { return account == null ? "" : account.accountName; }
     /** 0 = a new card; else the loaded existing card. */
     public int cardId() { return cardId; }
-    public int tint() { return tint & 0xFFFFFF; }
-    public String cardName() { return nameBox.getText().trim(); }
+    public int tint() { return settings.tint(); }
+    public String cardName() { return settings.cardName(); }
 
     /** The form as a request payload; null (with a status text) when a limit amount is unreadable. */
     public PaymentRequest.CardEdit toEdit() {
-        List<CardSpec.ItemLimit> limits = new ArrayList<>();
-        for (LimitRow r : limitRows) {
-            long raw = MoneyFormat.parseToRaw(r.amountBox.getText());
-            if (raw <= 0) {
-                status(false, t("bad_limit") + " " + net.kroia.banksystem.util.ItemDisplayName.of(r.item));
-                return null;
-            }
-            limits.add(new CardSpec.ItemLimit(r.item, raw, 0L));
-        }
-        List<UUID> users = new ArrayList<>();
-        for (Map.Entry<UUID, CheckBox> e : userBoxes.entrySet())
-            if (e.getValue().isChecked()) users.add(e.getKey());
-        return new PaymentRequest.CardEdit(cardName(), tint(), enabled, users, limits, PERIODS[periodIdx], onlyListedBox.isChecked());
+        return settings.toEdit();
     }
 
     /** Settings of nothing: what a link stamp sends (the server ignores it). */
@@ -214,8 +152,7 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
 
     /** Loads an existing card (copy slot): switches to its account first if needed. */
     public void loadCard(int accountNr, int id, int slotTint) {
-        tint = slotTint & 0xFFFFFF;
-        refreshSwatches();
+        settings.setTint(slotTint);
         if (account != null && account.accountNumber == accountNr) {
             requestCard(id);
             return;
@@ -234,15 +171,7 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
     public void startNew() {
         cardId = 0;
         pendingCardId = 0;
-        enabled = true;
-        onlyListedBox.setChecked(true);
-        nameBox.setText("");
-        periodIdx = 0;
-        refreshPeriods();
-        for (CheckBox c : userBoxes.values()) c.setChecked(false);
-        setSelfChecked(true);
-        limitRows.clear();
-        limitList.removeChilds();
+        settings.reset(getThisPlayerUUID());
         refreshButtons();
         updateLayout(getGui());
     }
@@ -283,29 +212,13 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
         for (GuiElement e : accountList.getChilds())
             if (e instanceof AccountRowButton b) setButtonColor(b, b.data.accountNumber == a.accountNumber ? SELECTED_COLOR : 0);
         // members as check boxes; the player starts checked
-        Set<UUID> keep = new HashSet<>();
-        for (Map.Entry<UUID, CheckBox> e : userBoxes.entrySet()) if (e.getValue().isChecked()) keep.add(e.getKey());
-        userBoxes.clear();
-        userList.removeChilds();
         Map<UUID, String> members = new java.util.LinkedHashMap<>();
         if (a.personalBankOwnerData != null) members.put(a.personalBankOwnerData.userUUID(), a.personalBankOwnerData.userName());
         for (BankUserData u : a.users.values()) members.putIfAbsent(u.userUUID, u.userName);
-        for (Map.Entry<UUID, String> m : members.entrySet()) {
-            CheckBox c = new CheckBox(m.getValue());
-            c.setId("card_user_" + m.getKey());
-            c.setHeight(15);
-            c.setChecked(changed ? m.getKey().equals(getThisPlayerUUID()) : keep.contains(m.getKey()));
-            userBoxes.put(m.getKey(), c);
-            userList.addChild(c);
-        }
+        settings.setMembers(members, !changed, getThisPlayerUUID());
         refreshCards();
         refreshButtons();
         updateLayout(getGui());
-    }
-
-    private void setSelfChecked(boolean v) {
-        CheckBox c = userBoxes.get(getThisPlayerUUID());
-        if (c != null) c.setChecked(v);
     }
 
     /** Reloads the account's card list; loads {@link #pendingCardId} when set. */
@@ -320,7 +233,7 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
                     if (out.result() != PaymentResult.OK) { showResult(out.result()); return; }
                     for (PaymentRequest.CardView c : out.cards()) {
                         Button b = new Button(c.name().isEmpty() ? "#" + c.cardId() : c.name() + " (#" + c.cardId() + ")",
-                                () -> { tint = c.tint(); apply(c); }); // picked in the list: its own color, not the form's old one
+                                () -> { settings.setTint(c.tint()); apply(c); }); // picked in the list: its own color, not the form's old one
                         b.setId("card_pick_" + c.cardId());
                         b.setHeight(18);
                         cardList.addChild(b);
@@ -350,87 +263,11 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
     /** Puts an existing card into the form (edit / link mode). */
     private void apply(PaymentRequest.CardView c) {
         cardId = c.cardId();
-        enabled = c.enabled();
-        onlyListedBox.setChecked(c.onlyListed());
-        nameBox.setText(c.name());
         // the stamped copy keeps the tint chosen in the stamper (or the slot); the palette starts at the card's own
-        if (account == null || tint == PALETTE[0]) tint = c.tint();
-        refreshSwatches();
-        periodIdx = 0;
-        for (int i = 0; i < PERIODS.length; i++) if (PERIODS[i] == c.periodMs()) periodIdx = i;
-        refreshPeriods();
-        Set<UUID> users = new HashSet<>();
-        for (PaymentRequest.CardUser u : c.users()) users.add(u.uuid());
-        for (Map.Entry<UUID, CheckBox> e : userBoxes.entrySet()) e.getValue().setChecked(users.contains(e.getKey()));
-        limitRows.clear();
-        limitList.removeChilds();
-        for (PaymentRequest.CardLimitView l : c.limits()) addLimit(l.item(), l.limit());
+        settings.apply(c, account == null || settings.tint() == CardSettingsElement.PALETTE[0] ? c.tint() : settings.tint());
         refreshButtons();
         status(true, t("loaded") + " #" + c.cardId());
         updateLayout(getGui());
-    }
-
-    // ---- limits -------------------------------------------------------------------------------------------------
-
-    private void onAddItem() {
-        ItemSelectionScreen picker = new ItemSelectionScreen(this, stack -> {
-            ItemID id = ItemID.of(stack);
-            if (id.getShort() == ItemID.INVALID_ID.getShort()) { status(false, t("bad_item")); return; }
-            for (LimitRow r : limitRows) if (r.item.equals(id)) return;
-            addLimit(id, BankSystemModSettings.ITEM_FRACTION_SCALE_FACTOR);
-            updateLayout(getGui());
-        });
-        picker.sortItems();
-        net.kroia.modutilities.gui.client.ClientCompat.setScreen(picker);
-    }
-
-    private void addLimit(ItemID id, long raw) {
-        LimitRow row = new LimitRow(id, raw);
-        limitRows.add(row);
-        limitList.addChild(row);
-    }
-
-    private class LimitRow extends GuiElement {
-        final ItemID item;
-        final ItemView icon;
-        final Label name;
-        final TextBox amountBox = new TextBox();
-        final Button remove;
-
-        LimitRow(ItemID item, long raw) {
-            super();
-            this.item = item;
-            setHeight(20);
-            icon = new ItemView(item.getStack());
-            icon.setShowCount(false);
-            name = new Label(net.kroia.banksystem.util.ItemDisplayName.of(item));
-            name.setEllipsisEnabled(true);
-            amountBox.setMatchRegex(TextBox.createRegex_onlyNumerical(true, false, 12, 2));
-            amountBox.setText(String.format("%d.%02d", raw / BankSystemModSettings.ITEM_FRACTION_SCALE_FACTOR,
-                    raw % BankSystemModSettings.ITEM_FRACTION_SCALE_FACTOR));
-            amountBox.setHoverTooltipSupplier(() -> t("limit_tooltip"));
-            remove = new Button(t("remove"), () -> {
-                limitRows.remove(this);
-                limitList.removeChild(this);
-                updateLayout(getGui());
-            });
-            addChild(icon);
-            addChild(name);
-            addChild(amountBox);
-            addChild(remove);
-        }
-
-        @Override
-        protected void render() {}
-
-        @Override
-        protected void layoutChanged() {
-            int rw = remove.getTextWidth(remove.getText()) + 12;
-            remove.setBounds(getWidth() - rw, 0, rw, getHeight());
-            amountBox.setBounds(remove.getLeft() - 2 - 70, 0, 70, getHeight());
-            icon.setBounds(0, 2, 16, 16);
-            name.setBounds(18, 0, Math.max(0, amountBox.getLeft() - 20), getHeight());
-        }
     }
 
     // ---- actions ------------------------------------------------------------------------------------------------
@@ -466,18 +303,6 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
     private void status(boolean ok, String text) {
         statusLabel.setText(text);
         statusLabel.setTextColor(ok ? OK_COLOR : ERROR_COLOR);
-    }
-
-    private void refreshSwatches() {
-        for (int i = 0; i < swatches.length; i++) {
-            boolean sel = PALETTE[i] == (tint & 0xFFFFFF);
-            setButtonColor(swatches[i], 0xFF000000 | PALETTE[i]);
-            swatches[i].setOutlineColor(sel ? 0xFFFFFFFF : 0xFF000000);
-        }
-    }
-
-    private void refreshPeriods() {
-        for (int i = 0; i < periodButtons.length; i++) setButtonColor(periodButtons[i], i == periodIdx ? SELECTED_COLOR : 0);
     }
 
     private void refreshButtons() {
@@ -525,35 +350,8 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
         // right column
         int rx = p + lw + sp * 2;
         int rw = getWidth() - p - rx;
-        int y = top;
-        nameLabel.setBounds(rx, y, 50, rowH);
-        nameBox.setBounds(rx + 54, y, Math.min(rw - 54, 220), rowH);
-        y += rowH + sp;
-        tintLabel.setBounds(rx, y, 50, rowH);
-        int sx = rx + 54, sz = 14;
-        for (int i = 0; i < swatches.length; i++)
-            swatches[i].setBounds(sx + i * (sz + 2), y + 2, sz, sz);
-        y += rowH + sp;
-        periodLabel.setBounds(rx, y, 50, rowH);
-        int px = rx + 54;
-        for (Button b : periodButtons) {
-            b.setBounds(px, y, bw(b), rowH);
-            px = b.getRight() + sp;
-        }
-        y += rowH + sp;
-        usersLabel.setBounds(rx, y, rw, Label.DEFAULT_HEIGHT);
-        int userH = Math.min(Math.max(1, userBoxes.size()) * 15 + 4, (bottom - y) / 4 + 10);
-        // at least two rows (2 * 15 + 4); the limits list below gives up the space (it takes the remainder)
-        userList.setBounds(rx, usersLabel.getBottom() + 2, rw, Math.max(2 * 15 + 4, userH));
-        y = userList.getBottom() + sp;
-        int limW = closeButton.getTextWidth(limitsLabel.getText()) + 4;
-        limitsLabel.setBounds(rx, y + 4, limW, Label.DEFAULT_HEIGHT);
-        addItemButton.setBounds(rx + limW + 4, y, bw(addItemButton) + 10, rowH);
-        int obx = addItemButton.getRight() + sp * 2;
-        onlyListedBox.setBounds(obx, y, Math.max(0, rx + rw - obx), rowH);
-        y += rowH + sp;
         saveButton.setBounds(rx + rw - bw(doneButton) - sp - bw(saveButton) - 10, bottom - rowH, bw(saveButton) + 10, rowH);
         doneButton.setBounds(rx + rw - bw(doneButton), bottom - rowH, bw(doneButton), rowH);
-        limitList.setBounds(rx, y, rw, Math.max(0, saveButton.getTop() - sp - y));
+        settings.setBounds(rx, top, rw, Math.max(0, saveButton.getTop() - sp - top));
     }
 }
