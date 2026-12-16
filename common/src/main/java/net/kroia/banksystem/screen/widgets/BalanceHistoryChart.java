@@ -868,16 +868,33 @@ public class BalanceHistoryChart extends GuiElement {
     @Override
     protected void layoutChanged() {
         // Task #40: lay out the timescale toolbar top-left, horizontally.
-        int x = BUTTON_PADDING;
-        int y = BUTTON_PADDING;
+        // overlay: just inside the canvas frame (canvasRect starts at 1, 1)
+        int x = overlayTimescaleButtons ? 1 + BUTTON_PADDING : BUTTON_PADDING;
+        int y = overlayTimescaleButtons ? 1 + BUTTON_PADDING : BUTTON_PADDING;
         for (Button b : timescaleButtons) {
             b.setPosition(x, y);
             x += b.getWidth() + BUTTON_SPACING;
         }
     }
 
+    /** SM-510: true = the timescale buttons sit over the top-left of the canvas and reserve no row above it. */
+    private boolean overlayTimescaleButtons = false;
+
+    /**
+     * Opt-in (default false): draws the timescale buttons over the canvas top-left instead of reserving a button row
+     * above it, so the chart gains that height. Value labels stay right and time labels bottom, so no label is drawn
+     * under the buttons; the opaque buttons cover the grid and lines behind them.
+     */
+    public void setOverlayTimescaleButtons(boolean overlay) {
+        if (overlayTimescaleButtons == overlay) return;
+        overlayTimescaleButtons = overlay;
+        layoutChanged();
+    }
+
+    public boolean isOverlayTimescaleButtons() { return overlayTimescaleButtons; }
+
     private int getButtonRowReservedHeight() {
-        if (timescaleButtons.isEmpty()) return 0;
+        if (timescaleButtons.isEmpty() || overlayTimescaleButtons) return 0;
         return BUTTON_PADDING + buttonRowHeight + BUTTON_ROW_GAP;
     }
 
