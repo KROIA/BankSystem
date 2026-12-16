@@ -143,6 +143,8 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
     private Button historyButton;
     /** BS-317: null unless StockMarket has investments on and the player is a StockMarket admin. */
     private Button investmentsButton;
+    /** BS-336: whose accounts the account picker lists; an admin viewing another player's personal account sees that player's accounts. */
+    private UUID pickerPlayerUUID = null;
     /** Task #117: admin freeze toggle / frozen indicator. */
     private Button freezeButton;
     /** BS-229: admin-only shortcut to the audit log of the shown account. */
@@ -238,6 +240,8 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
         pendingFrozen = -1;
         accountIconChangedFlag = false;
         personalBankOwnerData = bankAccountData.personalBankOwnerData;
+        if (pickerPlayerUUID == null) // first account shown decides; kept across account switches
+            pickerPlayerUUID = isAdminMode && personalBankOwnerData != null ? personalBankOwnerData.userUUID() : thisPlayerUUID;
         bankAccountName = bankAccountData.accountName;
         this.canManage = (personalBankOwnerData != null && personalBankOwnerData.userUUID().equals(thisPlayerUUID)) || isAdminMode || isEditingPlayer;
 
@@ -316,7 +320,10 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
         selectAccountButton = new Button(BankAccountSelectionScreen.TEXT.SELECT_ACCOUNT_BUTTON.getString());
         selectAccountButton.setOnFallingEdge(() -> {
             // BS-225: admins pick from every account on the server, players from their own.
-            BankAccountSelectionScreen selectionScreen = new BankAccountSelectionScreen(this, getThisPlayerUUID(), (accountNumber) -> {
+            // BS-336: an admin viewing another player picks from that player's accounts.
+            UUID pickerUUID = pickerPlayerUUID != null ? pickerPlayerUUID : getThisPlayerUUID();
+            boolean otherPlayer = !pickerUUID.equals(getThisPlayerUUID());
+            BankAccountSelectionScreen selectionScreen = new BankAccountSelectionScreen(this, pickerUUID, (accountNumber) -> {
                 if(!screenIsOpen)
                     return;
                 if(isDirty())
@@ -328,7 +335,7 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
                     return;
                 }
                 switchAccount(accountNumber);
-            }, BankPermission.getAllPermissions(), false, false, isAdminMode);
+            }, BankPermission.getAllPermissions(), false, false, isAdminMode && !otherPlayer);
             net.kroia.modutilities.gui.client.ClientCompat.setScreen(selectionScreen);
         });
 
@@ -403,12 +410,7 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
 
         // BS-317: StockMarket admins open the investment account of the shown account (reads the field, so it follows switchAccount).
         investmentsButton = null;
-        if (net.kroia.banksystem.integration.stockmarket.StockMarketClientBridge.canOpenInvestmentAdminScreen()) {
-            investmentsButton = new Button(INVESTMENTS_BUTTON.getString(), () ->
-                    net.kroia.banksystem.integration.stockmarket.StockMarketClientBridge.openInvestmentAdminScreen(accountNumber, this));
-            investmentsButton.setHoverTooltipSupplier(INVESTMENTS_TOOLTIP::getString);
-            addElement(investmentsButton);
-        }
+        addInvestmentsButtonIfAllowed();
 
         // Task #117: admins toggle the freeze (applied on Save); others see an indicator while frozen.
         freezeButton = null;
@@ -1270,6 +1272,20 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
         net.kroia.modutilities.gui.client.ClientCompat.setScreen(askPopupScreen);
     }
 
+    /**
+     * BS-317 / BS-336: StockMarket answers the admin check asynchronously, so the first call after joining returns
+     * false; {@link #tick()} asks again until it says yes. @return true when the button was added.
+     */
+    private boolean addInvestmentsButtonIfAllowed() {
+        if (investmentsButton != null || !net.kroia.banksystem.integration.stockmarket.StockMarketClientBridge.canOpenInvestmentAdminScreen())
+            return false;
+        investmentsButton = new Button(INVESTMENTS_BUTTON.getString(), () ->
+                net.kroia.banksystem.integration.stockmarket.StockMarketClientBridge.openInvestmentAdminScreen(accountNumber, this));
+        investmentsButton.setHoverTooltipSupplier(INVESTMENTS_TOOLTIP::getString);
+        addElement(investmentsButton);
+        return true;
+    }
+
     @Override
     public void tick() {
         ++lastTickCount;
@@ -1290,6 +1306,9 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
         {
             lastTickCount = 0;
             BACKEND_INSTANCES.CLIENT_BANK_MANAGER.getBankAccountDataAsync(accountNumber).thenAccept(this::updateBankData);
+            // Only admins can get the button, so only they keep asking (StockMarket throttles the probe to one per 5 s).
+            if (isAdminMode && selectAccountButton != null && addInvestmentsButtonIfAllowed())
+                updateLayout(getGui());
         }
         if (++cardTickCount >= CARD_REFRESH_TICKS) {
             cardTickCount = 0;
