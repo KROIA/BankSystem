@@ -263,8 +263,8 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
     /** Puts an existing card into the form (edit / link mode). */
     private void apply(PaymentRequest.CardView c) {
         cardId = c.cardId();
-        // the stamped copy keeps the tint chosen in the stamper (or the slot); the palette starts at the card's own
-        settings.apply(c, account == null || settings.tint() == CardSettingsElement.PALETTE[0] ? c.tint() : settings.tint());
+        // BS-348: the tint is the card record's (every copy shows it), so a stale slot stack never overrides it
+        settings.apply(c, c.tint());
         refreshButtons();
         status(true, t("loaded") + " #" + c.cardId());
         updateLayout(getGui());
@@ -290,7 +290,7 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
                     showResult(out.result());
                     if (out.result() == PaymentResult.OK) {
                         refreshCards();
-                        // the physical card keeps its own tint: re-color the one in the stamper's edit slot
+                        // CARD_EDIT saved the tint in the record (all copies follow); refresh the stack in the edit slot too
                         if (parent instanceof CardStamperScreen st) st.onCardSaved(account.accountNumber, cardId, tint());
                     }
                 }));

@@ -11,7 +11,7 @@ import net.minecraft.network.codec.StreamCodec;
  * the account's {@code CardSpec} list; the card only points at it.
  * <p>
  * Linked cards are several physical cards with the same {@code (accountNr, cardId)}. {@code tint}
- * is per physical card (0xRRGGBB), so linked cards may look different.
+ * is only a fallback copy of the card record's tint (0xRRGGBB): every copy shows the record's color live (BS-348).
  * <p>
  * Stripped by {@code VolatileItemComponents.normalize}: every stamped card has the same ItemID.
  */

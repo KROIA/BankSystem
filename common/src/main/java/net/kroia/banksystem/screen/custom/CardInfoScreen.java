@@ -153,6 +153,7 @@ public class CardInfoScreen extends BankSystemGuiScreen {
 
     private void build() {
         messageLabel.setEnabled(false);
+        swatch.setBackgroundColor(0xFF000000 | (view.tint() & 0xFFFFFF)); // BS-348: the card's saved color
         titleLabel.setText(view.name().isEmpty() ? t("unnamed") : view.name());
         accountLabel.setText(t("account", view.accountName(), view.accountNr()));
         statusLabel.setText(view.enabled() ? t("enabled") : t("disabled"));

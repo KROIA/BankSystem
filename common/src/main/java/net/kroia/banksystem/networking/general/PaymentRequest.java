@@ -119,7 +119,12 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
          * a slave's card stamper block asks it for the player given to {@code sendRequestToMaster}; the master's own
          * stamper calls {@link PaymentService} directly.
          */
-        CARD_STAMP
+        CARD_STAMP,
+        /**
+         * BS-348. accountNr, id = card id. Output.id = the card's saved tint (0xRRGGBB), nothing else. No membership
+         * needed: the color is on every card item anyway and carries no account data. Stacks show it live.
+         */
+        CARD_TINT
     }
 
     /** Card settings sent by CARD_CREATE / CARD_EDIT. {@code limits} used values are ignored. */
@@ -388,6 +393,13 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
                 debug("Denied " + in.op() + " of account " + in.accountNr() + " to " + sender
                         + (slaveID.isEmpty() ? "" : " via slave " + slaveID));
                 return done(PaymentResult.NO_PERMISSION);
+            }
+            case CARD_TINT: {
+                ISyncServerBankAccount account = manager.getBankAccount(in.accountNr());
+                CardSpec spec = account instanceof ServerBankAccount acc ? acc.getCard((int) in.id()) : null;
+                if (spec == null) return done(PaymentResult.CARD_NOT_FOUND);
+                return done(new Output(PaymentResult.OK, spec.tint() & 0xFFFFFF, false, List.of(), List.of(), List.of(),
+                        List.of(), List.of(), false));
             }
             case RESOLVE, RESOLVE_PLAYER, LIST_COMPANIES, SEARCH_ACCOUNTS: {
                 if (isBlockedForUntrustedSlave(slaveID)) return done(PaymentResult.NO_PERMISSION);

@@ -23,7 +23,7 @@ import java.util.UUID;
  *
  * @param cardId      unique per account (see {@code ServerBankAccount#allocateCardId})
  * @param name        label chosen at stamp time
- * @param tint        default card color 0xRRGGBB (the stamped item carries its own tint)
+ * @param tint        card color 0xRRGGBB, shown by every copy of the card
  * @param enabled     false = card refused everywhere (lost / stolen)
  * @param users       players allowed to pay with the card
  * @param limits      per-item limit and used counter; an item without an entry cannot be charged unless {@code onlyListed} is false

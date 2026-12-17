@@ -97,7 +97,7 @@ public class CardStamperScreen extends BankSystemGuiContainerScreen<CardStamperC
         StampCardRequest.send(menu.getBlockPos(), form.accountNr(), form.cardId(), form.tint(), edit);
     }
 
-    /** The form saved card {@code cardId}: the card in the edit slot gets the saved color (the item carries its own tint). */
+    /** The form saved card {@code cardId}: the record already has the color (CARD_EDIT, with the rights); the stack in the edit slot is refreshed too. */
     void onCardSaved(int accountNr, int cardId, int tint) {
         CardRef ref = StampedCardItem.getCardRef(menu.getSlot(net.kroia.banksystem.minecraft.entity.custom.CardStamperBlockEntity.SLOT_COPY).getItem());
         if (ref == null || ref.accountNr() != accountNr || ref.cardId() != cardId) return;

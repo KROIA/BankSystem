@@ -535,6 +535,13 @@ public class CardServiceTests extends TestSuite {
         Output gone = call(info, "", CAROL);
         r = assertTrue("info by a listed ex-member refused, no data", gone.result() == PaymentResult.CARD_NOT_MEMBER && gone.cards().isEmpty());
         if (!r.passed()) return r;
+        // BS-348: the live tint follows the saved card, readable by anyone, and carries nothing else
+        Input tintIn = new Input(Op.CARD_TINT, a.getAccountNumber(), 0, cardId, money, 0, 0, 0, false, "", 0, 0);
+        a.replaceCard(a.getCard(cardId).withTint(0x123456));
+        Output tint = call(tintIn, "", EVE);
+        r = assertTrue("tint read by a non-member, saved color only", tint.result() == PaymentResult.OK
+                && tint.id() == 0x123456 && tint.cards().isEmpty());
+        if (!r.passed()) return r;
         charge(BOB, 200L);
         now[0] = T0 + CardSpec.PERIOD_DAY + 1;
         Output after = call(info, "", BOB);
