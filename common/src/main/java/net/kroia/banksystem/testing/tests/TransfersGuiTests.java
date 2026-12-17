@@ -117,7 +117,8 @@ public class TransfersGuiTests extends TestSuite {
         Gui.onClient(() -> net.kroia.modutilities.gui.client.ClientCompat.setScreen(new TransfersScreen(null, account)));
         Gui.waitForScreen(TransfersScreen.class, 20);
         byId("transfers_item"); // the account data arrived
-        waitFor(n -> "transfers_item".equals(n.name()) && !n.text().isEmpty(), "item chosen");
+        for (int i = 0; i < WAIT_TICKS && !Gui.onClient(() -> net.minecraft.client.Minecraft.getInstance().screen
+                instanceof TransfersScreen t && t.getItem() != null); i++) Gui.waitTicks(1); // item chosen
     }
 
     private static void openManagement(int account) {

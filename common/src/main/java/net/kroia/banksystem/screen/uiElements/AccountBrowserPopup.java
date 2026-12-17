@@ -6,13 +6,12 @@ import net.kroia.banksystem.networking.general.PaymentRequest;
 import net.kroia.modutilities.gui.client.GuiScreen;
 import net.minecraft.network.chat.Component;
 
-import java.util.List;
 import java.util.function.Consumer;
 
 /**
  * BS-340: account browser for the Transfers screen. The filter text goes to the server (PaymentRequest
  * SEARCH_ACCOUNTS), which matches account name, account number or a member's player name and answers only number +
- * name, capped; the dialog shows a hint when the answer is capped or the text is too short.
+ * name, capped; the dialog shows a hint when the answer is capped. An empty filter lists the first accounts (BS-351).
  */
 public class AccountBrowserPopup extends PickerPopup<PaymentRequest.AccountRef> {
     private static final String PREFIX = "gui." + BankSystemMod.MOD_ID + ".account_browser.";
@@ -40,11 +39,6 @@ public class AccountBrowserPopup extends PickerPopup<PaymentRequest.AccountRef> 
     protected void onFilterChanged(String text) {
         int gen = ++generation;
         String t = text.trim();
-        if (t.length() < PaymentRequest.MIN_SEARCH_CHARS) {
-            setItems(List.of());
-            setHint(Component.translatable(PREFIX + "too_short", PaymentRequest.MIN_SEARCH_CHARS).getString());
-            return;
-        }
         BankSystemNetworking.PAYMENT_REQUEST.sendRequestToServer(new PaymentRequest.Input(PaymentRequest.Op.SEARCH_ACCOUNTS,
                         0, 0, 0, net.kroia.banksystem.util.ItemID.INVALID_ID, 0, 0, 0, false, t, 0, 0))
                 .thenAccept(out -> runLater(() -> {

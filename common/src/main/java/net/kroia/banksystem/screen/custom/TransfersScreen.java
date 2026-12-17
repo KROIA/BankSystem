@@ -111,6 +111,7 @@ public class TransfersScreen extends BankSystemGuiScreen {
     private int targetNr = 0;
     private String targetName = "";
     private ItemID item = null;
+    private String itemTooltip = "";
     private int intervalIdx = 1; // 1h
     private long editOrderId = 0;
     private int historyLoaded = 0;
@@ -173,6 +174,8 @@ public class TransfersScreen extends BankSystemGuiScreen {
         lookupBox.setMaxChars(PaymentRequest.MAX_RESOLVE_TEXT);
         lookupBox.setHoverTooltipSupplier(() -> t("lookup_tooltip"));
         itemButton.addChild(itemIcon);
+        itemButton.setHoverTooltipSupplier(() -> itemTooltip);
+        itemIcon.setHoverTooltipSupplier(() -> itemTooltip);
         itemIcon.setShowCount(false);
         amountBox.setMatchRegex(TextBox.createRegex_onlyNumerical(true, false, 12, 2));
         amountBox.setText("1.00");
@@ -195,6 +198,8 @@ public class TransfersScreen extends BankSystemGuiScreen {
         foreverCheckBox.setOnStateChanged(c -> applyRepeatState());
         runsBox.setMatchRegex(TextBox.createRegex_onlyNumerical(true, false, 6, 0));
         runsBox.setText("10");
+        runsBox.setHoverTooltipSupplier(() -> t("runs_tooltip"));
+        foreverCheckBox.setHoverTooltipSupplier(() -> t("forever_tooltip"));
         ordersLabel.setHoverTooltipSupplier(() -> t("orders_tooltip"));
 
         Frame f = tabFrames[0];
@@ -283,6 +288,11 @@ public class TransfersScreen extends BankSystemGuiScreen {
         applyRepeatState();
     }
 
+    /** The chosen item (the GUI test waits for it). */
+    public ItemID getItem() {
+        return item;
+    }
+
     private void setTarget(int nr, String name) {
         targetNr = nr;
         targetName = name;
@@ -292,7 +302,7 @@ public class TransfersScreen extends BankSystemGuiScreen {
     private void setItem(ItemID id) {
         item = id;
         itemIcon.setItemStack(id == null ? ItemStack.EMPTY : id.getStack());
-        itemButton.setLabel(id == null ? t("pick_item") : "    " + net.kroia.banksystem.util.ItemDisplayName.of(id));
+        itemTooltip = id == null ? t("pick_item") : net.kroia.banksystem.util.ItemDisplayName.of(id);
     }
 
     /** Shows the server's answer: success text, or the refusal text of the payment result. */
@@ -562,9 +572,9 @@ public class TransfersScreen extends BankSystemGuiScreen {
         orLabel1.setBounds(pickPlayerButton.getRight() + sp, y, lw(orLabel1), rowH);
         pickCompanyButton.setBounds(orLabel1.getRight() + sp, y, bw(pickCompanyButton), rowH);
         orLabel2.setBounds(pickCompanyButton.getRight() + sp, y, lw(orLabel2), rowH);
-        browseButton.setBounds(sp + iw - bw(browseButton), y, bw(browseButton), rowH);
-        lookupButton.setBounds(browseButton.getLeft() - sp - bw(lookupButton), y, bw(lookupButton), rowH);
-        int lookupLeft = orLabel2.getRight() + sp;
+        browseButton.setBounds(orLabel2.getRight() + sp, y, bw(browseButton), rowH); // BS-351: left of the exact-account field
+        lookupButton.setBounds(sp + iw - bw(lookupButton), y, bw(lookupButton), rowH);
+        int lookupLeft = browseButton.getRight() + sp;
         lookupBox.setBounds(lookupLeft, y, Math.max(40, lookupButton.getLeft() - sp - lookupLeft), rowH);
         y += rowH + 2;
         targetLabel.setBounds(sp + ind, y, iw - ind, rowH);
@@ -572,13 +582,13 @@ public class TransfersScreen extends BankSystemGuiScreen {
         int stepW = Math.max(lw(stepItemLabel), lw(stepRepeatLabel));
         stepItemLabel.setBounds(sp, y, stepW, rowH);
         int x = stepItemLabel.getRight() + sp;
-        int itemW = Math.max(60, Math.min(iw / 2, 180));
-        itemButton.setBounds(x, y, itemW, rowH);
+        itemButton.setBounds(x, y, rowH, rowH); // BS-351: square item view, the name is its tooltip
         itemIcon.setBounds(2, 2, 16, 16);
         amountBox.setBounds(itemButton.getRight() + sp, y, Math.max(40, Math.min(100, sp + iw - itemButton.getRight() - sp)), rowH);
         y += rowH + sp;
         stepRepeatLabel.setBounds(sp, y, stepW, rowH);
-        int cw = repeatCheckBox.getTextWidth(repeatCheckBox.getText()) + 24;
+        int cw = Math.max(repeatCheckBox.getTextWidth(repeatCheckBox.getText()),
+                foreverCheckBox.getTextWidth(foreverCheckBox.getText())) + 24; // BS-351: both boxes the same width
         repeatCheckBox.setBounds(stepRepeatLabel.getRight() + sp, y, cw, rowH);
         x = repeatCheckBox.getRight() + sp;
         for (Button b : intervalButtons) {
@@ -587,8 +597,7 @@ public class TransfersScreen extends BankSystemGuiScreen {
         }
         customMinutesBox.setBounds(x, y, 50, rowH);
         y += rowH + sp;
-        int fw = foreverCheckBox.getTextWidth(foreverCheckBox.getText()) + 24;
-        foreverCheckBox.setBounds(repeatCheckBox.getLeft(), y, fw, rowH);
+        foreverCheckBox.setBounds(repeatCheckBox.getLeft(), y, cw, rowH);
         runsBox.setBounds(foreverCheckBox.getRight() + sp, y, 50, rowH);
         y += rowH + sp;
         // BS-337: wide enough for every label it can show (Send / Create / Save standing order)

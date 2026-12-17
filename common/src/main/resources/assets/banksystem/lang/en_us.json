@@ -901,6 +901,8 @@
   "gui.banksystem.account_browser.refine": "More than %s matches: refine your search.",
   "gui.banksystem.transfers_screen.lookup_tooltip": "Exact account number or exact account name",
   "gui.banksystem.transfers_screen.amount_tooltip": "Amount to pay (up to 2 decimals)",
+  "gui.banksystem.transfers_screen.runs_tooltip": "Number of payments before the standing order ends. Untick Forever to use it.",
+  "gui.banksystem.transfers_screen.forever_tooltip": "Forever: the standing order never ends until you delete it",
   "gui.banksystem.transfers_screen.no_target": "Target: none chosen",
   "gui.banksystem.transfers_screen.target": "Target",
   "gui.banksystem.transfers_screen.pick_item": "Pick item",

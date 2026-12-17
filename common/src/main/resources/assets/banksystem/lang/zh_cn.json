@@ -882,6 +882,8 @@
   "gui.banksystem.account_browser.refine": "匹配项超过 %s 个：请缩小搜索范围。",
   "gui.banksystem.transfers_screen.lookup_tooltip": "准确的账户编号或准确的账户名称",
   "gui.banksystem.transfers_screen.amount_tooltip": "付款金额（最多两位小数）",
+  "gui.banksystem.transfers_screen.runs_tooltip": "常驻订单结束前的付款次数。取消勾选“永久”后可用。",
+  "gui.banksystem.transfers_screen.forever_tooltip": "永久：常驻订单不会结束，直到你删除它",
   "gui.banksystem.transfers_screen.no_target": "目标：未选择",
   "gui.banksystem.transfers_screen.target": "目标",
   "gui.banksystem.transfers_screen.pick_item": "选择物品",

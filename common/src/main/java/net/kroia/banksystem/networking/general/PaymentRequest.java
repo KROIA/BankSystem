@@ -61,8 +61,6 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
     public static final int MAX_RESOLVE_TEXT = 64;
     /** BS-340: SEARCH_ACCOUNTS answers at most this many accounts (hasMore = refine the search). */
     public static final int MAX_SEARCH_RESULTS = 50;
-    /** BS-340: SEARCH_ACCOUNTS needs at least this many characters, so it cannot dump every account. */
-    public static final int MIN_SEARCH_CHARS = 2;
 
     public enum Op {
         /** accountNr = from, targetNr = to, item, amount. Result PAID / QUEUED / refusal. */
@@ -93,7 +91,7 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
         LIST_COMPANIES,
         /**
          * BS-340 account browser. text = part of an account name, an account number, or a member's player name (all
-         * case-insensitive, at least {@link #MIN_SEARCH_CHARS}). Fills accounts (number + name, sorted by name, at most
+         * case-insensitive, an empty text matches all, BS-351). Fills accounts (number + name, sorted by name, at most
          * {@link #MAX_SEARCH_RESULTS}) + hasMore. Never a balance.
          */
         SEARCH_ACCOUNTS,
@@ -547,7 +545,6 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
     static Output searchAccounts(String rawText, ISyncServerBankManager manager) {
         String text = rawText == null ? "" : rawText.trim();
         if (text.length() > MAX_RESOLVE_TEXT) text = text.substring(0, MAX_RESOLVE_TEXT);
-        if (text.length() < MIN_SEARCH_CHARS) return Output.of(PaymentResult.OK);
         String q = text.toLowerCase(java.util.Locale.ROOT);
         List<AccountRef> hits = new ArrayList<>();
         for (IServerBankAccount acc : manager.getAllBankAccounts()) {

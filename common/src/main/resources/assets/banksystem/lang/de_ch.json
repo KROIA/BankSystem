@@ -882,6 +882,8 @@
   "gui.banksystem.account_browser.refine": "Meh als %s Träffer: Suechi verfeinere.",
   "gui.banksystem.transfers_screen.lookup_tooltip": "Genaue Kontonummer oder genauer Kontoname",
   "gui.banksystem.transfers_screen.amount_tooltip": "Zu zahlender Betrag (bis zu 2 Nachkommastellen)",
+  "gui.banksystem.transfers_screen.runs_tooltip": "Aazahl Zahlige, bevor de Dauerauftrag ändet. Dezue Unbegrenzt abwähle.",
+  "gui.banksystem.transfers_screen.forever_tooltip": "Unbegrenzt: De Dauerauftrag louft, bis du ine löschisch",
   "gui.banksystem.transfers_screen.no_target": "Ziel: keins gewählt",
   "gui.banksystem.transfers_screen.target": "Ziel",
   "gui.banksystem.transfers_screen.pick_item": "Item wählen",
