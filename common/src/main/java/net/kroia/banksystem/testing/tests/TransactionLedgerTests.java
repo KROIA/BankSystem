@@ -109,6 +109,7 @@ public class TransactionLedgerTests extends TestSuite {
         addTest("converter_deposit_type_is_forwarded", this::converterDepositType);
         addTest("admin_commands_record_admin", this::adminCommands);
         addTest("account_update_admin_and_owner_rows", this::accountUpdateRows);
+        addTest("account_update_member_edit_plain_words", this::memberEditPlainWords); // BS-349
         addTest("transfer_writes_signed_pair", this::transferPair);
         addTest("api_log_records_console_actor", this::consoleActor);
         addTest("log_trade_round_trip_and_ref_sum", this::logTradeRoundTrip);
@@ -510,6 +511,27 @@ public class TransactionLedgerTests extends TestSuite {
         if (closed.amount() != 500L || closed.source() != LedgerActor.Source.PLAYER || !PLAYER.equals(closed.actorUuid()))
             return fail("closed " + closed);
         return pass("unlock / set / edit rows by admin, BANK_CLOSED by owner");
+    }
+
+    /** BS-349: member changes are logged in plain words with names, not as a raw UUID map. */
+    private TestResult memberEditPlainWords() {
+        if (!ready()) return fail("live setup missing");
+        int all = net.kroia.banksystem.banking.BankPermission.getAllPermissions();
+        UpdateBankAccountRequest req = new UpdateBankAccountRequest();
+        Map<UUID, Integer> withOther = new java.util.HashMap<>();
+        withOther.put(PLAYER, all);
+        withOther.put(OTHER, net.kroia.banksystem.banking.BankPermission.DEPOSIT.getValue());
+        req.handleOnMasterServer(new UpdateBankAccountRequest.InputData(accountNr, "", null, new ArrayList<>(), withOther), "", ADMIN).join();
+        Map<UUID, Integer> withoutOther = new java.util.HashMap<>();
+        withoutOther.put(PLAYER, all);
+        req.handleOnMasterServer(new UpdateBankAccountRequest.InputData(accountNr, "", null, new ArrayList<>(), withoutOther), "", ADMIN).join();
+        String notes = "";
+        for (TransactionLogRecord r : rows(accountNr))
+            if (r.type() == LedgerType.ADMIN_ACCOUNT_EDIT && r.note() != null) notes += r.note() + "|";
+        if (!notes.contains("added member " + OTHER_NAME + " (DEPOSIT)")) return fail("no 'added member' text: " + notes);
+        if (!notes.contains("removed member " + OTHER_NAME)) return fail("no 'removed member' text: " + notes);
+        if (notes.contains("{")) return fail("raw map in note: " + notes);
+        return pass("member add/remove are logged as plain words");
     }
 
     private TestResult transferPair() {

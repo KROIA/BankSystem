@@ -384,8 +384,7 @@ public class UpdateBankAccountRequest extends BankSystemGenericRequest<UpdateBan
                     before.remove(owner.getUUID());
                     after.remove(owner.getUUID());
                 }
-                if (!before.equals(after))
-                    edits.add("users/permissions " + before + "->" + after);
+                memberEdits(bankManager, before, after, edits);
             }
             // Task #45 (v2.1.0) — cascade-strip payout schedules whose target was just removed.
             // Only fire when the user-set change actually landed (OK / PROMOTED); on refuse
@@ -426,6 +425,31 @@ public class UpdateBankAccountRequest extends BankSystemGenericRequest<UpdateBan
 
         future.complete(account.getAccountData());
         return future;
+    }
+
+    /** BS-349: adds one plain-words edit per removed / added member and per changed rights set. */
+    private static void memberEdits(ISyncServerBankManager bankManager, Map<UUID, Integer> before, Map<UUID, Integer> after,
+                                    List<String> edits) {
+        for (Map.Entry<UUID, Integer> e : before.entrySet())
+            if (!after.containsKey(e.getKey()))
+                edits.add("removed member " + memberName(bankManager, e.getKey()));
+        for (Map.Entry<UUID, Integer> e : after.entrySet()) {
+            Integer old = before.get(e.getKey());
+            String name = memberName(bankManager, e.getKey());
+            if (old == null) edits.add("added member " + name + " (" + rightsText(e.getValue()) + ")");
+            else if (!old.equals(e.getValue()))
+                edits.add("changed " + name + "'s rights: " + rightsText(old) + " -> " + rightsText(e.getValue()));
+        }
+    }
+
+    private static String memberName(ISyncServerBankManager bankManager, UUID id) {
+        User u = bankManager.getUserByUUID(id);
+        String n = u == null ? null : u.getName();
+        return n != null && !n.isBlank() ? n : id.toString().substring(0, 8);
+    }
+
+    private static String rightsText(int permissions) {
+        return permissions == 0 ? "none" : BankPermission.toString(permissions).replace(' ', '/');
     }
 
     private static final String SHARE_KEY = "gui.banksystem.bank_account_management_screen.share_removal.";
