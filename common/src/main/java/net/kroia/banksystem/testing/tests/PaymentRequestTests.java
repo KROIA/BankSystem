@@ -273,7 +273,7 @@ public class PaymentRequestTests extends TestSuite {
         return assertEquals("untrusted slave", PaymentResult.NO_PERMISSION, call(textOp(Op.RESOLVE, "B329RA"), UNTRUSTED, EVE).result());
     }
 
-    /** BS-340: partial name / number / member name match; short text finds nothing; number + name only; capped. */
+    /** BS-340: partial name / number / member name match; empty text lists all (BS-351); number + name only; capped. */
     private TestResult searchAccounts() {
         if (!fixture()) return fail("fixture");
         Output byName = call(textOp(Op.SEARCH_ACCOUNTS, "b329ra"), "", EVE);
@@ -291,7 +291,10 @@ public class PaymentRequestTests extends TestSuite {
         r = assertTrue("only number + name", byName.incoming().isEmpty() && byName.orders().isEmpty()
                 && byName.history().isEmpty() && byName.id() == 0 && !byName.hasMore());
         if (!r.passed()) return r;
-        r = assertTrue("one character finds nothing", call(textOp(Op.SEARCH_ACCOUNTS, "B"), "", EVE).accounts().isEmpty());
+        // BS-351: an empty filter lists accounts too, up to the cap
+        Output all = call(textOp(Op.SEARCH_ACCOUNTS, ""), "", EVE);
+        r = assertTrue("empty filter lists accounts, capped", !all.accounts().isEmpty()
+                && all.accounts().size() <= PaymentRequest.MAX_SEARCH_RESULTS);
         if (!r.passed()) return r;
         r = assertTrue("capped", call(textOp(Op.SEARCH_ACCOUNTS, "00"), "", EVE).accounts().size() <= PaymentRequest.MAX_SEARCH_RESULTS);
         if (!r.passed()) return r;
