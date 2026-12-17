@@ -36,7 +36,7 @@ public class CardSettingsScreen extends BankSystemGuiScreen {
     private final Label statusLabel = new Label("");
     private final CardSettingsElement settings = new CardSettingsElement(this, m -> status(false, m),
             () -> updateLayout(getGui()));
-    private final Button saveButton = new Button(Component.translatable(PREFIX + "save").getString(), this::onSave);
+    private final Button saveButton = new Button(Component.translatable(PREFIX + "apply").getString(), this::onSave);
     private final Button doneButton = new Button(Component.translatable(PREFIX + "done").getString(), this::onClose);
 
     /** @param members the account's members (uuid to name) for the user check boxes */

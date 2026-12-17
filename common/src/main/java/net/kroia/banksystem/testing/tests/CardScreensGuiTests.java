@@ -289,6 +289,9 @@ public class CardScreensGuiTests extends TestSuite {
         fixture(Op.SET_USED, fx.account(), id, 100);
         Gui.waitTicks(1);
         Gui.click(byId("card_reset_" + id));
+        Gui.waitTicks(10);
+        if (fixture(Op.STATE, 0, 0, 0).usedPercent() == 0) return fail("Reset applied before Save changes");
+        Gui.click(byId("account_save"));
         Output afterReset = waitState(o -> o.usedPercent() == 0);
         if (afterReset.usedPercent() != 0) return fail("used not reset: " + afterReset);
         // delete: confirm popup, then pending (row gone, card still on the server) until Save changes

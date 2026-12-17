@@ -948,6 +948,7 @@
   "gui.banksystem.card_stamper.limits": "Limits per item",
   "gui.banksystem.card_stamper.add_item": "Add item",
   "gui.banksystem.card_stamper.save": "Save changes",
+  "gui.banksystem.card_stamper.apply": "Apply",
   "gui.banksystem.card_stamper.done": "Done",
   "gui.banksystem.card_stamper.period_never": "Never",
   "gui.banksystem.card_stamper.period_hour": "1 hour",

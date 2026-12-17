@@ -948,6 +948,7 @@
   "gui.banksystem.card_stamper.limits": "每种物品的限额",
   "gui.banksystem.card_stamper.add_item": "添加物品",
   "gui.banksystem.card_stamper.save": "保存更改",
+  "gui.banksystem.card_stamper.apply": "应用",
   "gui.banksystem.card_stamper.done": "完成",
   "gui.banksystem.card_stamper.period_never": "从不",
   "gui.banksystem.card_stamper.period_hour": "1 小时",
