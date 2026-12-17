@@ -162,6 +162,11 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
     private final List<PaymentRequest.CardView> cardViews = new ArrayList<>();
     private String cardSignature = null;
     private int cardsGen = 0;
+    /** BS-350: the cards as the server last sent them (cardViews shows these with the pending changes applied). */
+    private List<PaymentRequest.CardView> serverCards = List.of();
+    /** BS-350: card edits (by card id) and deletes waiting for "Save changes". */
+    private final Map<Integer, PaymentRequest.CardEdit> pendingCardEdits = new LinkedHashMap<>();
+    private final Set<Integer> pendingCardDeletes = new LinkedHashSet<>();
     /** BS-341: card ids whose row is expanded (kept over reloads). */
     private final Set<Integer> expandedCards = new HashSet<>();
     /** BS-344: last account data, for the member list of the card settings screen. */
@@ -242,6 +247,8 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
             }
         }
         dirty = false; // (re)loaded from the server
+        pendingCardEdits.clear();
+        pendingCardDeletes.clear();
         frozen = bankAccountData.frozen;
         pendingFrozen = -1;
         accountIconChangedFlag = false;
@@ -270,6 +277,7 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
     private void setupCommon(BankAccountData data)
     {
         saveChangesButton = new Button(SAVE_CHANGES.getString(), this::onSaveChangesButtonClicked);
+        saveChangesButton.setId("account_save");
         addUserButton = new Button(ADD_USER.getString(), this::onAddUserButtonClicked);
         // Reads the field, so it follows switchAccount (like the History button).
         transfersButton = new Button(TRANSFERS_BUTTON.getString(), () ->
@@ -640,12 +648,67 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
                                 c.enabled(), c.users(), c.limits(), c.periodMs(), c.nextResetMs(), 0L, c.onlyListed())).append(';');
                     if (sig.toString().equals(cardSignature)) return;
                     cardSignature = sig.toString();
-                    cardViews.clear();
-                    cardViews.addAll(cards);
-                    cardListView.removeChilds();
-                    for (PaymentRequest.CardView c : cards) cardListView.addChild(new CardRow(c));
-                    updateLayout(getGui());
+                    serverCards = cards;
+                    rebuildCardRows();
                 }));
+    }
+
+    /** BS-350: rebuilds the rows from the server's cards with the pending edits applied and the pending deletes hidden. */
+    private void rebuildCardRows() {
+        cardViews.clear();
+        cardListView.removeChilds();
+        for (PaymentRequest.CardView c : serverCards) {
+            if (pendingCardDeletes.contains(c.cardId())) continue;
+            PaymentRequest.CardView shown = withPendingEdit(c);
+            cardViews.add(shown);
+            cardListView.addChild(new CardRow(shown));
+        }
+        updateLayout(getGui());
+    }
+
+    private PaymentRequest.CardView withPendingEdit(PaymentRequest.CardView c) {
+        PaymentRequest.CardEdit e = pendingCardEdits.get(c.cardId());
+        if (e == null) return c;
+        Map<UUID, String> names = currentMembers();
+        List<PaymentRequest.CardUser> users = new ArrayList<>();
+        for (UUID u : e.users()) users.add(new PaymentRequest.CardUser(u, names.getOrDefault(u, "")));
+        List<PaymentRequest.CardLimitView> limits = new ArrayList<>();
+        for (CardSpec.ItemLimit l : e.limits()) {
+            PaymentRequest.CardLimitView old = null;
+            for (PaymentRequest.CardLimitView o : c.limits()) if (o.item().equals(l.itemID())) old = o;
+            limits.add(new PaymentRequest.CardLimitView(l.itemID(), l.limit(), old == null ? 0L : old.used(), old == null ? 0L : old.balance()));
+        }
+        return new PaymentRequest.CardView(c.accountNr(), c.accountName(), c.cardId(), e.name(), e.tint(), e.enabled(), users,
+                limits, e.periodMs(), c.nextResetMs(), c.serverNowMs(), e.onlyListed());
+    }
+
+    /** BS-350: the members as the screen shows them now: unsaved additions in, unsaved removals out. */
+    private Map<UUID, String> currentMembers() {
+        Map<UUID, String> members = new LinkedHashMap<>();
+        if (personalBankOwnerData != null) members.put(personalBankOwnerData.userUUID(), personalBankOwnerData.userName());
+        for (BankUserWidget w : bankUserWidgets.values())
+            if (!toRemoveUserWidgets.contains(w)) members.putIfAbsent(w.getUserData().userUUID, w.getUserData().userName);
+        return members;
+    }
+
+    private void setPendingCardEdit(PaymentRequest.CardView c, PaymentRequest.CardEdit edit) {
+        pendingCardEdits.put(c.cardId(), edit);
+        rebuildCardRows();
+    }
+
+    /** Sends the saved card changes one after the other (the master must see them in order); reloads the rows at the end. */
+    private void sendCardOps(java.util.Deque<PaymentRequest.Input> ops, int nr) {
+        PaymentRequest.Input in = ops.poll();
+        if (in == null) {
+            if (screenIsOpen && nr == accountNumber) loadCards();
+            return;
+        }
+        BankSystemNetworking.PAYMENT_REQUEST.sendRequestToServer(in).thenAccept(out -> runLater(() -> {
+            if (screenIsOpen && out.result() != PaymentResult.OK && nr == accountNumber)
+                net.kroia.modutilities.gui.client.ClientCompat.setScreen(new InfoPopupScreen(this, CARDS_LABEL.getString(),
+                        BankSystemTextMessages.getPaymentResultMessage(out.result(), "", "", "")));
+            sendCardOps(ops, nr);
+        }));
     }
 
     /** Sends one card change (edit / reset / delete); a refusal is shown, the list reloads either way. */
@@ -665,19 +728,13 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
         for (PaymentRequest.CardUser u : c.users()) users.add(u.uuid());
         List<CardSpec.ItemLimit> limits = new ArrayList<>();
         for (PaymentRequest.CardLimitView l : c.limits()) limits.add(new CardSpec.ItemLimit(l.item(), l.limit(), l.used()));
-        sendCardOp(new PaymentRequest.Input(PaymentRequest.Op.CARD_EDIT, accountNumber, 0, c.cardId(), ItemID.INVALID_ID, 0, 0, 0,
-                false, "", 0, 0, new PaymentRequest.CardEdit(c.name(), c.tint(), !c.enabled(), users, limits, c.periodMs(), c.onlyListed())));
+        setPendingCardEdit(c, new PaymentRequest.CardEdit(c.name(), c.tint(), !c.enabled(), users, limits, c.periodMs(), c.onlyListed()));
     }
 
-    /** BS-344: opens the settings of one card; Back / Done returns here and reloads the rows. */
+    /** BS-344: opens the settings of one card; Save there makes a pending edit (BS-350), Done drops it. */
     private void onCardSettings(PaymentRequest.CardView c) {
-        Map<UUID, String> members = new LinkedHashMap<>();
-        if (accountData != null) {
-            if (accountData.personalBankOwnerData != null)
-                members.put(accountData.personalBankOwnerData.userUUID(), accountData.personalBankOwnerData.userName());
-            for (BankUserData u : accountData.users.values()) members.putIfAbsent(u.userUUID, u.userName);
-        }
-        net.kroia.modutilities.gui.client.ClientCompat.setScreen(new CardSettingsScreen(this, c, members, this::loadCards));
+        net.kroia.modutilities.gui.client.ClientCompat.setScreen(new CardSettingsScreen(this, c, currentMembers(),
+                edit -> setPendingCardEdit(c, edit)));
     }
 
     private void onCardReset(PaymentRequest.CardView c) {
@@ -688,8 +745,7 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
     private void onCardDelete(PaymentRequest.CardView c) {
         String label = c.name().isEmpty() ? "#" + c.cardId() : c.name() + " (#" + c.cardId() + ")";
         AskPopupScreen popup = new AskPopupScreen(this,
-                () -> sendCardOp(new PaymentRequest.Input(PaymentRequest.Op.CARD_DELETE, accountNumber, 0, c.cardId(),
-                        ItemID.INVALID_ID, 0, 0, 0, false, "", 0, 0)),
+                () -> { pendingCardDeletes.add(c.cardId()); rebuildCardRows(); },
                 () -> {},
                 Component.translatable(PREFIX+"card_delete_title", label).getString(),
                 Component.translatable(PREFIX+"card_delete_message", label).getString());
@@ -905,7 +961,8 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
 
     /** True while there are edits that Save would send. */
     private boolean isDirty() {
-        if (dirty || accountIconChangedFlag || !createBankData.isEmpty() || pendingFrozen != -1)
+        if (dirty || accountIconChangedFlag || !createBankData.isEmpty() || pendingFrozen != -1
+                || !pendingCardEdits.isEmpty() || !pendingCardDeletes.isEmpty())
             return true;
         for (BankAccountManagementItem item : bankAccountManagementItems.values()) {
             if (item.balanceHasChanged() || item.deleteAccount() || item.freeLockedBalance())
@@ -1033,8 +1090,17 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
 
         UpdateBankAccountRequest.InputData input = new UpdateBankAccountRequest.InputData(accountNumber, accountName, accountIconButton.itemView.getItemStack(), bankData, setUsers, pendingFrozen);
         accountIconChangedFlag = false;
+        // BS-350: card changes go out after the account save (members first), edits before deletes
+        java.util.Deque<PaymentRequest.Input> cardOps = new ArrayDeque<>();
+        for (Map.Entry<Integer, PaymentRequest.CardEdit> e : pendingCardEdits.entrySet())
+            if (!pendingCardDeletes.contains(e.getKey()))
+                cardOps.add(new PaymentRequest.Input(PaymentRequest.Op.CARD_EDIT, accountNumber, 0, e.getKey(), ItemID.INVALID_ID,
+                        0, 0, 0, false, "", 0, 0, e.getValue()));
+        for (int id : pendingCardDeletes)
+            cardOps.add(new PaymentRequest.Input(PaymentRequest.Op.CARD_DELETE, accountNumber, 0, id, ItemID.INVALID_ID,
+                    0, 0, 0, false, "", 0, 0));
         BACKEND_INSTANCES.CLIENT_BANK_MANAGER.requestUpdateBankAccount(input)
-                .whenComplete((data, ex) -> runLater(() -> onSaveResult(data, setUsers, ex != null)));
+                .whenComplete((data, ex) -> runLater(() -> onSaveResult(data, setUsers, ex != null, cardOps)));
     }
 
     /**
@@ -1044,7 +1110,8 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
      * the server refused or adjusted the user change (it already told the player why).
      * Either way the screen stays open on the current account.
      */
-    private void onSaveResult(@Nullable BankAccountData data, Map<UUID, Integer> requestedUsers, boolean noAnswer)
+    private void onSaveResult(@Nullable BankAccountData data, Map<UUID, Integer> requestedUsers, boolean noAnswer,
+                              java.util.Deque<PaymentRequest.Input> cardOps)
     {
         Runnable action = afterSave;
         afterSave = null;
@@ -1057,7 +1124,8 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
                         : AskPopupScreen.UNSAVED_SAVE_FAILED, false);
             return;
         }
-        setupGui(data);
+        setupGui(data); // drops the pending card changes: they are in cardOps now
+        if (!cardOps.isEmpty()) sendCardOps(cardOps, accountNumber);
         if (action == null || !screenIsOpen)
             return;
         Map<UUID, Integer> savedUsers = new HashMap<>();

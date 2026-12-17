@@ -274,28 +274,38 @@ public class CardScreensGuiTests extends TestSuite {
         openManagement(fx.account());
         int id = fx.card();
         String p = PREFIX + "bank_account_management_screen.";
-        // disable
+        // disable: pending (row shows Off, server unchanged) until Save changes
         Gui.click(byId("card_toggle_" + id));
-        if (waitState(o -> !o.enabled()).enabled()) return fail("card still enabled after Disable");
         waitFor(n -> ("card_state_" + id).equals(n.name()) && Component.translatable(p + "card_off").getString().equals(n.text()), "state Off");
+        Gui.waitTicks(10);
+        if (!fixture(Op.STATE, 0, 0, 0).enabled()) return fail("Disable applied before Save changes");
+        Gui.click(byId("account_save"));
+        if (waitState(o -> !o.enabled()).enabled()) return fail("card still enabled after Disable + Save");
         // enable again
         Gui.click(byId("card_toggle_" + id));
-        if (!waitState(Output::enabled).enabled()) return fail("card still disabled after Enable");
+        Gui.click(byId("account_save"));
+        if (!waitState(Output::enabled).enabled()) return fail("card still disabled after Enable + Save");
         // reset used
         fixture(Op.SET_USED, fx.account(), id, 100);
         Gui.waitTicks(1);
         Gui.click(byId("card_reset_" + id));
         Output afterReset = waitState(o -> o.usedPercent() == 0);
         if (afterReset.usedPercent() != 0) return fail("used not reset: " + afterReset);
-        // delete: confirm popup
+        // delete: confirm popup, then pending (row gone, card still on the server) until Save changes
         Gui.click(byId("card_delete_" + id));
         Gui.waitForScreen(AskPopupScreen.class, 20);
         Gui.click(waitFor(n -> AskPopupScreen.YES.getString().equals(n.text()), "popup yes"));
+        Gui.waitForScreen(BankAccountManagementScreen.class, 20);
+        for (int i = 0; i < 20 && !Gui.findAll(n -> n.visible() && ("card_row_" + id).equals(n.name())).isEmpty(); i++) Gui.waitTicks(1);
+        if (!Gui.findAll(n -> n.visible() && ("card_row_" + id).equals(n.name())).isEmpty()) return fail("row still shown after Delete");
+        Gui.waitTicks(10);
+        if (!fixture(Op.STATE, 0, 0, 0).exists()) return fail("Delete applied before Save changes");
+        Gui.click(byId("account_save"));
         Output gone = waitState(o -> !o.exists());
         return assertTrue("card deleted (state " + gone + ")", !gone.exists() && gone.cards() == 0);
     }
 
-    /** BS-344: Settings button of a card row opens the settings screen; a changed limit is saved and shown in the row. */
+    /** BS-344: Settings button of a card row opens the settings screen; a changed limit is a pending edit shown in the row. */
     private TestResult settingsEditLimit() {
         if (skipsHere()) return skip("untrusted slave or master down");
         Output fx = fixture(Op.PREPARE, 0, 0, 0);
@@ -308,9 +318,7 @@ public class CardScreensGuiTests extends TestSuite {
         GuiNode box = byId("card_limit_0");
         Gui.onClient(() -> ((net.kroia.modutilities.gui.elements.TextBox) box.handle())
                 .setText(String.format("%d.%02d", newLimit / 100, newLimit % 100)));
-        Gui.click(byId("card_save"));
-        Gui.waitTicks(10);
-        Gui.click(byId("card_done"));
+        Gui.click(byId("card_save")); // BS-350: a pending edit, applied by Save changes
         Gui.waitForScreen(BankAccountManagementScreen.class, 20);
         Gui.click(byId("card_expand_" + id));
         String want = MoneyFormat.format(newLimit);
