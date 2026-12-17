@@ -26,7 +26,8 @@ import net.neoforged.fml.common.EventBusSubscriber;
  * constructed). From 1.21.4 the special item model renderer type {@code banksystem:stamped_share}
  * is registered instead.
  */
-@EventBusSubscriber(modid = BankSystemMod.MOD_ID, bus = EventBusSubscriber.Bus.MOD, value = Dist.CLIENT) // mc<=1.21.5
+// 1.21.1: ModUtilities draws shares and no handler is left, and NeoForge refuses a subscriber without handlers.
+//@EventBusSubscriber(modid = BankSystemMod.MOD_ID, bus = EventBusSubscriber.Bus.MOD, value = Dist.CLIENT) // mc>=1.21.2 mc<=1.21.5
 //@EventBusSubscriber(modid = BankSystemMod.MOD_ID, value = Dist.CLIENT) // mc>=1.21.6
 public final class NeoForgeShareExtensionsBootstrap {
     private NeoForgeShareExtensionsBootstrap() {}
