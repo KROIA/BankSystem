@@ -1129,7 +1129,10 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
             return;
         }
         setupGui(data); // drops the pending card changes: they are in cardOps now
-        if (!cardOps.isEmpty()) sendCardOps(cardOps, accountNumber);
+        if (!cardOps.isEmpty()) {
+            cardsGen++; // BS-354: setupGui's card list is from before the card ops; drop it, the reload after the ops shows the rows
+            sendCardOps(cardOps, accountNumber);
+        }
         if (action == null || !screenIsOpen)
             return;
         Map<UUID, Integer> savedUsers = new HashMap<>();
