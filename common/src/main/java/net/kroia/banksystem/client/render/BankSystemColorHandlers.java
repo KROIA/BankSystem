@@ -19,7 +19,7 @@ import net.minecraft.world.item.ItemStack;
  * Task #50 (v2.1.0) — provides the {@link IShareIconRenderer} implementation that
  * renders the stamped-share {@link ItemStack} for a given {@link ItemID} into an
  * arbitrary screen-space rect via {@link GuiGraphics#renderItem} (card, tint and
- * symbol layers drawn by {@link StampedShareRenderer} through the item's custom
+ * layers drawn by ModUtilities' layered item renderer through the item's custom
  * renderer) — this is the concrete implementation returned from
  * {@code BankSystemAPI.getShareIconRenderer()}.
  *
