@@ -156,7 +156,7 @@ public final class ClientSymbolRegistry {
     /**
      * Returns the {@link ResourceLocation} used to register/look up the
      * {@link net.minecraft.client.renderer.texture.DynamicTexture} for a dynamic symbol.
-     * Used by {@link SharePresetRegistry#getTexture} and {@link net.kroia.banksystem.client.render.StampedShareRenderer}.
+     * Used by {@link SharePresetRegistry#getTexture} and the share look (ModUtilities layered symbols).
      */
     //public static ResourceLocation getDynamicRL(String id) { // mc<=1.21.10
     public static Identifier getDynamicRL(String id) { // mc>=1.21.11

@@ -42,7 +42,7 @@ public class BankSystemItems {
         // Admin-added symbols are registered at runtime by ClientSymbolRegistry.
         net.kroia.modutilities.layered.LayeredLookRegistry.registerSymbols(BankSystemMod.MOD_ID, "share_symbol",
                 net.kroia.banksystem.banking.company.ShareSymbolStore.BUNDLED_IDS);
-        //net.kroia.banksystem.client.render.ShareLookResolver.register(); // mc<=1.21.1 (ports draw the share with StampedShareRenderer until MU-200)
+        net.kroia.banksystem.client.render.ShareLookResolver.register();
     }
 
 
