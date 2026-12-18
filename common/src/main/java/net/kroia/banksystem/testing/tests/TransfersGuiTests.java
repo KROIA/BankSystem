@@ -117,7 +117,7 @@ public class TransfersGuiTests extends TestSuite {
         Gui.onClient(() -> net.kroia.modutilities.gui.client.ClientCompat.setScreen(new TransfersScreen(null, account)));
         Gui.waitForScreen(TransfersScreen.class, 20);
         byId("transfers_item"); // the account data arrived
-        for (int i = 0; i < WAIT_TICKS && !Gui.onClient(() -> net.minecraft.client.Minecraft.getInstance().screen
+        for (int i = 0; i < WAIT_TICKS && !Gui.onClient(() -> net.kroia.modutilities.gui.client.ClientCompat.screen()
                 instanceof TransfersScreen t && t.getItem() != null); i++) Gui.waitTicks(1); // item chosen
     }
 
@@ -173,7 +173,7 @@ public class TransfersGuiTests extends TestSuite {
         Gui.click(byId("transfers_browse"));
         setText(byId("picker_filter"), TransfersGuiFixtureRequest.DST.substring(2));
         Gui.onClient(() -> { // setText does not fire the user callback; send the search like a keystroke would
-            var s = net.minecraft.client.Minecraft.getInstance().screen;
+            var s = net.kroia.modutilities.gui.client.ClientCompat.screen();
             if (s instanceof net.kroia.banksystem.screen.uiElements.AccountBrowserPopup p) p.refreshSearch();
         });
         Gui.click(byText(TransfersGuiFixtureRequest.DST + " (#" + fx.dst() + ")"));
@@ -191,7 +191,7 @@ public class TransfersGuiTests extends TestSuite {
         for (String button : new String[]{"transfers_pick_player", "transfers_pick_company", "transfers_browse"}) {
             Gui.click(byId(button));
             Gui.waitForScreen(net.kroia.banksystem.screen.uiElements.PickerPopup.class, 20);
-            Gui.key(org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE);
+            Gui.key(net.kroia.testkit.gui.Keys.ESCAPE);
             Gui.waitForScreen(TransfersScreen.class, 20);
             byId("transfers_target"); // the Transfers screen is shown again, not closed
         }

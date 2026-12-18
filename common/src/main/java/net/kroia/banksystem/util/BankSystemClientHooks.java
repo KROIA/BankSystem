@@ -51,7 +51,7 @@ public class BankSystemClientHooks {
             if (view.screen() == net.kroia.banksystem.minecraft.entity.custom.ShopCounterBlockEntity.Screen.CLOSED) {
                 if (cur == null) return;
                 cur.closeFromServer();
-                if (Minecraft.getInstance().screen == cur) cur.onClose();
+                if (net.kroia.modutilities.gui.client.ClientCompat.screen() == cur) cur.onClose();
                 else net.kroia.modutilities.gui.client.ClientCompat.setScreen(null); // a picker is on top of it
             } else if (cur != null) cur.update(view);
             else net.kroia.modutilities.gui.client.ClientCompat.setScreen(new net.kroia.banksystem.screen.custom.ShopCounterScreen(view));
