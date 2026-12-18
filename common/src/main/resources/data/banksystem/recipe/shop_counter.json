@@ -2,9 +2,9 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "key": {
-    "#": { "item": "banksystem:circuit_board" },
-    "D": { "item": "banksystem:display" },
-    "Y": { "item": "banksystem:metal_case_block" }
+    "#": "banksystem:circuit_board",
+    "D": "banksystem:display",
+    "Y": "banksystem:metal_case_block"
   },
   "pattern": [
     "D",

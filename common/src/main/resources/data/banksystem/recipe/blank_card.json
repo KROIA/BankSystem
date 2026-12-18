@@ -2,9 +2,9 @@
   "type": "minecraft:crafting_shapeless",
   "category": "misc",
   "ingredients": [
-    { "item": "minecraft:paper" },
-    { "item": "minecraft:gold_nugget" },
-    { "item": "banksystem:circuit_board" }
+    "minecraft:paper",
+    "minecraft:gold_nugget",
+    "banksystem:circuit_board"
   ],
   "result": {
     "count": 2,
