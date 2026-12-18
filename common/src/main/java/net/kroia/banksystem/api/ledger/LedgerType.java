@@ -71,7 +71,14 @@ public enum LedgerType {
      * is lost. Amount = the undelivered money (raw, unsigned), item = money, ref = the transfer id. Not an outflow: the
      * WITHDRAW row already took the value out.
      */
-    REFUND_LOST(32);
+    REFUND_LOST(32),
+    /**
+     * BS-317: money moved from a bank account to its StockMarket investment account. Unsigned amount, a withdrawal-side
+     * row (value leaves the bank account). Blocked on a locked (frozen) account.
+     */
+    BANK_TO_INVESTMENT(33),
+    /** BS-317: money moved from the StockMarket investment account back into the bank account. Unsigned amount, deposit-side row. Blocked on a locked (frozen) account. */
+    INVESTMENT_TO_BANK(34);
 
     private final int code;
 

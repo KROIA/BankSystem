@@ -120,7 +120,7 @@ public abstract class BankSystemGuiContainerScreen<T extends AbstractContainerMe
 
     protected void info(String msg)
     {
-        BACKEND_INSTANCES.LOGGER.info("[BankSystemGuiContainerScreen] " + msg);
+        BACKEND_INSTANCES.LOGGER.debug("[BankSystemGuiContainerScreen] " + msg);
     }
     protected void error(String msg)
     {

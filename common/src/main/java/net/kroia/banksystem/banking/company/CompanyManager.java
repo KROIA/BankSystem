@@ -241,8 +241,9 @@ public final class CompanyManager implements ServerSaveableChunked {
                 account.setPermission(callerUUID, BankPermission.getAllPermissions());
             }
         }
-        info("Created company #" + id + " '" + name + "' bound to bank account " + bankAccountNr
-                + " (founder=" + callerUUID + ", maxSupply=" + maxSupply + ")");
+        if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null)
+            BACKEND_INSTANCES.LOGGER.info(net.kroia.banksystem.util.async_function_forwarding.AsyncForwardingRequest.tryGetPlayerName(callerUUID)
+                    + " created company \"" + name + "\" (#" + id + ")");
 
         // Auto-register and allow the stamped share for this company so players can deposit it.
         // Each company's share is uniquely identified by its company_id data component.
@@ -690,7 +691,7 @@ public final class CompanyManager implements ServerSaveableChunked {
                 affected.add(c.getName());
                 nameRecorded = true;
                 changed = true;
-                info("[currencyBan] company #" + c.getCompanyId() + " (" + c.getName()
+                notice("Currency ban: company #" + c.getCompanyId() + " (" + c.getName()
                         + ") currency was banned item — fell back to "
                         + (bannedIsMoney ? "UNSET (reconfigure required)" : "money"));
             }
@@ -709,13 +710,13 @@ public final class CompanyManager implements ServerSaveableChunked {
                     affected.add(c.getName());
                     nameRecorded = true;
                 }
-                info("[currencyBan] company #" + c.getCompanyId() + " (" + c.getName()
+                notice("Currency ban: company #" + c.getCompanyId() + " (" + c.getName()
                         + ") schedule #" + s.getScheduleId() + " paused (currency banned)");
             }
         }
         if (changed) markPersistDirty();
         lastCurrencyBanReport = new CurrencyBanReport(affected, pausedCount);
-        info("[currencyBan] cascade complete — companies re-defaulted=" + affected.size()
+        notice("Currency ban: cascade complete — companies re-defaulted=" + affected.size()
                 + " schedules paused=" + pausedCount);
         return lastCurrencyBanReport;
     }
@@ -740,7 +741,7 @@ public final class CompanyManager implements ServerSaveableChunked {
                         .withNextRunTick(nextRunTick + s.getIntervalTicks());
                 c.replaceSchedule(s.getScheduleId(), updated);
                 resumed++;
-                info("[currencyBan] company #" + c.getCompanyId() + " (" + c.getName()
+                notice("Currency ban: company #" + c.getCompanyId() + " (" + c.getName()
                         + ") schedule #" + s.getScheduleId() + " resumed (currency re-allowed)");
             }
         }
@@ -1022,7 +1023,13 @@ public final class CompanyManager implements ServerSaveableChunked {
 
     private static void info(String msg) {
         if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null)
-            BACKEND_INSTANCES.LOGGER.info("[CompanyManager] " + msg);
+            BACKEND_INSTANCES.LOGGER.debug("[CompanyManager] " + msg);
+    }
+
+    /** Rare data-changing event: one plain INFO line. */
+    private static void notice(String msg) {
+        if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null)
+            BACKEND_INSTANCES.LOGGER.info(msg);
     }
 
     private static void warn(String msg) {

@@ -58,6 +58,9 @@ public class BankDisplayLuaTests extends TestSuite {
         addTest("render_moves_collected_calls_and_clears", this::renderMoves);
         addTest("draw_calls_send_nothing", this::drawSendsNothing);
         addTest("draw_call_cap", this::drawCap);
+        addTest("line_series_one_call_round_trip", this::seriesRoundTrip);
+        addTest("line_series_gaps_nan_and_formats", this::seriesGaps);
+        addTest("line_series_point_cap_and_validation", this::seriesCapAndValidation);
         addTest("render_rate_cap", this::renderRate);
         addTest("argument_validation", this::validation);
         addTest("bank_data_needs_owner_drawing_does_not", this::refusals);
@@ -65,6 +68,7 @@ public class BankDisplayLuaTests extends TestSuite {
         addTest("configure_applies_like_the_packet", this::configure);
         addTest("configure_refuses_foreign_account_and_bad_type", this::configureRefused);
         addTest("frame_in_client_sync_tag_owner_not_refresh_without_frame", this::syncTag);
+        addTest("placeholder_switch_saved_and_synced", this::placeholder);
     }
 
     @Override
@@ -112,6 +116,9 @@ public class BankDisplayLuaTests extends TestSuite {
         @Override public int[] canvasSize() { return new int[]{256, 256}; }
         @Override public void sendFrame(DrawFrame frame) { sent.add(frame); }
         @Override public void applyFrame(DrawFrame frame) {}
+        boolean placeholder = true;
+        @Override public boolean isPlaceholderEnabled() { return placeholder; }
+        @Override public void setPlaceholderEnabled(boolean enabled) { placeholder = enabled; }
     }
 
     private static DisplayDrawing.Limits limits(int maxCalls, int maxRenders) {
@@ -210,6 +217,72 @@ public class BankDisplayLuaTests extends TestSuite {
         if (host.drawing.pendingCount() != 3) return fail("the refused call must not be collected");
         lua.render();
         return assertTrue("after render() the cap is free again", Boolean.TRUE.equals(lua.drawPoint(0, 0, 0xFFFFFF, null)[0]));
+    }
+
+    /** A Lua list as CC hands it over: 1-based Double keys to {x, y} tables. */
+    private static java.util.Map<Object, Object> series(Object... points) {
+        java.util.Map<Object, Object> m = new java.util.HashMap<>();
+        for (int i = 0; i < points.length; i++) m.put((double) (i + 1), points[i]);
+        return m;
+    }
+
+    private static java.util.Map<Object, Object> pt(double x, double y) {
+        return series(x, y);
+    }
+
+    private TestResult seriesRoundTrip() {
+        DisplayDrawing d = new DisplayDrawing(DrawingTestData.UNLIMITED);
+        d.drawLineSeries(series(pt(1, 2), pt(3.5, 4), pt(5, 6)), 0xFF8800, null);
+        d.drawLineSeries(series(pt(1_700_000_000_000.0, 10.5), pt(1_700_000_060_000.0, 11.25)), 0x80112233L, "chart");
+        if (d.pendingCount() != 2) return fail("two series must be two draw calls, got " + d.pendingCount());
+        DrawFrame frame = d.render();
+        DrawFrame back = DrawFrame.fromBytes(frame.toBytes());
+        if (!frame.equals(back)) return fail("decoded series differs");
+        DrawCall s = back.calls().get(0);
+        if (s.kind() != DrawCall.Kind.SERIES || s.points().length != 6 || s.points()[2] != 3.5) return fail("series points lost: " + java.util.Arrays.toString(s.points()));
+        if (s.color() != 0xFFFF8800) return fail("0xRRGGBB must become opaque");
+        CompoundTag tag = new CompoundTag();
+        frame.save(tag);
+        return assertTrue("series survives the NBT round trip", frame.equals(DrawFrame.load(tag)));
+    }
+
+    private TestResult seriesGaps() {
+        DisplayDrawing d = new DisplayDrawing(DrawingTestData.UNLIMITED);
+        java.util.Map<Object, Object> xy = new java.util.HashMap<>(); // {x = , y = } keys
+        xy.put("x", 7.0); xy.put("y", 8.0);
+        // index 2 missing (nil), index 3 NaN, index 4 lacks y, index 5 uses x/y keys, index 1 normal
+        d.drawLineSeries(series(pt(1, 1), null, pt(Double.NaN, 3), series(4.0), xy), 0xFFFFFF, "chart");
+        double[] p = d.render().calls().get(0).points();
+        if (p.length != 10) return fail("expected 5 slots, got " + p.length / 2);
+        if (p[0] != 1 || p[1] != 1) return fail("first point wrong");
+        for (int i = 1; i <= 3; i++)
+            if (!Double.isNaN(p[2 * i]) || !Double.isNaN(p[2 * i + 1])) return fail("slot " + (i + 1) + " must be a gap");
+        if (p[8] != 7 || p[9] != 8) return fail("x/y keyed point lost");
+        // the Lua wrapper path answers true, and a long-keyed table (other CC versions) is read too
+        DrawingLogic lua = new DrawingLogic(new TestHost(DrawingTestData.UNLIMITED, System::currentTimeMillis));
+        java.util.Map<Object, Object> longs = new java.util.HashMap<>();
+        longs.put(1L, java.util.Map.of(1L, 2.0, 2L, 3.0));
+        return assertTrue("Long keys", Boolean.TRUE.equals(lua.drawLineSeries(longs, 0xFFFFFF, null)[0]));
+    }
+
+    private TestResult seriesCapAndValidation() {
+        DisplayDrawing.Limits cap = new DisplayDrawing.Limits() {
+            @Override public int maxDrawCallsPerFrame() { return 2; }
+            @Override public int maxRendersPerSecond() { return 100; }
+            @Override public int maxSeriesPoints() { return 3; }
+        };
+        DrawingLogic lua = new DrawingLogic(new TestHost(cap, System::currentTimeMillis));
+        if (!Boolean.TRUE.equals(lua.drawLineSeries(series(pt(1, 1), pt(2, 2), pt(3, 3)), 0xFFFFFF, null)[0])) return fail("3 points within the cap refused");
+        if (!isError(lua.drawLineSeries(series(pt(1, 1), pt(2, 2), pt(3, 3), pt(4, 4)), 0xFFFFFF, null), "too many points (max 3)")) return fail("4 points must be refused");
+        if (!isError(lua.drawLineSeries(series(pt(1, 1), null, null, null, null, pt(5, 5)), 0xFFFFFF, null), "too many points (max 3)")) return fail("a sparse list counts its highest index");
+        java.util.Map<Object, Object> sparse = new java.util.HashMap<>();
+        sparse.put(1.0e9, pt(1, 1));
+        if (!isError(lua.drawLineSeries(sparse, 0xFFFFFF, null), "too many points (max 3)")) return fail("a huge index must be refused without allocating");
+        if (!isError(lua.drawLineSeries(series(pt(1, 1)), 0xFFFFFF, "nope"), "space must be \"canvas\" or \"chart\"")) return fail("bad space");
+        if (lua.drawLineSeries(series(pt(1, 1)), -1, null)[0] != null) return fail("bad color accepted");
+        if (lua.drawLineSeries(series("text"), 0xFFFFFF, null)[0] != null) return fail("a non-table point accepted");
+        if (!Boolean.TRUE.equals(lua.drawLineSeries(series(), 0xFFFFFF, null)[0])) return fail("an empty list is a (blank) call");
+        return assertTrue("the series draw-call counts against the call cap", isError(lua.drawLineSeries(series(pt(1, 1)), 0xFFFFFF, null), "too many draw calls (max 2)"));
     }
 
     private TestResult renderRate() {
@@ -335,5 +408,26 @@ public class BankDisplayLuaTests extends TestSuite {
         client.loadWithComponents(net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING, registries, refresh)); // mc>=1.21.6
         if (!client.drawing().shown().equals(be.drawing().shown())) return fail("the client lost its frame on a refresh without one");
         return pass("update tag carries the frame, not the owner; a refresh leaves the frame out and the client keeps it");
+    }
+
+    /** BS-338: setPlaceholderEnabled(false) is kept in the block's tag (saved and client sync); a tag without it means on. */
+    private TestResult placeholder() {
+        BankSystemDisplayBlockEntity be = display(OWNER);
+        DrawingLogic lua = new DrawingLogic(be);
+        if (!Boolean.TRUE.equals(lua.isPlaceholderEnabled()[0])) return fail("a new display must show the placeholder");
+        var registries = getServer().registryAccess();
+        if (be.getUpdateTag(registries).contains("placeholderEnabled")) return fail("the default must not be written");
+        Object[] r = lua.setPlaceholderEnabled(false);
+        if (!Boolean.TRUE.equals(r[0])) return fail("setPlaceholderEnabled(false) answered " + java.util.Arrays.toString(r));
+        if (be.isPlaceholderEnabled()) return fail("the flag was not stored");
+        BankSystemDisplayBlockEntity client = display(null);
+        //client.loadWithComponents(be.getUpdateTag(registries), registries); // mc<=1.21.5
+        client.loadWithComponents(net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING, registries, be.getUpdateTag(registries))); // mc>=1.21.6
+        if (client.isPlaceholderEnabled()) return fail("the client did not get the switched-off placeholder");
+        lua.setPlaceholderEnabled(true);
+        //client.loadWithComponents(be.getUpdateTag(registries), registries); // mc<=1.21.5
+        client.loadWithComponents(net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING, registries, be.getUpdateTag(registries))); // mc>=1.21.6
+        if (!client.isPlaceholderEnabled()) return fail("switching it back on did not reach the client");
+        return pass("placeholder flag via Lua, in the sync tag, default on");
     }
 }
