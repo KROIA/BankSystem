@@ -44,6 +44,11 @@ public final class DrawingLogic {
         return run(() -> { host.drawing().drawLine(x1, y1, x2, y2, color, space); return LuaResult.ok(true); });
     }
 
+    /** drawLineSeries(points, color [, space]): points = list of {x, y}; a nil or NaN point breaks the line */
+    public Object[] drawLineSeries(java.util.Map<?, ?> points, double color, @Nullable String space) {
+        return run(() -> { host.drawing().drawLineSeries(points, color, space); return LuaResult.ok(true); });
+    }
+
     /** drawRect(x, y, w, h, color [, filled [, space]]) */
     public Object[] drawRect(double x, double y, double w, double h, double color, boolean filled, @Nullable String space) {
         return run(() -> { host.drawing().drawRect(x, y, w, h, color, filled, space); return LuaResult.ok(true); });
@@ -57,6 +62,16 @@ public final class DrawingLogic {
     /** drawText(x, y, text, color [, space]) */
     public Object[] drawText(double x, double y, String text, double color, @Nullable String space) {
         return run(() -> { host.drawing().drawText(x, y, text, color, space); return LuaResult.ok(true); });
+    }
+
+    /** setPlaceholderEnabled(enabled): BS-338, false hides the "Right-click to configure" text of an unconfigured screen */
+    public Object[] setPlaceholderEnabled(boolean enabled) {
+        return run(() -> { host.setPlaceholderEnabled(enabled); return LuaResult.ok(true); });
+    }
+
+    /** isPlaceholderEnabled() -> bool */
+    public Object[] isPlaceholderEnabled() {
+        return run(() -> new Object[]{host.isPlaceholderEnabled()});
     }
 
     /** render(): shows the collected calls (replacing the shown frame) and sends them once */

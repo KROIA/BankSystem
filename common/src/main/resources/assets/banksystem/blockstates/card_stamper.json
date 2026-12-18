@@ -1,0 +1,34 @@
+{
+  "variants": {
+    "card=true,facing=north": {
+      "model": "banksystem:block/card_stamper"
+    },
+    "card=false,facing=north": {
+      "model": "banksystem:block/card_stamper_empty"
+    },
+    "card=true,facing=east": {
+      "model": "banksystem:block/card_stamper",
+      "y": 90
+    },
+    "card=false,facing=east": {
+      "model": "banksystem:block/card_stamper_empty",
+      "y": 90
+    },
+    "card=true,facing=south": {
+      "model": "banksystem:block/card_stamper",
+      "y": 180
+    },
+    "card=false,facing=south": {
+      "model": "banksystem:block/card_stamper_empty",
+      "y": 180
+    },
+    "card=true,facing=west": {
+      "model": "banksystem:block/card_stamper",
+      "y": 270
+    },
+    "card=false,facing=west": {
+      "model": "banksystem:block/card_stamper_empty",
+      "y": 270
+    }
+  }
+}

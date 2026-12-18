@@ -49,7 +49,7 @@ import net.kroia.banksystem.screen.custom.ModSettingsScreen;
 import net.kroia.banksystem.screen.custom.PayDividendScreen;
 import net.kroia.banksystem.screen.custom.PayoutEditScreen;
 import net.kroia.banksystem.screen.custom.ShareStamperScreen;
-import net.kroia.banksystem.screen.custom.ShareVisualEditorScreen;
+import net.kroia.banksystem.screen.custom.ShareLookEditor;
 import net.kroia.banksystem.screen.custom.atm.MoneyElement;
 import net.kroia.banksystem.testing.BankSystemTestCategories;
 import net.kroia.banksystem.util.ItemID;
@@ -392,8 +392,8 @@ public class DocsScreenshotSuite extends TestSuite {
 
     private void visuals(int companyId, String bg, int bgTint, String fg, int fgTint, int base, String name, String description,
                          UUID self, List<String> notes) {
-        AsyncCompanyManager.UpdateShareVisualsOutput out = await(AsyncCompanyManager.updateShareVisualsAsync(companyId, bg, bgTint,
-                fg, fgTint, base, name, description, self), WAIT_MS);
+        AsyncCompanyManager.UpdateShareVisualsOutput out = await(AsyncCompanyManager.updateShareVisualsAsync(companyId,
+                net.kroia.banksystem.banking.company.ShareVisuals.fromLegacy(bg, bgTint, fg, fgTint, base), name, description, self), WAIT_MS);
         if (out == null || out.resultCode() != AsyncCompanyManager.CODE_OK)
             notes.add("share visuals of " + name + ": " + (out == null ? "no answer" : "code " + out.resultCode()));
     }
@@ -892,8 +892,8 @@ public class DocsScreenshotSuite extends TestSuite {
 
     private @Nullable String shareVisuals() {
         if (!lookUpVisuals(fixture.companyId())) return "no share visuals of " + COMPANY + " on the client";
-        Gui.onClient(() -> ShareVisualEditorScreen.openScreen(null, fixture.companyId(), fixture.self(), true));
-        Gui.waitForScreen(ShareVisualEditorScreen.class, 100);
+        Gui.onClient(() -> ShareLookEditor.open(null, fixture.companyId(), fixture.self()));
+        Gui.waitForScreen(net.kroia.modutilities.layered.client.LayeredLookEditorScreen.class, 100);
         Gui.waitTicks(DATA_TICKS);
         return null;
     }

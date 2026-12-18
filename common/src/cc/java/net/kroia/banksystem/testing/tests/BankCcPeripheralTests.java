@@ -159,7 +159,7 @@ public class BankCcPeripheralTests extends TestSuite {
         List<String> im = CcPeripherals.methods(bi), dm = CcPeripherals.methods(bd);
         for (String m : List.of("accounts", "items", "balance", "balances", "deposit", "withdraw", "transfer"))
             if (!im.contains(m)) return fail("bank_interface lacks " + m + ": " + im);
-        for (String m : List.of("getId", "getCanvasSize", "drawLine", "drawRect", "drawPoint", "drawText", "render",
+        for (String m : List.of("getId", "getCanvasSize", "drawLine", "drawLineSeries", "drawRect", "drawPoint", "drawText", "render",
                 "getDisplayType", "getAccount", "accounts", "configure"))
             if (!dm.contains(m)) return fail("bank_display lacks " + m + ": " + dm);
         return pass("bank_interface " + im.size() + " methods, bank_display " + dm.size() + " methods");
@@ -243,16 +243,17 @@ public class BankCcPeripheralTests extends TestSuite {
         lua(bd, "drawRect", 1.0, 1.0, 5.0, 5.0, (double) 0x00FF00, true);
         lua(bd, "drawPoint", 2.0, 2.0, (double) 0x0000FF);
         lua(bd, "drawText", 3.0, 3.0, "hi", (double) 0xFFFFFF);
-        if (be.drawing().pendingCount() != 4) return fail("pending " + be.drawing().pendingCount() + ", expected 4");
+        lua(bd, "drawLineSeries", java.util.Map.of(1.0, java.util.Map.of(1.0, 0.0, 2.0, 0.0), 3.0, java.util.Map.of("x", 5.0, "y", 5.0)), (double) 0xFF00FF);
+        if (be.drawing().pendingCount() != 5) return fail("pending " + be.drawing().pendingCount() + ", expected 5");
         if (!be.drawing().shown().isEmpty()) return fail("shown before render()");
         Object[] r = lua(bd, "render");
         if (r.length != 1 || !Boolean.TRUE.equals(r[0])) return fail("render answered " + java.util.Arrays.toString(r));
-        if (be.drawing().shown().calls().size() != 4) return fail("shown " + be.drawing().shown().calls().size() + " calls, expected 4");
+        if (be.drawing().shown().calls().size() != 5) return fail("shown " + be.drawing().shown().calls().size() + " calls, expected 5");
         try {
             CcPeripherals.call(bd, "drawLine", 1.0);
             return fail("drawLine with missing arguments must be a Lua error");
         } catch (LuaException expected) {
-            return pass("4 draw calls collected, render() shows them; bad arguments are Lua errors");
+            return pass("5 draw calls collected, render() shows them; bad arguments are Lua errors");
         }
     }
 

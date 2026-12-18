@@ -67,7 +67,7 @@ public class AuditScreen extends BankSystemGuiScreen {
     private static final Set<LedgerType> OUTFLOW = EnumSet.of(LedgerType.WITHDRAW, LedgerType.ADMIN_REMOVE,
             LedgerType.BANK_CLOSED, LedgerType.CONVERTER_WITHDRAW, LedgerType.DOWNLOAD_WITHDRAW,
             LedgerType.CRAFT_CONSUME, LedgerType.ACCOUNT_DELETE_PAYOUT, LedgerType.ADMIN_DISALLOW_ITEM,
-            LedgerType.ACCOUNT_DELETE_LOSS);
+            LedgerType.ACCOUNT_DELETE_LOSS, LedgerType.BANK_TO_INVESTMENT);
 
     private final int accountNumber;
     private int typeCode = -1;

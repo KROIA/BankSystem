@@ -79,6 +79,12 @@ public class BankSystemTestRegistration {
         TestRegistry.register(new WithdrawMergeTests());
         TestRegistry.register(new BankCraftingMatcherTests());
         TestRegistry.register(new ModSettingsTests());
+        TestRegistry.register(new net.kroia.banksystem.testing.tests.PaymentStoreTests()); // BS-329 P1
+        TestRegistry.register(new net.kroia.banksystem.testing.tests.CardTests()); // BS-330 C1
+        TestRegistry.register(new net.kroia.banksystem.testing.tests.PaymentServiceTests()); // BS-329 P2
+        TestRegistry.register(new net.kroia.banksystem.testing.tests.PaymentRequestTests()); // BS-329 P3
+        TestRegistry.register(new net.kroia.banksystem.testing.tests.CardServiceTests()); // BS-330 C2
+        TestRegistry.register(new net.kroia.banksystem.testing.tests.ShopCounterTests()); // BS-330 C5
         TestRegistry.register(new ExternalCurrencyBindingTests());
         TestRegistry.register(new NumismaticsAdapterTests());
         TestRegistry.register(new LightmansCurrencyAdapterTests());
@@ -124,6 +130,9 @@ public class BankSystemTestRegistration {
         // Task #45 (v2.1.0) — recurring payouts (schedule mutation, NBT roundtrip, cascade-strip).
         TestRegistry.register(new net.kroia.banksystem.testing.tests.PayoutManagerTests());
         TestRegistry.register(new net.kroia.banksystem.testing.tests.ShareSymbolStoreTests()); // BS-294
+        TestRegistry.register(new net.kroia.banksystem.testing.tests.ShareVisualsMigrationTests()); // BS-328
+        TestRegistry.register(new net.kroia.banksystem.testing.tests.ShareLayeredLookTests()); // BS-328
+        TestRegistry.register(new net.kroia.banksystem.testing.tests.ShareLookEditorGuiTests()); // BS-328
         // Task #48 (v2.1.0) — share ItemID volatility guard (distinct companies, distinct ItemIDs).
         TestRegistry.register(new net.kroia.banksystem.testing.tests.CompanyShareItemIDTests());
         // Task #51 (v2.1.0) — CompanyManagementScreen construct-smoke (client-only; skips on servers).
@@ -138,6 +147,7 @@ public class BankSystemTestRegistration {
         TestRegistry.register(new net.kroia.banksystem.testing.tests.DownloadLockFailureTests()); // Issue #87
         TestRegistry.register(new net.kroia.banksystem.testing.tests.CompanyReadAsyncTests()); // Issue #93
         TestRegistry.register(new net.kroia.banksystem.testing.tests.PortCheckTests()); // BS-210
+        TestRegistry.register(new net.kroia.banksystem.testing.tests.StartupRefusalContributorTests()); // BS-327
         TestRegistry.register(new net.kroia.banksystem.testing.tests.UploadHopperWorldTests()); // TK-5 (scenario side)
         if (net.kroia.banksystem.integration.computercraft.ComputerCraftBuild.INCLUDED)
             TestRegistry.register(new net.kroia.banksystem.testing.tests.BankInterfaceTests()); // BS-300 (MASTER_ONLY)
