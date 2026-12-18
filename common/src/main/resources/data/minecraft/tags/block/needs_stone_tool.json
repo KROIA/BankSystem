@@ -1,5 +1,6 @@
 {
   "values": [
-    "banksystem:share_stamper"
+    "banksystem:share_stamper",
+    "banksystem:card_stamper"
   ]
 }

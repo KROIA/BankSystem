@@ -1444,7 +1444,7 @@ public class BankTerminalBlockEntity  extends BlockEntity implements MenuProvide
 
     private static void info(String msg)
     {
-        BACKEND_INSTANCES.LOGGER.info("[BankTerminalBlockEntity] " + msg);
+        BACKEND_INSTANCES.LOGGER.debug("[BankTerminalBlockEntity] " + msg);
     }
     private static void error(String msg)
     {

@@ -100,7 +100,7 @@ public class DatabaseManager {
         // only matters for a database file restored from an older save into an already migrated world.
         try {
             for (String col : migrateColumns(connection))
-                getLogger().info("[DatabaseManager] Column migration: added " + col);
+                getLogger().info("Column migration: added " + col);
             commitTransaction();
         } catch (SQLException e) {
             getLogger().error("Column migration failed: " + e.getMessage());
@@ -293,12 +293,15 @@ public class DatabaseManager {
         }
 
         try {
-            getLogger().info("Database path: " + dbPath.toAbsolutePath());
-            getLogger().info("Database URL: " + url);
             if (!Files.exists(dbPath.toAbsolutePath())) {
                 Files.createDirectories(dbPath.toAbsolutePath());
             }
-            connection = DriverManager.getConnection(url);
+            // WAL + synchronous=NORMAL: one cheap fsync per commit instead of several; a power cut can
+            // lose the last commits but never corrupts the file (same as DiagnosticsDatabase).
+            java.util.Properties props = new java.util.Properties(); // sqlite-jdbc SQLiteConfig keys
+            props.setProperty("journal_mode", "WAL");
+            props.setProperty("synchronous", "NORMAL");
+            connection = DriverManager.getConnection(url, props);
             connection.setAutoCommit(false);
         } catch (SQLException e) {
             getLogger().error("Failed to connect to database: " + e.getMessage());
@@ -307,7 +310,7 @@ public class DatabaseManager {
             throw new RuntimeException(e);
         }
         if (createDatabase(server)) {
-            getLogger().info("Successfully connected to database " + url);
+            getLogger().info("Database connected: " + url);
         } else {
             getLogger().error("Database connected but table creation failed for: " + url);
         }
@@ -342,7 +345,7 @@ public class DatabaseManager {
             if (c != null && !c.isClosed()) {
                 c.commit();
                 c.close();
-                logInfo("Successfully closed database connection");
+                getLogger().debug("Database connection closed");
             }
         } catch (SQLException e) {
             logError("Failed to close database connection: " + e.getMessage());
@@ -425,6 +428,7 @@ public class DatabaseManager {
             } catch (SQLException e) {
                 logWarn("[BankSystem] commit before backup pause failed: " + e.getMessage());
             }
+            checkpointWal("backup pause"); // a copied banksystem.db alone is then complete
             pauseStartMs.set(System.currentTimeMillis());
             // Distinctive log line -- external backup scripts can tail-grep for this
             // to know the worker has drained.
@@ -519,7 +523,7 @@ public class DatabaseManager {
                     return;
                 }
                 vacuumInto(c, abs);
-                logInfo("[BankSystem] snapshot written to " + abs);
+                logInfo("Snapshot written to " + abs);
                 result.complete(true);
             } catch (SQLException | IOException e) {
                 logError("[BankSystem] snapshot to " + target + " failed: " + e.getMessage());
@@ -530,6 +534,23 @@ public class DatabaseManager {
             }
         });
         return result;
+    }
+
+    /** Writes the WAL back into banksystem.db (call on the db worker; commits pending work first). */
+    private void checkpointWal(String why) {
+        Connection c = getConnection();
+        if (c == null) return;
+        try {
+            c.commit();
+            c.setAutoCommit(true); // the checkpoint must run outside a transaction
+            try (Statement st = c.createStatement()) {
+                st.execute("PRAGMA wal_checkpoint(TRUNCATE)");
+            } finally {
+                c.setAutoCommit(false);
+            }
+        } catch (SQLException e) {
+            logWarn("[BankSystem] WAL checkpoint (" + why + ") failed: " + e.getMessage());
+        }
     }
 
     /**

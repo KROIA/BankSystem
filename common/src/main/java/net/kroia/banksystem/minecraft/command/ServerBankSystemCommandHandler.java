@@ -544,20 +544,29 @@ public class ServerBankSystemCommandHandler implements IServerBankSystemCommandH
             sendMessage(executor, BankSystemTextMessages.getTransferToSameAccountMessage(MoneyItem.getMoneyItemName()));
             return false;
         }
-        // Task #117: tagged TRANSFER so a frozen source or target account refuses the transfer.
-        BankStatus status = net.kroia.banksystem.banking.ledger.TransactionLedger.withActor(net.kroia.banksystem.banking.ledger.TransactionLedger.player(executor),
-                () -> net.kroia.banksystem.banking.ledger.TransactionLedger.tagged(net.kroia.banksystem.api.ledger.LedgerType.TRANSFER, executor, null,
-                        () -> fromBank.transfer(fromBank.convertToRawAmount(amount), toBank)));
-        if (status == BankStatus.FAILED_ACCOUNT_FROZEN)
-            return false; // the player was already told
-        if(status != BankStatus.SUCCESS) {
-            if (fromBank.getRealBalance() < amount)
+        // BS-329: the shared payment service checks WITHDRAW, frozen accounts (Task #117), allowed item, auto-accept
+        // and the queue limit, and moves the money as a tagged TRANSFER.
+        net.kroia.banksystem.banking.payment.PaymentResult result = net.kroia.banksystem.banking.payment.PaymentService.send(
+                executor, bankManager.getOrCreatePersonalBankAccount(fromUserName).getAccountNumber(),
+                bankManager.getOrCreatePersonalBankAccount(toUserName).getAccountNumber(),
+                MoneyItem.getItemID(), fromBank.convertToRawAmount(amount));
+        switch (result) {
+            case PAID:
+                return true;
+            case QUEUED:
+                sendMessage(executor, BankSystemTextMessages.getPaymentResultMessage(result, toUserName,
+                        fromBank.getFormattedAmount(amount), MoneyItem.getMoneyItemName()));
+                return true;
+            case FROZEN:
+                return false; // the player was already told
+            case NOT_ENOUGH_FUNDS:
                 sendMessage(executor, BankSystemTextMessages.getNotEnoughMoneyForTransfer(fromUserName, toUserName, fromBank.getFormattedAmount(amount), MoneyItem.getMoneyItemName()));
-            else
-                sendMessage(executor, BankSystemTextMessages.getTransferFailedMessage(fromUserName, toUserName, fromBank.getFormattedAmount(amount), MoneyItem.getMoneyItemName(), status.toString()));
-            return false;
+                return false;
+            default:
+                sendMessage(executor, BankSystemTextMessages.getPaymentResultMessage(result, toUserName,
+                        fromBank.getFormattedAmount(amount), MoneyItem.getMoneyItemName()));
+                return false;
         }
-        return true;
     }
     @Override
     public CompletableFuture<Boolean> money_send_user_async(@NotNull UUID executor, String toUserName, float amount) {
