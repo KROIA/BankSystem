@@ -2,6 +2,8 @@ package net.kroia.banksystem.client.company;
 
 import net.kroia.banksystem.BankSystemMod;
 import net.kroia.banksystem.banking.company.ShareSymbolStore;
+import net.kroia.banksystem.banking.company.ShareVisuals;
+import net.kroia.modutilities.layered.LayeredLookRegistry;
 import net.kroia.banksystem.networking.general.C2SShareSymbolDataRequest;
 import net.minecraft.resources.ResourceLocation; // mc<=1.21.10
 //import net.minecraft.resources.Identifier; // mc>=1.21.11
@@ -78,6 +80,9 @@ public final class ClientSymbolRegistry {
                         byte[] bytes = Files.readAllBytes(cached);
                         if (Arrays.equals(ShareSymbolStore.sha256(bytes), e.sha256())) {
                             symbols.put(e.id(), new SymbolState(e.id(), e.ordinal(), e.sha256(), e.size(), SymbolStatus.READY));
+                            // BS-328: a symbol cached on disk still needs its texture (and layer symbol) this session.
+                            final String cachedId = e.id();
+                            net.minecraft.client.Minecraft.getInstance().execute(() -> registerDynamicTexture(cachedId, bytes));
                             continue;
                         }
                     } catch (Exception ignored) {}
@@ -86,6 +91,10 @@ public final class ClientSymbolRegistry {
                 }
             }
             symbols.put(e.id(), new SymbolState(e.id(), e.ordinal(), e.sha256(), e.size(), SymbolStatus.DECLARED));
+        }
+        // BS-328: symbols the admin removed leave the layer symbol pool (bundled ones are static and stay).
+        for (String removed : new ArrayList<>(symbols.keySet())) {
+            if (!newIds.contains(removed)) unregisterLayerSymbol(removed);
         }
         symbols.keySet().retainAll(newIds);
         requestMissingBytes();
@@ -171,6 +180,9 @@ public final class ClientSymbolRegistry {
                     new net.minecraft.client.renderer.texture.DynamicTexture(() -> "banksystem_share_symbol", img); // mc>=1.21.5
             mc.getTextureManager().register(getDynamicRL(id), tex);
             dynamicTextureIds.add(id);
+            if (!ShareSymbolStore.BUNDLED_IDS.contains(id)) { // BS-328: offer it to the layered editor and renderer
+                LayeredLookRegistry.registerDynamicSymbol(ShareVisuals.addNamespace(id), getDynamicRL(id));
+            }
         } catch (Exception e) {
             LOGGER.warn("[ClientSymbolRegistry] DynamicTexture registration failed for {}: {}", id, e.getMessage());
         }
@@ -193,8 +205,14 @@ public final class ClientSymbolRegistry {
     public static int getRevision() { return revision; }
     public static List<SymbolState> getStates() { return List.copyOf(symbols.values()); }
 
+    private static void unregisterLayerSymbol(String id) {
+        dynamicTextureIds.remove(id);
+        if (!ShareSymbolStore.BUNDLED_IDS.contains(id)) LayeredLookRegistry.unregisterSymbol(ShareVisuals.addNamespace(id));
+    }
+
     /** Called on disconnect / world leave to purge in-flight state. */
     public static void clear() {
+        for (String id : new ArrayList<>(dynamicTextureIds)) unregisterLayerSymbol(id);
         symbols.clear();
         pendingBuffers.clear();
         receivedChunkSets.clear();

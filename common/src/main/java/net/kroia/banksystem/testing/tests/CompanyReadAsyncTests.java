@@ -28,6 +28,28 @@ public class CompanyReadAsyncTests extends TestSuite {
     @Override
     public void registerTests() {
         addTest("history_read_does_not_block_on_busy_db", this::historyDoesNotBlock);
+        addTest("main_db_uses_wal", this::mainDbUsesWal);
+    }
+
+    /** banksystem.db runs in WAL + synchronous=NORMAL (1), so a commit costs one cheap fsync. */
+    private TestResult mainDbUsesWal() {
+        DatabaseManager db = BankSystemModBackend.getDatabaseManager();
+        if (db == null) return fail("no DatabaseManager");
+        try {
+            String[] r = db.getDatabaseThread().submit(() -> {
+                try (java.sql.Statement st = db.getConnection().createStatement()) {
+                    java.sql.ResultSet j = st.executeQuery("PRAGMA journal_mode");
+                    String mode = j.next() ? j.getString(1) : "";
+                    java.sql.ResultSet y = st.executeQuery("PRAGMA synchronous");
+                    return new String[]{mode, y.next() ? y.getString(1) : ""};
+                }
+            }).get(10, TimeUnit.SECONDS);
+            TestResult m = assertEquals("journal_mode", "wal", r[0].toLowerCase());
+            if (!m.passed()) return m;
+            return assertEquals("synchronous", "1", r[1]);
+        } catch (Exception e) {
+            return fail("pragma read threw: " + e);
+        }
     }
 
     private TestResult historyDoesNotBlock() {

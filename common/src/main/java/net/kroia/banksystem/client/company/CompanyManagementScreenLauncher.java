@@ -10,6 +10,10 @@ import net.minecraft.client.Minecraft;
  */
 public final class CompanyManagementScreenLauncher {
 
+    private static net.kroia.banksystem.BankSystemModBackend.Instances BACKEND_INSTANCES;
+
+    public static void setBackend(net.kroia.banksystem.BankSystemModBackend.Instances backend) { BACKEND_INSTANCES = backend; }
+
     private CompanyManagementScreenLauncher() {}
 
     public static void open(int companyId, String companyName) {
@@ -22,10 +26,10 @@ public final class CompanyManagementScreenLauncher {
                     new net.kroia.banksystem.screen.custom.CompanyManagementScreen(
                             companyId, companyName, isFounder, canManage));
         } catch (NoClassDefFoundError e) {
-            System.err.println("[BankSystem] CompanyManagementScreen not available on client: " + e);
+            BACKEND_INSTANCES.LOGGER.error("CompanyManagementScreen not available on client", e);
         } catch (Throwable t) {
-            System.err.println("[BankSystem] Failed to open CompanyManagementScreen for #"
-                    + companyId + " '" + companyName + "': " + t);
+            BACKEND_INSTANCES.LOGGER.error("Failed to open CompanyManagementScreen for #"
+                    + companyId + " '" + companyName + "'", t);
         }
     }
 }

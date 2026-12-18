@@ -41,6 +41,17 @@ public final class BankSystemDataComponents {
                             .networkSynchronized(ByteBufCodecs.INT)
                             .build());
 
+    /**
+     * BS-330 — binds a stamped credit card to an account card ({@link CardRef}). Stripped from
+     * the ItemID identity, see {@code VolatileItemComponents.normalize}.
+     */
+    public static final RegistrySupplier<DataComponentType<CardRef>> CARD_REF =
+            DATA_COMPONENT_TYPES.register("card_ref",
+                    () -> DataComponentType.<CardRef>builder()
+                            .persistent(CardRef.CODEC)
+                            .networkSynchronized(CardRef.STREAM_CODEC)
+                            .build());
+
     private static boolean initialized = false;
 
     public static void init() {
