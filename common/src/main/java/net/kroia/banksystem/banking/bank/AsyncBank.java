@@ -1235,7 +1235,7 @@ public class AsyncBank implements IAsyncBank {
 
     private static void info(String msg)
     {
-        BACKEND_INSTANCES.LOGGER.info("[AsyncBank] " + msg);
+        BACKEND_INSTANCES.LOGGER.debug("[AsyncBank] " + msg);
     }
     private static void error(String msg)
     {

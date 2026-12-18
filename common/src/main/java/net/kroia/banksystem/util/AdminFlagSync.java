@@ -123,7 +123,7 @@ public final class AdminFlagSync {
             }
             BACKEND_INSTANCES.SERVER_BANK_MANAGER.getAsync().setBanksystemAdminModeAsync(uuid, admin).thenAccept(ok -> {
                 if (ok)
-                    BACKEND_INSTANCES.LOGGER.info("[AdminFlagSync] Forwarded BankSystem admin flag of "
+                    BACKEND_INSTANCES.LOGGER.debug("[AdminFlagSync] Forwarded BankSystem admin flag of "
                             + AsyncForwardingRequest.tryGetPlayerName(uuid) + " = " + admin + " (" + reason + ") to the master");
                 else
                     BACKEND_INSTANCES.LOGGER.warn("[AdminFlagSync] Master rejected admin flag sync for " + uuid
@@ -138,7 +138,7 @@ public final class AdminFlagSync {
             return; // also the echo of our own setNode: already equal, loop-safe
         // BS-257: the audit line names LuckPerms as the actor
         if (net.kroia.banksystem.banking.ledger.TransactionLedger.withActor(LUCKPERMS, () -> manager.setBanksystemAdminMode(uuid, admin)))
-            BACKEND_INSTANCES.LOGGER.info("[AdminFlagSync] BankSystem admin flag of "
+            BACKEND_INSTANCES.LOGGER.info("BankSystem admin flag of "
                     + AsyncForwardingRequest.tryGetPlayerName(uuid) + " set to " + admin + " (" + reason + ")");
     }
 
@@ -210,7 +210,7 @@ public final class AdminFlagSync {
                 Files.createDirectories(marker.getParent());
                 Files.writeString(marker, "BankSystem admins pushed to LuckPerms node " + BankSystemPermissions.ADMIN
                         + ". Delete this file to run the migration again.\n");
-                BACKEND_INSTANCES.LOGGER.info("[AdminFlagSync] Migrated " + pushes.size()
+                BACKEND_INSTANCES.LOGGER.info("Migrated " + pushes.size()
                         + " BankSystem admin(s) to LuckPerms node '" + BankSystemPermissions.ADMIN + "'");
             } catch (Exception ex) {
                 BACKEND_INSTANCES.LOGGER.error("[AdminFlagSync] Could not write migration marker " + marker, ex);

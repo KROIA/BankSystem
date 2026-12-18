@@ -1,0 +1,7 @@
+{
+  "parent": "item/generated",
+  "textures": {
+    "layer0": "banksystem:item/stamped_card",
+    "layer1": "banksystem:item/stamped_card_overlay"
+  }
+}

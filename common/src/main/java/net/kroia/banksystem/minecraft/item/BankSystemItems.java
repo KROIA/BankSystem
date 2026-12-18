@@ -38,7 +38,11 @@ public class BankSystemItems {
         // Force the class to be loaded to initialize static fields
         if(initialized) return;
         initialized = true;
-
+        // BS-328: the 45 bundled share symbols are statically registered layer symbols ("banksystem:<id>").
+        // Admin-added symbols are registered at runtime by ClientSymbolRegistry.
+        net.kroia.modutilities.layered.LayeredLookRegistry.registerSymbols(BankSystemMod.MOD_ID, "share_symbol",
+                net.kroia.banksystem.banking.company.ShareSymbolStore.BUNDLED_IDS);
+        //net.kroia.banksystem.client.render.ShareLookResolver.register(); // mc<=1.21.1 (ports draw the share with StampedShareRenderer until MU-200)
     }
 
 
@@ -79,6 +83,10 @@ public class BankSystemItems {
     public static final Supplier<Item> BLANK_SHARE   = registerItem(BlankShareItem.NAME,   BlankShareItem::new);
     public static final Supplier<Item> STAMPED_SHARE = registerItem(StampedShareItem.NAME, StampedShareItem::new);
 
+
+    // Credit cards (BS-330)
+    public static final Supplier<Item> BLANK_CARD   = registerItem(net.kroia.banksystem.minecraft.item.custom.card.BlankCardItem.NAME,   net.kroia.banksystem.minecraft.item.custom.card.BlankCardItem::new);
+    public static final Supplier<Item> STAMPED_CARD = registerItem(net.kroia.banksystem.minecraft.item.custom.card.StampedCardItem.NAME, net.kroia.banksystem.minecraft.item.custom.card.StampedCardItem::new);
 
 
     public static ArrayList<ItemStack> getMoneyItems() {

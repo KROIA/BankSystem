@@ -45,6 +45,8 @@ public abstract class AsyncForwardingRequest<
 
     public static String tryGetPlayerName(UUID player)
     {
+        if (player == null)
+            return "server";
 
         if(UtilitiesPlatform.getServer() != null) {
             ServerPlayer serverPlayer = ServerPlayerUtilities.getOnlinePlayer(player);

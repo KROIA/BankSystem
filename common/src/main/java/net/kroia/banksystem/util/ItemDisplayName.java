@@ -19,6 +19,13 @@ import org.jetbrains.annotations.Nullable;
 public final class ItemDisplayName {
     private ItemDisplayName() {}
 
+    /** Display name of a bank item; the raw id string only when the item is unknown here. */
+    public static String of(@Nullable ItemID id) {
+        if (id == null) return "";
+        String name = of(ItemIDManager.getItemStackTemplate(id));
+        return name.isEmpty() ? id.getName() : name;
+    }
+
     public static String of(ItemStack stack) {
         if (stack == null || stack.isEmpty())
             return "";
