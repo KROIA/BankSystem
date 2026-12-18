@@ -150,7 +150,8 @@ public class CardStamperBlockEntity extends BaseContainerBlockEntity {
 
     private static void notice(ServerPlayer player, Component msg) {
         if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null) // every refusal ends here: leave a trace for test runs
-            BACKEND_INSTANCES.LOGGER.warn("[CardStamper] stamp refused for " + player.getGameProfile().getName() + ": " + msg.getString());
+            BACKEND_INSTANCES.LOGGER.warn("[CardStamper] stamp refused for " + player.getGameProfile().getName() + ": " + msg.getString()); // mc<=1.21.8
+            //BACKEND_INSTANCES.LOGGER.warn("[CardStamper] stamp refused for " + player.getGameProfile().name() + ": " + msg.getString()); // mc>=1.21.9
         net.kroia.modutilities.gui.ScreenNotice.send(player, msg); // chat is hidden behind an open GUI
     }
 
