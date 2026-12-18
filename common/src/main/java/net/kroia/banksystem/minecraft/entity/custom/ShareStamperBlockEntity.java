@@ -70,6 +70,9 @@ public class ShareStamperBlockEntity extends BaseContainerBlockEntity implements
     // While `processing` is true the BE ticks one stamp/redeem per cycle; it auto-stops when
     // input empty / output full / max supply reached (see serverTick).
     private boolean processing = false;
+    private static final long PRINT_SOUND_TICKS = STAMP_TICKS_PER_CYCLE; // one print sound per cycle (3.35 s + overlap tail)
+    private static final float PRINT_SOUND_VOLUME = 0.3f;
+    private long lastPrintSoundTick = -PRINT_SOUND_TICKS;
     // Task v2.1.0 — split hopper toggle: autoInput gates INSERT via UP face,
     // autoOutput gates EXTRACT via DOWN face (both default off; NBT-migrated from
     // legacy `AllowHopperRedeem`).
@@ -189,6 +192,22 @@ public class ShareStamperBlockEntity extends BaseContainerBlockEntity implements
         return BACKEND_INSTANCES != null && BACKEND_INSTANCES.isSlaveServer;
     }
 
+    /** Tests only: replaces the game mode check of {@link #adminBypass} (fake UUIDs are offline). */
+    public static volatile @Nullable java.util.function.Predicate<UUID> creative_forTesting;
+
+    /** The admin bypass of the stamper counts only while the player is in creative mode (this server's online player). */
+    public static boolean creativeOnline(UUID uuid) {
+        java.util.function.Predicate<UUID> t = creative_forTesting;
+        if (t != null) return t.test(uuid);
+        net.minecraft.server.level.ServerPlayer p = net.kroia.modutilities.ServerPlayerUtilities.getOnlinePlayer(uuid);
+        return p != null && p.isCreative();
+    }
+
+    /** BankSystem admin acting as one: master-side flag and creative mode. */
+    public static boolean adminBypass(IServerBankManager bm, UUID uuid) {
+        return bm.isBanksystemAdmin(uuid) && creativeOnline(uuid);
+    }
+
     /**
      * MANAGE gate check — founder OR MANAGE on bound account OR banksystem admin. On a slave it reads the
      * cached STAMPER_GATE answer for the current viewer (BS-262, see {@link #slaveGateAllows}).
@@ -204,7 +223,7 @@ public class ShareStamperBlockEntity extends BaseContainerBlockEntity implements
         if (BACKEND_INSTANCES == null || BACKEND_INSTANCES.SERVER_BANK_MANAGER == null) return false;
         IServerBankManager bm = BACKEND_INSTANCES.SERVER_BANK_MANAGER.getSync();
         if (bm == null) return false;
-        if (bm.isBanksystemAdmin(uuid)) return true;
+        if (adminBypass(bm, uuid)) return true;
         IServerBankAccount acc = bm.getBankAccount(company.getBankAccountNr());
         return acc != null && acc.hasPermission(uuid, BankPermission.MANAGE);
     }
@@ -271,6 +290,28 @@ public class ShareStamperBlockEntity extends BaseContainerBlockEntity implements
         if (level.isClientSide()) return;
         if (!(t instanceof ShareStamperBlockEntity be)) return;
         be.serverTick();
+        be.syncBlockState(level, pos, state);
+    }
+
+    /** Animation state for the block model: only a real change sets the block (no per-tick updates). */
+    private void syncBlockState(Level level, BlockPos pos, BlockState state) {
+        BlockState next = state
+                .setValue(net.kroia.banksystem.minecraft.block.custom.ShareStamperBlock.PRINTING, processing)
+                .setValue(net.kroia.banksystem.minecraft.block.custom.ShareStamperBlock.INPUT_LEVEL, fillLevel(items.get(SLOT_INPUT)))
+                .setValue(net.kroia.banksystem.minecraft.block.custom.ShareStamperBlock.OUTPUT_LEVEL, fillLevel(items.get(SLOT_OUTPUT)));
+        if (next == state) return;
+        // printing ended: the hum spins down (the cycle sounds join without a gap while it prints)
+        if (state.getValue(net.kroia.banksystem.minecraft.block.custom.ShareStamperBlock.PRINTING) && !processing)
+            level.playSound(null, pos, net.kroia.banksystem.minecraft.BankSystemSounds.SHARE_STAMPER_STOP.get(),
+                    net.minecraft.sounds.SoundSource.BLOCKS, PRINT_SOUND_VOLUME, 1.0f);
+        level.setBlock(pos, next, net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+    }
+
+    /** 0 = empty, then 1..3 in thirds of the max stack size (1-21, 22-42, 43+ of 64). */
+    private static int fillLevel(ItemStack stack) {
+        if (stack.isEmpty()) return 0;
+        int max = stack.getMaxStackSize();
+        return Math.min(3, (stack.getCount() * 3 + max - 1) / max);
     }
 
     private void serverTick() {
@@ -344,6 +385,12 @@ public class ShareStamperBlockEntity extends BaseContainerBlockEntity implements
         }
 
         stampProgress++;
+        // printer sound once per share, at most once per PRINT_SOUND_TICKS
+        if (stampProgress == 1 && level != null && level.getGameTime() - lastPrintSoundTick >= PRINT_SOUND_TICKS) {
+            lastPrintSoundTick = level.getGameTime();
+            level.playSound(null, worldPosition, net.kroia.banksystem.minecraft.BankSystemSounds.SHARE_STAMPER_PRINT.get(),
+                    net.minecraft.sounds.SoundSource.BLOCKS, PRINT_SOUND_VOLUME, 1.0f); // pitch fixed: it sets the length, which must match a cycle
+        }
         if (stampProgress >= STAMP_TICKS_PER_CYCLE) {
             stampProgress = 0;
             if (slave) {
@@ -418,7 +465,7 @@ public class ShareStamperBlockEntity extends BaseContainerBlockEntity implements
         net.minecraft.server.MinecraftServer srv = level != null ? level.getServer() : null;
         if (srv == null) return;
         gateAskedAt = System.currentTimeMillis();
-        net.kroia.banksystem.banking.company.AsyncCompanyManager.stamperGateAsync(companyId, uuid).thenAccept(code -> srv.execute(() -> {
+        net.kroia.banksystem.banking.company.AsyncCompanyManager.stamperGateAsync(companyId, uuid, creativeOnline(uuid)).thenAccept(code -> srv.execute(() -> {
             gateViewer = uuid;
             gateCompanyId = companyId;
             gateAllowed = code != null && code == net.kroia.banksystem.banking.company.AsyncCompanyManager.CODE_OK;
@@ -538,11 +585,19 @@ public class ShareStamperBlockEntity extends BaseContainerBlockEntity implements
 
     /** Version-neutral load of this block entity's data (called from loadAdditional). */
     private void loadState(CompoundTag tag, HolderLookup.Provider p) {
-        items.clear();
-        NonNullList<ItemStack> tmp = NonNullList.withSize(items.size(), ItemStack.EMPTY);
-        ItemStackNbt.loadAllItems(tag, tmp, p);
-        for (int i = 0; i < tmp.size(); i++) items.set(i, tmp.get(i));
+        // The client update tag carries only BoundCompanyId and Mode; keep everything else it does not contain.
+        boolean full = tag.contains("Items");
+        if (full) {
+            items.clear();
+            NonNullList<ItemStack> tmp = NonNullList.withSize(items.size(), ItemStack.EMPTY);
+            ItemStackNbt.loadAllItems(tag, tmp, p);
+            for (int i = 0; i < tmp.size(); i++) items.set(i, tmp.get(i));
+        }
         boundCompanyId = tag.contains("BoundCompanyId") ? NbtCompat.getInt(tag, "BoundCompanyId") : -1;
+        if (!full) {
+            mode = NbtCompat.getInt(tag, "Mode") == 1 ? Mode.REDEEM : Mode.STAMP;
+            return;
+        }
         linkedByUUID = NbtCompat.hasUUID(tag, "LinkedByUUID") ? NbtCompat.getUUID(tag, "LinkedByUUID") : null;
         linkedAt = NbtCompat.getLong(tag, "LinkedAt");
         stampProgress = NbtCompat.getInt(tag, "StampProgress");

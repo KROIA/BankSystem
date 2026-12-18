@@ -476,7 +476,7 @@ public class SlaveMasterDownTests extends TestSuite {
     }
 
     private static S2CCompanyVisualBulkPacket.Entry sentinel() {
-        return new S2CCompanyVisualBulkPacket.Entry(COMPANY, "", 0, "", 0, 0, "MasterDownTest", "",
+        return new S2CCompanyVisualBulkPacket.Entry(COMPANY, net.kroia.modutilities.layered.LayeredLook.EMPTY, "MasterDownTest", "",
                 0L, 0L, "MasterDownTest", "", 0, List.of(), 0);
     }
 

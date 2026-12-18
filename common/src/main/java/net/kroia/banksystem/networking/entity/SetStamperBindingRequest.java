@@ -85,7 +85,7 @@ public class SetStamperBindingRequest extends BankSystemNetworkPacket {
             net.kroia.banksystem.api.bankmanager.IServerBankManager bm =
                     BACKEND_INSTANCES.SERVER_BANK_MANAGER.getSync();
             if (bm != null) {
-                if (bm.isBanksystemAdmin(player.getUUID())) allowed = true;
+                if (ShareStamperBlockEntity.adminBypass(bm, player.getUUID())) allowed = true;
                 else {
                     net.kroia.banksystem.api.bankaccount.IServerBankAccount acc =
                             bm.getBankAccount(company.getBankAccountNr());

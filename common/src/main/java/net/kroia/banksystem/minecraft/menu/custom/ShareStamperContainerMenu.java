@@ -22,16 +22,25 @@ public class ShareStamperContainerMenu extends AbstractContainerMenu {
 
     private final ShareStamperBlockEntity blockEntity;
     private final ContainerData data;
+    private final BlockPos pos;
 
     /** Client constructor — no BE on client side is common for extended menus; use dummy. */
     public ShareStamperContainerMenu(int id, Inventory playerInv, FriendlyByteBuf buf) {
-        this(id, playerInv,
-                (ShareStamperBlockEntity) playerInv.player.level().getBlockEntity(buf.readBlockPos()));
+        this(id, playerInv, buf.readBlockPos());
+    }
+
+    private ShareStamperContainerMenu(int id, Inventory playerInv, BlockPos pos) {
+        this(id, playerInv, (ShareStamperBlockEntity) playerInv.player.level().getBlockEntity(pos), pos);
     }
 
     public ShareStamperContainerMenu(int id, Inventory playerInv, ShareStamperBlockEntity be) {
+        this(id, playerInv, be, be != null ? be.getBlockPos() : BlockPos.ZERO);
+    }
+
+    private ShareStamperContainerMenu(int id, Inventory playerInv, ShareStamperBlockEntity be, BlockPos pos) {
         super(BankSystemMenus.SHARE_STAMPER_CONTAINER_MENU.get(), id);
         this.blockEntity = be;
+        this.pos = pos;
         this.data = be != null ? be.data : new SimpleContainerData(10);
 
         // Two BE slots (0=input, 1=output). If BE is null (client with missing BE), use dummy.
@@ -53,7 +62,7 @@ public class ShareStamperContainerMenu extends AbstractContainerMenu {
     }
 
     public ShareStamperBlockEntity getBlockEntity() { return blockEntity; }
-    public BlockPos getBlockPos() { return blockEntity != null ? blockEntity.getBlockPos() : BlockPos.ZERO; }
+    public BlockPos getBlockPos() { return pos; }
 
     public int getStampProgress()   { return data.get(0); }
     public boolean isProcessing()   { return data.get(1) != 0; }

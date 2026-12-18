@@ -1383,7 +1383,7 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
 
     protected void info(String msg)
     {
-        BACKEND_INSTANCES.LOGGER.info("[BankSystemDataHandler] " + msg);
+        BACKEND_INSTANCES.LOGGER.info(msg);
     }
     protected void error(String msg)
     {

@@ -53,7 +53,8 @@ import java.util.function.Function;
  * vanilla directory sprite source) plus a {@link SharePresetRegistry} entry —
  * no model files. Additional customization layers are code-only.
  *
- * <p>Visuals resolve {@link ShareVisualPreview} (live editor state) before
+ * <p>BS-328: since 2.4.0 this renderer is used by the ports only (the first two layers of the company's look, drawn as
+ * before); on 1.21.1 the share is a ModUtilities layered item, see {@link ShareLookResolver}. Visuals resolve from
  * {@link ShareVisualCache}; a cache miss draws the plain card for the frame and
  * schedules {@link ShareVisualCache#tryLookup(int)} to self-heal.
  */
@@ -123,13 +124,10 @@ public final class StampedShareRenderer {
         Integer companyId = StampedShareItem.getCompanyId(stack);
         ShareVisuals visuals = null;
         if (companyId != null) {
-            visuals = ShareVisualPreview.get(companyId);
-            if (visuals == null) {
-                if (ShareVisualCache.has(companyId)) {
-                    visuals = ShareVisualCache.getVisualsOrPlaceholder(companyId);
-                } else {
-                    ShareVisualCache.tryLookup(companyId); // plain card this frame, repaints once loaded
-                }
+            if (ShareVisualCache.has(companyId)) {
+                visuals = ShareVisualCache.getVisualsOrPlaceholder(companyId);
+            } else {
+                ShareVisualCache.tryLookup(companyId); // plain card this frame, repaints once loaded
             }
         }
 

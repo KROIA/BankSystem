@@ -106,6 +106,29 @@ public class BalanceHistoryChart extends GuiElement {
 
     private double viewX = 0, viewY = 0, viewWidth = 1, viewHeight = 1;
 
+    /** Pixels the right edge may be away from "now" and still count as "at now". */
+    private static final int FOLLOW_TOLERANCE_PX = 4;
+    /** How often a following view tells the view-change listener about its shift (ms); the view itself moves every frame. */
+    private static final long FOLLOW_NOTIFY_MS = 1000;
+    /**
+     * Live mode: while the right edge of the view is at "now" the view follows the clock (same width). Set from the
+     * view position after every change ({@link #fireViewChanged}): dragging or zooming away from "now" ends it,
+     * dragging back (or any recenter / reset to now) resumes it.
+     */
+    private boolean following = false;
+    /** Opt-in: the live view (see {@link #setLiveView}); off keeps the older behaviour of the other chart users. */
+    private boolean liveView = false;
+    /**
+     * Live view, auto mode: the time axis is managed by the chart. While the data does not fill the selected span the
+     * view is [first point, now] (the axis rescales, the view does not move); once it does, [now - span, now].
+     * Manual mode (the user zoomed in the time axis) keeps the user's width and only {@link #following} applies.
+     * Resumes when the user zooms out to the auto width at "now", or a reset (open, span button, CTRL+SPACE) runs.
+     */
+    private boolean autoMode = false;
+    /** The user zoomed or dragged the value axis by hand: a live view leaves it alone until the next reset or fit. */
+    private boolean valueAxisManual = false;
+    private long lastFollowNotifyMs = 0;
+
     private final Point lastDragMousePos = new Point();
     private boolean dragging = false;
     private int maxValueLabelWidth = 0;
@@ -144,6 +167,12 @@ public class BalanceHistoryChart extends GuiElement {
      * (default) means uncapped — preserves legacy display-block behavior.
      */
     private Long maxViewWidthMs = null;
+
+    /** BS-317: Space fits only the value axis (see {@link #setSpaceFitsValueAxisOnly}). */
+    private boolean spaceFitsValueAxisOnly = false;
+    /** SM-441: when true the value axis may go below 0 (losses) and a zero line is drawn. Default false. */
+    private boolean allowNegativeValues = false;
+    private static final int COLOR_ZERO_LINE = 0xFFDDDDDD;
 
     public BalanceHistoryChart() {
         setTextFontScale(0.8f);
@@ -227,7 +256,124 @@ public class BalanceHistoryChart extends GuiElement {
         markDirty();
     }
 
+    /**
+     * Pure: whether the right edge of a view is at "now" (not before it by more than the tolerance).
+     *
+     * @param viewX     left edge in ms
+     * @param viewWidth width in ms
+     * @param now       the clock in ms
+     * @param tolMs     tolerance in ms (a few pixels worth of time)
+     */
+    public static boolean isAtNow(double viewX, double viewWidth, long now, double tolMs) {
+        return viewX + viewWidth >= now - tolMs;
+    }
+
+    /**
+     * Pure: the left edge a view has after time moved on to {@code now}: a following view keeps its width and its
+     * right edge at {@code now}, any other view stays where it is.
+     */
+    public static double followViewX(boolean following, double viewX, double viewWidth, long now) {
+        return following ? now - viewWidth : viewX;
+    }
+
+    /**
+     * Pure: the auto-mode view of a live chart.
+     *
+     * @param firstMs the time of the first data point
+     * @param now     the clock
+     * @param spanMs  the selected span (+infinity or &lt;= 0 for "all")
+     * @return {left edge, width}: the right edge is always {@code now}; the width is the span once the data is older
+     *         than the span, else the data's age (so the axis rescales while the left edge stays at the first point)
+     */
+    public static double[] autoView(long firstMs, long now, double spanMs) {
+        boolean bounded = spanMs > 0 && !Double.isInfinite(spanMs);
+        double age = now - firstMs;
+        double width = bounded && age >= spanMs ? spanMs : Math.max(MIN_VIEW_WIDTH_MS, age);
+        return new double[]{now - width, width};
+    }
+
+    /**
+     * Pure: whether a view is in auto mode: its right edge is at "now" and it is as wide as the auto view (a manually
+     * zoomed-in view is narrower; zooming out to the auto width resumes auto mode).
+     */
+    public static boolean isAutoView(boolean atNow, double viewWidth, double autoWidth, double tolMs) {
+        return atNow && viewWidth >= autoWidth - tolMs;
+    }
+
+    /**
+     * Turns the live view on: the time axis follows the clock as {@link #autoView} describes. Pages that show a
+     * rolling "profit until now" chart use it; the default is off.
+     */
+    public void setLiveView(boolean on) {
+        liveView = on;
+        autoMode = on;
+        following = on;
+    }
+
+    /** @return the selected span in ms (+infinity for "all"): the max-view-width cap, else the timescale button */
+    private double selectedSpanMs() {
+        if (maxViewWidthMs != null) return maxViewWidthMs;
+        long t = TIMESCALES_MS[currentTimescaleIndex];
+        return t > 0 ? t : Double.POSITIVE_INFINITY;
+    }
+
+    /** @return the time of the first data point of any series, or {@link Long#MAX_VALUE} without data */
+    private long firstDataTime() {
+        long first = Long.MAX_VALUE;
+        for (LineSeries s : seriesList) if (!s.points.isEmpty()) first = Math.min(first, s.points.get(0).time());
+        return first;
+    }
+
+    /** @return the "at now" tolerance of the current view in ms */
+    private double followToleranceMs() {
+        return FOLLOW_TOLERANCE_PX * viewWidth / Math.max(100, canvasRect.width);
+    }
+
+    /** Moves a following view with the clock; called once per frame. */
+    private void followClock() {
+        long now = System.currentTimeMillis();
+        if (liveView && autoMode) {
+            long first = firstDataTime();
+            if (first == Long.MAX_VALUE) return;
+            double[] v = autoView(first, now, selectedSpanMs());
+            if (v[0] == viewX && v[1] == viewWidth) return;
+            viewX = v[0];
+            viewWidth = v[1];
+            clampView();
+            markDirty();
+            if (now - lastFollowNotifyMs >= FOLLOW_NOTIFY_MS) {
+                lastFollowNotifyMs = now;
+                refitLive();
+            }
+            return;
+        }
+        if (!following) return;
+        double x = followViewX(true, viewX, viewWidth, now);
+        if (x == viewX) return;
+        viewX = x;
+        clampView();
+        markDirty();
+        if (now - lastFollowNotifyMs >= FOLLOW_NOTIFY_MS) {
+            lastFollowNotifyMs = now;
+            refitLive();
+        }
+    }
+
+    /**
+     * Once per second while the view follows the clock: refits the value axis to the new window (unless the user
+     * scaled it by hand), else just tells the listener about the shift.
+     */
+    private void refitLive() {
+        if (liveView && !valueAxisManual && fitValueAxisToWindow()) return;
+        fireViewChanged();
+    }
+
     private void fireViewChanged() {
+        long now = System.currentTimeMillis();
+        following = isAtNow(viewX, viewWidth, now, followToleranceMs());
+        long first = liveView ? firstDataTime() : Long.MAX_VALUE;
+        if (first != Long.MAX_VALUE)
+            autoMode = isAutoView(following, viewWidth, autoView(first, now, selectedSpanMs())[1], followToleranceMs());
         if (viewChangeListener != null) viewChangeListener.onViewChanged(viewX, viewWidth);
     }
 
@@ -487,6 +633,15 @@ public class BalanceHistoryChart extends GuiElement {
         clampView();
         markDirty();
         fireViewChanged();
+        resumeLiveView();
+    }
+
+    /** A reset (open, span button, CTRL+SPACE, scroll to present) puts a live view back into auto mode. */
+    private void resumeLiveView() {
+        valueAxisManual = false;
+        if (!liveView) return;
+        autoMode = true;
+        following = true;
     }
 
     public void autoCenterView() {
@@ -515,11 +670,13 @@ public class BalanceHistoryChart extends GuiElement {
 
         viewWidth = timeRange;
         viewX = minTime;
-        viewHeight = valRange * 1.2;
-        viewY = Math.max(-viewHeight * 0.05, minVal - valRange * 0.1);
+        double[] fit = fitValueAxis(minVal, maxVal, allowNegativeValues);
+        viewHeight = fit[1];
+        viewY = fit[0];
         clampView();
         markDirty();
         fireViewChanged();
+        resumeLiveView();
     }
 
     /**
@@ -560,11 +717,109 @@ public class BalanceHistoryChart extends GuiElement {
         if (valRange <= 0) valRange = 100;
         viewX = fromMs;
         viewWidth = toMs - fromMs;
-        viewHeight = valRange * 1.2;
-        viewY = Math.max(-viewHeight * 0.05, minVal - valRange * 0.1);
+        double[] fit = fitValueAxis(minVal, maxVal, allowNegativeValues);
+        viewHeight = fit[1];
+        viewY = fit[0];
         clampView();
         markDirty();
         fireViewChanged();
+        resumeLiveView();
+    }
+
+    /**
+     * BS-317: when true, Space fits only the value (Y) axis to the data inside the current time window and leaves the
+     * time axis alone (like StockMarket's candlestick chart). Default false: Space re-centres both axes.
+     */
+    public void setSpaceFitsValueAxisOnly(boolean valueAxisOnly) {
+        this.spaceFitsValueAxisOnly = valueAxisOnly;
+    }
+
+    /**
+     * BS-317: pure Y fit, the same margins {@link #autoCenterView} uses.
+     *
+     * @return {@code {viewY, viewHeight}} for data between {@code minVal} and {@code maxVal}
+     */
+    public static double[] fitValueAxis(double minVal, double maxVal) {
+        return fitValueAxis(minVal, maxVal, false);
+    }
+
+    /**
+     * Like {@link #fitValueAxis(double, double)}; with {@code allowNegative} the range always includes 0 and the lower
+     * edge may go below 0, so losses are visible.
+     */
+    public static double[] fitValueAxis(double minVal, double maxVal, boolean allowNegative) {
+        if (allowNegative) {
+            minVal = Math.min(minVal, 0);
+            maxVal = Math.max(maxVal, 0);
+        }
+        double valRange = maxVal - minVal;
+        if (valRange <= 0) valRange = 100;
+        double height = valRange * 1.2;
+        double y = minVal - valRange * 0.1;
+        return new double[]{allowNegative ? y : Math.max(-height * 0.05, y), height};
+    }
+
+    /**
+     * SM-441: lets the value axis include negative values (a profit chart with losses) and draws a line at 0. Default
+     * false (balance charts never go below 0).
+     */
+    public void setAllowNegativeValues(boolean allow) {
+        this.allowNegativeValues = allow;
+        clampView();
+        markDirty();
+    }
+
+    /** @return true if the value axis may include negative values */
+    public boolean isAllowNegativeValues() { return allowNegativeValues; }
+
+    /**
+     * BS-317: fits viewY / viewHeight to the visible series inside [viewX, viewX + viewWidth] (the last point before
+     * the window counts, as in {@link #autoCenterViewWithinRange}); viewX / viewWidth stay. No data in the window: no change.
+     */
+    public void autoFitValueAxis() {
+        valueAxisManual = false; // a user-requested fit (Space, reset) hands the value axis back to the chart
+        fitValueAxisToWindow();
+    }
+
+    /**
+     * Pure: the lowest and highest value of the visible series inside {@code [from, to]}; the last point before
+     * {@code from} counts (the line is carried forward into the window).
+     *
+     * @return {min, max}, or null when no visible series has a value there
+     */
+    public static double[] visibleRange(List<LineSeries> series, double from, double to) {
+        double minVal = Double.MAX_VALUE, maxVal = -Double.MAX_VALUE;
+        boolean hasData = false;
+        for (LineSeries s : series) {
+            if (!s.visible) continue;
+            DataPoint carried = null;
+            for (DataPoint p : s.points) {
+                if (p.time() < from) { carried = p; continue; }
+                if (p.time() > to) continue;
+                minVal = Math.min(minVal, p.value());
+                maxVal = Math.max(maxVal, p.value());
+                hasData = true;
+            }
+            if (carried != null) {
+                minVal = Math.min(minVal, carried.value());
+                maxVal = Math.max(maxVal, carried.value());
+                hasData = true;
+            }
+        }
+        return hasData ? new double[]{minVal, maxVal} : null;
+    }
+
+    /** Fits viewY / viewHeight to the visible window. @return true if there was data and the view changed */
+    private boolean fitValueAxisToWindow() {
+        double[] range = visibleRange(seriesList, viewX, viewX + viewWidth);
+        if (range == null) return false;
+        double[] fit = fitValueAxis(range[0], range[1], allowNegativeValues);
+        viewY = fit[0];
+        viewHeight = fit[1];
+        clampView();
+        markDirty();
+        fireViewChanged();
+        return true;
     }
 
     // ── Rendering ──
@@ -587,6 +842,7 @@ public class BalanceHistoryChart extends GuiElement {
         }
 
         updateCanvasRect();
+        followClock();
 
         enableScissor(canvasScissorRect);
         int zeroY = toCanvasSpaceY(0);
@@ -612,16 +868,33 @@ public class BalanceHistoryChart extends GuiElement {
     @Override
     protected void layoutChanged() {
         // Task #40: lay out the timescale toolbar top-left, horizontally.
-        int x = BUTTON_PADDING;
-        int y = BUTTON_PADDING;
+        // overlay: just inside the canvas frame (canvasRect starts at 1, 1)
+        int x = overlayTimescaleButtons ? 1 + BUTTON_PADDING : BUTTON_PADDING;
+        int y = overlayTimescaleButtons ? 1 + BUTTON_PADDING : BUTTON_PADDING;
         for (Button b : timescaleButtons) {
             b.setPosition(x, y);
             x += b.getWidth() + BUTTON_SPACING;
         }
     }
 
+    /** SM-510: true = the timescale buttons sit over the top-left of the canvas and reserve no row above it. */
+    private boolean overlayTimescaleButtons = false;
+
+    /**
+     * Opt-in (default false): draws the timescale buttons over the canvas top-left instead of reserving a button row
+     * above it, so the chart gains that height. Value labels stay right and time labels bottom, so no label is drawn
+     * under the buttons; the opaque buttons cover the grid and lines behind them.
+     */
+    public void setOverlayTimescaleButtons(boolean overlay) {
+        if (overlayTimescaleButtons == overlay) return;
+        overlayTimescaleButtons = overlay;
+        layoutChanged();
+    }
+
+    public boolean isOverlayTimescaleButtons() { return overlayTimescaleButtons; }
+
     private int getButtonRowReservedHeight() {
-        if (timescaleButtons.isEmpty()) return 0;
+        if (timescaleButtons.isEmpty() || overlayTimescaleButtons) return 0;
         return BUTTON_PADDING + buttonRowHeight + BUTTON_ROW_GAP;
     }
 
@@ -663,6 +936,10 @@ public class BalanceHistoryChart extends GuiElement {
             localMaxWidth = Math.max(localMaxWidth, textWidth);
             drawText(label, canvasRect.x + canvasRect.width + 5, yPos - getTextHeight() / 2);
             drawRect(canvasRect.x, yPos, canvasRect.width, 1, COLOR_GRID);
+        }
+        if (allowNegativeValues && viewY < 0 && topValue > 0) {
+            // the zero line: the border between profit and loss
+            drawRect(canvasRect.x, toCanvasSpaceY(0), canvasRect.width, 1, COLOR_ZERO_LINE);
         }
         scissorResume();
         maxValueLabelWidth = localMaxWidth + 10;
@@ -811,6 +1088,7 @@ public class BalanceHistoryChart extends GuiElement {
 
         if (!isKeyPressed(InputConstants.KEY_LEFT_SHIFT)) {
             double oldHeight = viewHeight;
+            valueAxisManual = true;
             viewHeight = Math.max(0.1, viewHeight * zoomFactor);
             double mouseNormY = (mouseWorldY - viewY) / oldHeight;
             viewY = mouseWorldY - mouseNormY * viewHeight;
@@ -855,6 +1133,7 @@ public class BalanceHistoryChart extends GuiElement {
 
             viewX += worldDeltaX;
             viewY -= worldDeltaY;
+            if (Math.abs(dy) > Math.abs(dx)) valueAxisManual = true; // a mostly vertical drag moves the value axis
             clampView();
             markDirty();
             fireViewChanged();
@@ -871,6 +1150,8 @@ public class BalanceHistoryChart extends GuiElement {
                 // window, else full history), never the current, possibly collapsed, width.
                 long now = System.currentTimeMillis();
                 autoCenterViewWithinRange(now - (long) recenterSpan(maxViewWidth(now)), now);
+            } else if (spaceFitsValueAxisOnly) {
+                autoFitValueAxis();
             } else {
                 autoCenterView();
             }
@@ -914,6 +1195,11 @@ public class BalanceHistoryChart extends GuiElement {
      * else the loaded history range extended to {@code now}; infinite when no data.
      */
     private double maxViewWidth(long now) {
+        if (liveView) return Math.min(selectedSpanMs(), maxViewWidthNoSpan(now)); // zooming out stops at the selected span
+        return maxViewWidthNoSpan(now);
+    }
+
+    private double maxViewWidthNoSpan(long now) {
         if (maxViewWidthMs != null) return maxViewWidthMs;
         long first = Long.MAX_VALUE;
         for (LineSeries s : seriesList) {
@@ -955,14 +1241,17 @@ public class BalanceHistoryChart extends GuiElement {
             if (minTime != Long.MAX_VALUE) {
                 // Right bound is "now" (the line extends there); left bound is the first
                 // snapshot. Left wins when the min span can't fit between them.
-                long right = Math.max(maxTime, now);
+                // a live view never shows the future, whatever the newest data point says (server clock, snapshot boundary)
+                long right = liveView ? now : Math.max(maxTime, now);
                 if (viewX + viewWidth > right) viewX = right - viewWidth;
                 if (viewX < minTime) viewX = minTime;
             }
         }
 
-        double minY = -viewHeight * 0.05;
-        if (viewY < minY) viewY = minY;
+        if (!allowNegativeValues) {
+            double minY = -viewHeight * 0.05;
+            if (viewY < minY) viewY = minY;
+        }
     }
 
     /**
@@ -1007,6 +1296,8 @@ public class BalanceHistoryChart extends GuiElement {
     // ── Formatting ──
 
     private String formatValue(double value) {
+        if (Math.abs(value) < 0.005) value = 0; // no "-0.00" from rounding noise
+        if (value < 0) return "-" + formatValue(-value);
         if (value >= 1_000_000_000) return String.format(Locale.ROOT, "%.1fB", value / 1_000_000_000);
         else if (value >= 1_000_000) return String.format(Locale.ROOT, "%.1fM", value / 1_000_000);
         else if (value >= 1_000) return String.format(Locale.ROOT, "%.1fk", value / 1_000);
