@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "#": { "item": "banksystem:circuit_board" },
+    "P": { "item": "minecraft:piston" },
+    "Y": { "item": "banksystem:metal_case_block" }
+  },
+  "pattern": [
+    "P",
+    "#",
+    "Y"
+  ],
+  "result": {
+    "count": 1,
+    "id": "banksystem:card_stamper"
+  },
+  "show_notification": true
+}

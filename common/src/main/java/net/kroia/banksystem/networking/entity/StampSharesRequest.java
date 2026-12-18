@@ -102,7 +102,7 @@ public class StampSharesRequest extends BankSystemNetworkPacket {
         net.kroia.banksystem.api.bankmanager.IServerBankManager bm =
                 BACKEND_INSTANCES.SERVER_BANK_MANAGER.getSync();
         if (bm == null) return false;
-        if (bm.isBanksystemAdmin(player.getUUID())) return true;
+        if (ShareStamperBlockEntity.adminBypass(bm, player.getUUID())) return true;
         net.kroia.banksystem.api.bankaccount.IServerBankAccount acc = bm.getBankAccount(c.getBankAccountNr());
         return acc != null && acc.hasPermission(player.getUUID(),
                 net.kroia.banksystem.banking.BankPermission.MANAGE);

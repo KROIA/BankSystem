@@ -1,0 +1,290 @@
+package net.kroia.banksystem.testing.tests;
+
+import net.kroia.banksystem.BankSystemMod;
+import net.kroia.banksystem.networking.BankSystemNetworking;
+import net.kroia.banksystem.networking.general.PaymentRequest;
+import net.kroia.banksystem.minecraft.item.custom.money.MoneyItem;
+import net.kroia.banksystem.screen.custom.BankAccountManagementScreen;
+import net.kroia.banksystem.screen.custom.TransfersScreen;
+import net.kroia.banksystem.testing.BankSystemTestCategories;
+import net.kroia.banksystem.testing.TransfersGuiFixtureRequest;
+import net.kroia.banksystem.testing.TransfersGuiFixtureRequest.Output;
+import net.kroia.modutilities.gui.elements.CheckBox;
+import net.kroia.modutilities.gui.elements.TextBox;
+import net.kroia.testkit.TestCategory;
+import net.kroia.testkit.TestResult;
+import net.kroia.testkit.TestSuite;
+import net.kroia.testkit.autotest.AutoTest;
+import net.kroia.testkit.autotest.ServerRole;
+import net.kroia.testkit.gui.Gui;
+import net.kroia.testkit.gui.GuiNode;
+import net.minecraft.network.chat.Component;
+
+import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
+
+/**
+ * BS-329 P4: the Transfers screen driven on the client. Every test builds two fresh accounts of the joined player
+ * through {@link TransfersGuiFixtureRequest} (a funded sender and a receiver) and checks the master's state after
+ * the clicks.
+ * <p>
+ * <b>Configs:</b> sp, mp, spslave-trusted and slave-trusted (through a trusted slave PaymentRequest is forwarded to the
+ * master, so its hand-written stream codecs run over a real link). Skips on an untrusted slave (the master refuses its
+ * writes by design) and in the slave-masterdown cell. Needs the ModUtilities GuiLocator. Register on the client only.
+ */
+public class TransfersGuiTests extends TestSuite {
+
+    private static final String MGMT = "gui." + BankSystemMod.MOD_ID + ".bank_account_management_screen.";
+    private static final String TRANSFERS = "gui." + BankSystemMod.MOD_ID + ".transfers_screen.";
+    private static final int WAIT_TICKS = 600;
+
+    @Override
+    public TestCategory getCategory() {
+        return BankSystemTestCategories.GUI;
+    }
+
+    @Override
+    public Side side() {
+        return Side.CLIENT;
+    }
+
+    @Override
+    public void registerTests() {
+        addTest("open_from_management_screen", this::openFromManagement);
+        addTest("one_time_transfer", this::oneTimeTransfer);
+        addTest("account_browser_picks_target", this::browserPicks);
+        addTest("browse_dialogs_esc_returns_to_transfers", this::dialogsEscBack);
+        addTest("standing_order_create_and_delete", this::standingOrder);
+        addTest("history_refreshes_by_itself", this::historyAutoRefresh);
+        addTest("auto_accept_off_queues_and_accept_pays", this::queueAndAccept);
+    }
+
+    @Override
+    public void teardown() {
+        if (!(AutoTest.isMasterDown() || AutoTest.serverRole() == ServerRole.SLAVE_UNTRUSTED)) {
+            try {
+                fixture(TransfersGuiFixtureRequest.Op.CLEANUP);
+            } catch (RuntimeException ignored) {
+                // best effort: the next PREPARE removes leftovers
+            }
+        }
+        if (Gui.screen() != null) Gui.close();
+    }
+
+    private static @org.jetbrains.annotations.Nullable String skipReason() {
+        if (AutoTest.isMasterDown()) return "slave-masterdown cell: the master is down on purpose";
+        if (AutoTest.serverRole() == ServerRole.SLAVE_UNTRUSTED)
+            return "untrusted slave: the master refuses its payment requests and fixture by design";
+        return null;
+    }
+
+    private static Output fixture(TransfersGuiFixtureRequest.Op op) {
+        try {
+            return TransfersGuiFixtureRequest.INSTANCE.sendRequestToServer(op).get(60, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            throw new IllegalStateException("fixture " + op + " failed: " + e, e);
+        }
+    }
+
+    /** Polls the master's state until {@code done} holds; the last state either way. */
+    private static Output waitState(Predicate<Output> done) {
+        Output o = fixture(TransfersGuiFixtureRequest.Op.STATE);
+        for (int i = 0; i < WAIT_TICKS / 5 && !done.test(o); i++) {
+            Gui.waitTicks(5);
+            o = fixture(TransfersGuiFixtureRequest.Op.STATE);
+        }
+        return o;
+    }
+
+    private static String tr(String key) {
+        return Gui.onClient(() -> Component.translatable(key).getString());
+    }
+
+    private static GuiNode waitFor(Predicate<GuiNode> filter, String what) {
+        for (int i = 0; i < WAIT_TICKS && Gui.findAll(n -> n.visible() && filter.test(n)).isEmpty(); i++) Gui.waitTicks(1);
+        return Gui.find(n -> n.visible() && filter.test(n), what);
+    }
+
+    private static GuiNode byText(String text) {
+        return waitFor(n -> text.equals(n.text()), "'" + text + "'");
+    }
+
+    private static GuiNode byId(String id) {
+        return waitFor(n -> id.equals(n.name()), "#" + id);
+    }
+
+    private static void openTransfers(int account) {
+        Gui.onClient(() -> net.kroia.modutilities.gui.client.ClientCompat.setScreen(new TransfersScreen(null, account)));
+        Gui.waitForScreen(TransfersScreen.class, 20);
+        byId("transfers_item"); // the account data arrived
+        for (int i = 0; i < WAIT_TICKS && !Gui.onClient(() -> net.minecraft.client.Minecraft.getInstance().screen
+                instanceof TransfersScreen t && t.getItem() != null); i++) Gui.waitTicks(1); // item chosen
+    }
+
+    private static void openManagement(int account) {
+        Gui.onClient(() -> BankAccountManagementScreen.openScreen(account, null, false));
+        Gui.waitForScreen(BankAccountManagementScreen.class, 20);
+    }
+
+    private static void setText(GuiNode box, String text) {
+        Gui.onClient(() -> ((TextBox) box.handle()).setText(text));
+    }
+
+    /** Picks the receiver by its exact name through the lookup field. */
+    private static void pickTarget(int dst) {
+        setText(byId("transfers_lookup"), TransfersGuiFixtureRequest.DST);
+        Gui.click(byText(tr(TRANSFERS + "lookup")));
+        waitFor(n -> "transfers_target".equals(n.name()) && n.text().contains("#" + dst), "target " + dst);
+    }
+
+    private TestResult openFromManagement() {
+        String skip = skipReason();
+        if (skip != null) return skip(skip);
+        Output fx = fixture(TransfersGuiFixtureRequest.Op.PREPARE);
+        if (fx.src() == 0) return fail("fixture not prepared");
+        openManagement(fx.src());
+        Gui.click(byText(tr(MGMT + "transfers_button")));
+        Gui.waitForScreen(TransfersScreen.class, 40);
+        return pass("Transfers button opens the Transfers screen");
+    }
+
+    private TestResult oneTimeTransfer() {
+        String skip = skipReason();
+        if (skip != null) return skip(skip);
+        Output fx = fixture(TransfersGuiFixtureRequest.Op.PREPARE);
+        if (fx.src() == 0) return fail("fixture not prepared");
+        openTransfers(fx.src());
+        pickTarget(fx.dst());
+        setText(byId("transfers_amount"), "5.00");
+        Gui.click(byId("transfers_submit"));
+        Output after = waitState(o -> o.dstMoney() > 0);
+        return assertTrue("src " + after.srcMoney() + ", dst " + after.dstMoney() + " (expected "
+                        + (TransfersGuiFixtureRequest.START_BALANCE - 500) + " / 500)",
+                after.srcMoney() == TransfersGuiFixtureRequest.START_BALANCE - 500 && after.dstMoney() == 500);
+    }
+
+    /** BS-340: the browse dialog finds the receiver by part of its name; clicking the row selects it. */
+    private TestResult browserPicks() {
+        String skip = skipReason();
+        if (skip != null) return skip(skip);
+        Output fx = fixture(TransfersGuiFixtureRequest.Op.PREPARE);
+        if (fx.src() == 0) return fail("fixture not prepared");
+        openTransfers(fx.src());
+        Gui.click(byId("transfers_browse"));
+        setText(byId("picker_filter"), TransfersGuiFixtureRequest.DST.substring(2));
+        Gui.onClient(() -> { // setText does not fire the user callback; send the search like a keystroke would
+            var s = net.minecraft.client.Minecraft.getInstance().screen;
+            if (s instanceof net.kroia.banksystem.screen.uiElements.AccountBrowserPopup p) p.refreshSearch();
+        });
+        Gui.click(byText(TransfersGuiFixtureRequest.DST + " (#" + fx.dst() + ")"));
+        waitFor(n -> "transfers_target".equals(n.name()) && n.text().contains("#" + fx.dst()), "target " + fx.dst());
+        return pass("browser row selected the target");
+    }
+
+    /** BS-335: Esc in the player picker, company picker and account browser returns to Transfers, not out of the GUI. */
+    private TestResult dialogsEscBack() {
+        String skip = skipReason();
+        if (skip != null) return skip(skip);
+        Output fx = fixture(TransfersGuiFixtureRequest.Op.PREPARE);
+        if (fx.src() == 0) return fail("fixture not prepared");
+        openTransfers(fx.src());
+        for (String button : new String[]{"transfers_pick_player", "transfers_pick_company", "transfers_browse"}) {
+            Gui.click(byId(button));
+            Gui.waitForScreen(net.kroia.banksystem.screen.uiElements.PickerPopup.class, 20);
+            Gui.key(org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE);
+            Gui.waitForScreen(TransfersScreen.class, 20);
+            byId("transfers_target"); // the Transfers screen is shown again, not closed
+        }
+        return pass("Esc in all three dialogs returns to Transfers");
+    }
+
+    private TestResult standingOrder() {
+        String skip = skipReason();
+        if (skip != null) return skip(skip);
+        Output fx = fixture(TransfersGuiFixtureRequest.Op.PREPARE);
+        if (fx.src() == 0) return fail("fixture not prepared");
+        openTransfers(fx.src());
+        pickTarget(fx.dst());
+        Gui.click(byText(tr(TRANSFERS + "repeat")));
+        Gui.click(byId("transfers_submit"));
+        Output created = waitState(o -> o.srcOrders() == 1);
+        if (created.srcOrders() != 1) return fail("no standing order created: " + created);
+        Gui.click(byText(tr(TRANSFERS + "orders_tab"))); // BS-329: standing orders have their own tab
+        waitFor(n -> n.text().contains("(#" + fx.dst() + ")"), "order row"); // listed in the screen
+        for (int scale : new int[]{2, 3}) {
+            for (net.kroia.testkit.gui.Layout.Problem p : Gui.layoutProblems(1280, 720, scale)) {
+                if (isTransfersNode(p.node()) || isTransfersNode(p.other())) return fail("GUI scale " + scale + ": " + p);
+            }
+        }
+        Gui.click(byText(tr(TRANSFERS + "delete")));
+        Output deleted = waitState(o -> o.srcOrders() == 0);
+        return assertEquals(0, deleted.srcOrders());
+    }
+
+    private static boolean isTransfersNode(GuiNode n) {
+        return n != null && n.name() != null && n.name().startsWith("transfers_");
+    }
+
+    /** BS-339: a payment made while the History tab is open shows up without reopening the screen. */
+    private TestResult historyAutoRefresh() {
+        String skip = skipReason();
+        if (skip != null) return skip(skip);
+        Output fx = fixture(TransfersGuiFixtureRequest.Op.PREPARE);
+        if (fx.src() == 0) return fail("fixture not prepared");
+        openTransfers(fx.src());
+        Gui.click(byText(tr(TRANSFERS + "tab_history")));
+        Gui.waitTicks(10);
+        if (!Gui.findAll(n -> n.visible() && n.text().contains("(#" + fx.dst() + ")")).isEmpty())
+            return fail("history already lists the receiver before the payment");
+        try { // not through the screen: only the poll can bring it in
+            BankSystemNetworking.PAYMENT_REQUEST.sendRequestToServer(new PaymentRequest.Input(PaymentRequest.Op.SEND, fx.src(),
+                    fx.dst(), 0, MoneyItem.getItemID(), 500, 0, 0, false, "", 0, 0)).get(60, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            return fail("payment failed: " + e);
+        }
+        waitFor(n -> n.text().contains("(#" + fx.dst() + ")"), "history row after the payment");
+        return pass("history row appeared without reopening");
+    }
+
+    private TestResult queueAndAccept() {
+        String skip = skipReason();
+        if (skip != null) return skip(skip);
+        Output fx = fixture(TransfersGuiFixtureRequest.Op.PREPARE);
+        if (fx.src() == 0) return fail("fixture not prepared");
+        String autoAccept = tr(MGMT + "auto_accept");
+
+        // auto-accept off on the receiving account
+        openManagement(fx.dst());
+        if (!checked(byText(autoAccept))) return fail("auto-accept box not checked for a new account");
+        Gui.click(byText(autoAccept));
+        if (waitState(o -> !o.dstAutoAccept()).dstAutoAccept()) return fail("auto-accept still on after unticking");
+
+        // payment from src waits in the queue, the amount is reserved
+        openTransfers(fx.src());
+        pickTarget(fx.dst());
+        setText(byId("transfers_amount"), "2.00");
+        Gui.click(byId("transfers_submit"));
+        Output queued = waitState(o -> o.dstQueued() == 1);
+        if (queued.dstQueued() != 1 || queued.dstMoney() != 0 || queued.srcLocked() != 200)
+            return fail("expected 1 queued, dst 0, 200 reserved: " + queued);
+
+        // the receiving account accepts it in the Queue tab
+        openTransfers(fx.dst());
+        Gui.click(byText(tr(TRANSFERS + "tab_queue")));
+        Gui.click(byText(tr(TRANSFERS + "accept")));
+        Output paid = waitState(o -> o.dstQueued() == 0);
+        if (paid.dstQueued() != 0 || paid.dstMoney() != 200 || paid.srcLocked() != 0
+                || paid.srcMoney() != TransfersGuiFixtureRequest.START_BALANCE - 200)
+            return fail("after accept: " + paid);
+
+        // and back on
+        openManagement(fx.dst());
+        Gui.click(byText(autoAccept));
+        Output back = waitState(Output::dstAutoAccept);
+        return assertTrue("auto-accept on again", back.dstAutoAccept());
+    }
+
+    private static boolean checked(GuiNode node) {
+        return Gui.onClient(() -> ((CheckBox) node.handle()).isChecked());
+    }
+}
