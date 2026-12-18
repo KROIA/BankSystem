@@ -120,6 +120,6 @@ public class ShopCounterBlock extends Block implements EntityBlock {
      * linger on the client and appear in the screen the player opens next.
      */
     private static void notice(ServerPlayer player, @Nullable Component refusal) {
-        if (refusal != null) player.displayClientMessage(refusal, true);
+        if (refusal != null) net.kroia.modutilities.PlayerCompat.sendMessage(player, refusal, true);
     }
 }
