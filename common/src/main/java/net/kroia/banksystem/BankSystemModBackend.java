@@ -294,6 +294,7 @@ public class BankSystemModBackend implements BankSystemAPI {
         BankSystemItems.init();
         // Client-only class: touching it on a dedicated server crashes class loading.
         if (dev.architectury.platform.Platform.getEnvironment() == dev.architectury.utils.Env.CLIENT) net.kroia.banksystem.client.render.CardColorHandler.register(); // BS-330
+        //if (dev.architectury.platform.Platform.getEnvironment() == dev.architectury.utils.Env.CLIENT) net.kroia.banksystem.client.render.CardTintSource.setBackend(INSTANCES); // mc>=1.21.4
         BankSystemEntities.init();
         BankSystemMenus.init();
         BankSystemCreativeModeTab.init();
