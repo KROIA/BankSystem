@@ -116,7 +116,7 @@ public class BankAccountManagementItem extends BankSystemGuiElement {
         if(canManage)
         {
             closeBankButton = new Button(CLOSE_BANK_BUTTON.getString(), () -> {
-                String askTitle = BankSystemTextMessages.getBankAccountManagementItemAskRemoveTitleMessage(itemID.getName());
+                String askTitle = BankSystemTextMessages.getBankAccountManagementItemAskRemoveTitleMessage(net.kroia.banksystem.util.ItemDisplayName.of(itemID));
                 String askMessage = BankSystemTextMessages.getBankAccountManagementItemAskRemoveMessage(itemID.getName(), accountNumber);
                 AskPopupScreen popup = new AskPopupScreen((GuiScreen) net.kroia.modutilities.gui.client.ClientCompat.screen(), this::onCloseAccountButtonClicked, () -> {}, askTitle, askMessage);
                 popup.setSize(460,140);

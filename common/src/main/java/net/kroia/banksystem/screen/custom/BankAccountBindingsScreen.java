@@ -361,7 +361,7 @@ public class BankAccountBindingsScreen extends BankSystemGuiScreen {
             showInfoPopup(
                     Component.translatable(KEY_BIND_ERROR_TITLE).getString(),
                     Component.translatable(KEY_BIND_ERROR_ITEM_MISMATCH).getString()
-                            .replace("{item}", row.itemId.getName())
+                            .replace("{item}", net.kroia.banksystem.util.ItemDisplayName.of(row.itemId))
                             .replace("{provider}", provider.displayName())
                             .replace("{provider_currency}", providerCurrency));
             return;
@@ -376,7 +376,7 @@ public class BankAccountBindingsScreen extends BankSystemGuiScreen {
     private void confirmBind(BindingRow row, ListCurrencyProvidersRequest.ProviderInfo provider, ExternalAccountRef ref) {
         String title = Component.translatable(KEY_CONFIRM_BIND_TITLE).getString();
         String body = Component.translatable(KEY_CONFIRM_BIND_BODY).getString()
-                .replace("{item}", row.itemId.getName())
+                .replace("{item}", net.kroia.banksystem.util.ItemDisplayName.of(row.itemId))
                 .replace("{provider}", provider.displayName())
                 .replace("{account}", ref.label().isEmpty() ? ref.accountKey() : ref.label())
                 .replace("{balance}", row.bank.getFormattedBalance());
@@ -434,7 +434,7 @@ public class BankAccountBindingsScreen extends BankSystemGuiScreen {
                 String providerCurrency = provider.baseCurrencyItemIdOrNull();
                 if (providerCurrency != null && row != null && !providerCurrency.equals(row.itemId.getName())) {
                     yield Component.translatable(KEY_BIND_ERROR_ITEM_MISMATCH).getString()
-                            .replace("{item}", row.itemId.getName())
+                            .replace("{item}", net.kroia.banksystem.util.ItemDisplayName.of(row.itemId))
                             .replace("{provider}", provider.displayName())
                             .replace("{provider_currency}", providerCurrency);
                 }
@@ -613,7 +613,7 @@ public class BankAccountBindingsScreen extends BankSystemGuiScreen {
             itemView.setItemStack(itemId.getStack());
             addChild(itemView);
 
-            nameLabel = new Label(itemId.getName());
+            nameLabel = new Label(net.kroia.banksystem.util.ItemDisplayName.of(itemId));
             nameLabel.setAlignment(Alignment.LEFT);
             addChild(nameLabel);
 

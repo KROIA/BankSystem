@@ -337,6 +337,9 @@ public interface ISyncServerBankManager {
      */
     @Nullable IServerBankAccount getBankAccountByName(String accountName);
 
+    /** BS-340: every bank account (a snapshot; for the account browser, which returns only number + name). */
+    List<IServerBankAccount> getAllBankAccounts();
+
 
     /**
      * Gets a list of bank account numbers that have the user in it

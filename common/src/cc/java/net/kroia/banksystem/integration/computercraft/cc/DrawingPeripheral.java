@@ -42,6 +42,27 @@ public abstract class DrawingPeripheral implements IPeripheral {
                 args.getDouble(4), args.optString(5, null)));
     }
 
+    /**
+     * drawLineSeries(points, color [, space]): one polyline through a list of {x, y} points, one draw call. A nil or NaN
+     * point leaves a gap. Moving average over closes[] (chart space, times[] in ms):
+     * <pre>
+     * local pts = {}
+     * for i = 1, #closes do
+     *   if i >= 5 then
+     *     local sum = 0
+     *     for j = i - 4, i do sum = sum + closes[j] end
+     *     pts[i] = {times[i], sum / 5}   -- the first 4 entries stay nil: a gap
+     *   end
+     * end
+     * display.drawLineSeries(pts, 0xFFAA00, "chart")
+     * display.render()
+     * </pre>
+     */
+    @LuaFunction
+    public final MethodResult drawLineSeries(IArguments args) throws LuaException {
+        return MethodResult.of(drawingLogic().drawLineSeries(args.getTable(0), args.getDouble(1), args.optString(2, null)));
+    }
+
     @LuaFunction
     public final MethodResult drawRect(IArguments args) throws LuaException {
         return MethodResult.of(drawingLogic().drawRect(args.getDouble(0), args.getDouble(1), args.getDouble(2), args.getDouble(3),
@@ -57,6 +78,20 @@ public abstract class DrawingPeripheral implements IPeripheral {
     public final MethodResult drawText(IArguments args) throws LuaException {
         return MethodResult.of(drawingLogic().drawText(args.getDouble(0), args.getDouble(1), args.getString(2),
                 args.getDouble(3), args.optString(4, null)));
+    }
+
+    /**
+     * setPlaceholderEnabled(enabled): false hides the "Right-click to configure" text of an unconfigured screen, so a
+     * script can use the whole screen without configuring it. Saved with the block; true brings the text back.
+     */
+    @LuaFunction
+    public final MethodResult setPlaceholderEnabled(boolean enabled) {
+        return MethodResult.of(drawingLogic().setPlaceholderEnabled(enabled));
+    }
+
+    @LuaFunction
+    public final MethodResult isPlaceholderEnabled() {
+        return MethodResult.of(drawingLogic().isPlaceholderEnabled());
     }
 
     @LuaFunction

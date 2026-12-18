@@ -588,29 +588,21 @@ public final class AsyncCompanyManager {
                 GetFailureCount24hOutput::new);
     }
 
-    // Task #46 (v2.1.0) / v2.1.0 two-layer — share visuals editor.
+    // Task #46 (v2.1.0) / BS-328 layered look — share visuals editor.
     public record UpdateShareVisualsInput(int companyId,
-                                          String bgSymbolId, int bgTint,
-                                          String fgSymbolId, int fgTint,
-                                          int baseTint,
+                                          net.kroia.modutilities.layered.LayeredLook look,
                                           String displayName, String description, UUID callerUUID) implements HasCallerUUID {
         public static final StreamCodec<RegistryFriendlyByteBuf, UpdateShareVisualsInput> STREAM_CODEC = StreamCodec.of(
                 (buf, v) -> {
                     buf.writeVarInt(v.companyId);
-                    buf.writeUtf(v.bgSymbolId == null ? "" : v.bgSymbolId);
-                    buf.writeInt(v.bgTint);
-                    buf.writeUtf(v.fgSymbolId == null ? "" : v.fgSymbolId);
-                    buf.writeInt(v.fgTint);
-                    buf.writeInt(v.baseTint);
+                    ShareVisuals.writeLook(buf, v.look);
                     buf.writeUtf(v.displayName == null ? "" : v.displayName);
                     buf.writeUtf(v.description == null ? "" : v.description);
                     buf.writeUUID(v.callerUUID);
                 },
                 buf -> new UpdateShareVisualsInput(
                         buf.readVarInt(),
-                        buf.readUtf(), buf.readInt(),
-                        buf.readUtf(), buf.readInt(),
-                        buf.readInt(),
+                        ShareVisuals.readLook(buf),
                         buf.readUtf(), buf.readUtf(), buf.readUUID()));
     }
     public record UpdateShareVisualsOutput(int resultCode) {
@@ -625,21 +617,15 @@ public final class AsyncCompanyManager {
                 ByteBufCodecs.VAR_INT, p -> p.companyId,
                 GetShareVisualsInput::new);
     }
-    // v2.1.0 two-layer: bgSymbolId/bgTint/fgSymbolId/fgTint replace iconPresetId/tint.
+    // BS-328: the layered look replaces the two layers + base tint.
     public record GetShareVisualsOutput(boolean present,
-                                        String bgSymbolId, int bgTint,
-                                        String fgSymbolId, int fgTint,
-                                        int baseTint,
+                                        net.kroia.modutilities.layered.LayeredLook look,
                                         String displayName, String description,
                                         long totalIssued, long maxSupply) {
         public static final StreamCodec<RegistryFriendlyByteBuf, GetShareVisualsOutput> STREAM_CODEC = StreamCodec.of(
                 (buf, v) -> {
                     buf.writeBoolean(v.present);
-                    buf.writeUtf(v.bgSymbolId == null ? "" : v.bgSymbolId);
-                    buf.writeInt(v.bgTint);
-                    buf.writeUtf(v.fgSymbolId == null ? "" : v.fgSymbolId);
-                    buf.writeInt(v.fgTint);
-                    buf.writeInt(v.baseTint);
+                    ShareVisuals.writeLook(buf, v.look);
                     buf.writeUtf(v.displayName == null ? "" : v.displayName);
                     buf.writeUtf(v.description == null ? "" : v.description);
                     buf.writeVarLong(v.totalIssued);
@@ -647,13 +633,11 @@ public final class AsyncCompanyManager {
                 },
                 buf -> new GetShareVisualsOutput(
                         buf.readBoolean(),
-                        buf.readUtf(), buf.readInt(),
-                        buf.readUtf(), buf.readInt(),
-                        buf.readInt(),
+                        ShareVisuals.readLook(buf),
                         buf.readUtf(), buf.readUtf(),
                         buf.readVarLong(), buf.readVarLong()));
         public static final GetShareVisualsOutput ABSENT =
-                new GetShareVisualsOutput(false, "", 0xFFFFFFFF, "", 0xFFFFFFFF, 0xFFFFFFFF, "", "", 0L, 0L);
+                new GetShareVisualsOutput(false, net.kroia.modutilities.layered.LayeredLook.EMPTY, "", "", 0L, 0L);
     }
 
     // Task #49 (v2.1.0) — dividend distribution.
@@ -762,11 +746,7 @@ public final class AsyncCompanyManager {
                     buf.writeVarInt(v.entries.size());
                     for (var e : v.entries) {
                         buf.writeVarInt(e.companyId());
-                        buf.writeUtf(e.bgSymbolId() == null ? "" : e.bgSymbolId());
-                        buf.writeInt(e.bgTint());
-                        buf.writeUtf(e.fgSymbolId() == null ? "" : e.fgSymbolId());
-                        buf.writeInt(e.fgTint());
-                        buf.writeInt(e.baseTint());
+                        ShareVisuals.writeLook(buf, e.look());
                         buf.writeUtf(e.displayName() == null ? "" : e.displayName());
                         buf.writeUtf(e.description() == null ? "" : e.description());
                         buf.writeVarLong(e.totalSharesIssued());
@@ -784,11 +764,7 @@ public final class AsyncCompanyManager {
                     List<net.kroia.banksystem.networking.general.S2CCompanyVisualBulkPacket.Entry> out = new ArrayList<>(n);
                     for (int i = 0; i < n; i++) {
                         int cid = buf.readVarInt();
-                        String bgSym = buf.readUtf();
-                        int bgTint = buf.readInt();
-                        String fgSym = buf.readUtf();
-                        int fgTint = buf.readInt();
-                        int baseTint = buf.readInt();
+                        net.kroia.modutilities.layered.LayeredLook look = ShareVisuals.readLook(buf);
                         String dn = buf.readUtf();
                         String desc = buf.readUtf();
                         long issued = buf.readVarLong();
@@ -801,7 +777,7 @@ public final class AsyncCompanyManager {
                         for (int j = 0; j < fn; j++) founders.add(buf.readUtf());
                         int hc = buf.readVarInt();
                         out.add(new net.kroia.banksystem.networking.general.S2CCompanyVisualBulkPacket.Entry(
-                                cid, bgSym, bgTint, fgSym, fgTint, baseTint, dn, desc, issued, max, iname, cdesc, accNr, founders, hc));
+                                cid, look, dn, desc, issued, max, iname, cdesc, accNr, founders, hc));
                     }
                     return new ListAllVisualsOutput(out);
                 });
@@ -1409,7 +1385,8 @@ public final class AsyncCompanyManager {
                     // asking through one learns that this slave can't stamp (STAMPER_APPLY is trusted-only).
                     CloseShareMarketInput in = input.decodeParams();
                     boolean untrusted = isFromUntrustedSlave(slaveID);
-                    int gate = gateManage(in.companyId(), in.callerUUID(), bm, cm, !untrusted);
+                    boolean noBypass = (in.companyId() & GATE_NO_ADMIN_BYPASS) != 0; // the player is not in creative
+                    int gate = gateManage(in.companyId() & ~GATE_NO_ADMIN_BYPASS, in.callerUUID(), bm, cm, !untrusted && !noBypass);
                     yield OutputData.of(FunctionType.STAMPER_GATE, gate == CODE_OK && untrusted ? CODE_UNTRUSTED_SLAVE : gate);
                 }
             });
@@ -1913,7 +1890,7 @@ public final class AsyncCompanyManager {
             return OutputData.of(FunctionType.UNBIND_STAMPER, new UnbindStamperOutput(CODE_NOT_FOUND));
         }
         if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null) {
-            BACKEND_INSTANCES.LOGGER.info("[ShareStamper] unbound stamper at " + in.pos
+            BACKEND_INSTANCES.LOGGER.info("Share Stamper unbound: stamper at " + in.pos
                     + " from company #" + in.companyId + " by " + in.callerUUID);
         }
         return OutputData.of(FunctionType.UNBIND_STAMPER, new UnbindStamperOutput(CODE_OK));
@@ -1949,7 +1926,15 @@ public final class AsyncCompanyManager {
 
     /** BS-262 — slave: may {@code caller} manage {@code companyId}? A CODE_* (CODE_UNTRUSTED_SLAVE included); null = no answer. */
     public static CompletableFuture<Integer> stamperGateAsync(int companyId, UUID caller) {
-        InputData input = InputData.of(FunctionType.STAMPER_GATE, new CloseShareMarketInput(companyId, caller));
+        return stamperGateAsync(companyId, caller, true);
+    }
+
+    /** Flag in the companyId of STAMPER_GATE (keeps the codec): the caller is not in creative, his admin flag does not count. */
+    private static final int GATE_NO_ADMIN_BYPASS = 1 << 30;
+
+    /** {@code adminBypass} false: the admin flag does not count (the stamper allows it in creative mode only). */
+    public static CompletableFuture<Integer> stamperGateAsync(int companyId, UUID caller, boolean adminBypass) {
+        InputData input = InputData.of(FunctionType.STAMPER_GATE, new CloseShareMarketInput(adminBypass ? companyId : companyId | GATE_NO_ADMIN_BYPASS, caller));
         CompletableFuture<Integer> f = new CompletableFuture<>();
         dispatchInput(input).thenAccept(o -> f.complete(o == null ? null : o.decodeResult()));
         return f;
@@ -1991,14 +1976,12 @@ public final class AsyncCompanyManager {
                                                        IServerBankManager bm, CompanyManager cm) {
         int gate = gateManage(in.companyId, in.callerUUID, bm, cm);
         if (gate != CODE_OK) return OutputData.of(FunctionType.UPDATE_SHARE_VISUALS, new UpdateShareVisualsOutput(gate));
-        // Preset id validation — reject arbitrary client-supplied ids. Empty allowed (no preset).
-        String bgSym = in.bgSymbolId == null ? "" : in.bgSymbolId;
-        if (!bgSym.isEmpty() && !isValidSymbolId(bgSym)) {
-            return OutputData.of(FunctionType.UPDATE_SHARE_VISUALS, new UpdateShareVisualsOutput(CODE_INVALID_INPUT));
-        }
-        String fgSym = in.fgSymbolId == null ? "" : in.fgSymbolId;
-        if (!fgSym.isEmpty() && !isValidSymbolId(fgSym)) {
-            return OutputData.of(FunctionType.UPDATE_SHARE_VISUALS, new UpdateShareVisualsOutput(CODE_INVALID_INPUT));
+        // Reject arbitrary client-supplied ids: every layer must show a known symbol or a registered game item.
+        net.kroia.modutilities.layered.LayeredLook look = in.look == null ? net.kroia.modutilities.layered.LayeredLook.EMPTY : in.look;
+        for (net.kroia.modutilities.layered.ItemLayer layer : look.layers()) {
+            if (!isValidLayer(layer)) {
+                return OutputData.of(FunctionType.UPDATE_SHARE_VISUALS, new UpdateShareVisualsOutput(CODE_INVALID_INPUT));
+            }
         }
         // Length caps mirror the editor's client-side caps — defense in depth.
         String displayName = in.displayName == null ? "" : in.displayName;
@@ -2007,11 +1990,7 @@ public final class AsyncCompanyManager {
         if (description.length() > 120) description = description.substring(0, 120);
 
         net.kroia.banksystem.banking.company.ShareVisuals visuals =
-                new net.kroia.banksystem.banking.company.ShareVisuals(
-                        new net.kroia.banksystem.banking.company.ShareVisuals.ShareLayer(bgSym, in.bgTint),
-                        new net.kroia.banksystem.banking.company.ShareVisuals.ShareLayer(fgSym, in.fgTint),
-                        in.baseTint,
-                        displayName, description);
+                new net.kroia.banksystem.banking.company.ShareVisuals(look, displayName, description);
         if (!cm.updateShareVisuals(in.companyId, visuals)) {
             return OutputData.of(FunctionType.UPDATE_SHARE_VISUALS, new UpdateShareVisualsOutput(CODE_NOT_FOUND));
         }
@@ -2043,6 +2022,18 @@ public final class AsyncCompanyManager {
      * MANAGE gate for a mutation. Returns {@link #CODE_OK} on pass, or a specific error code
      * to short-circuit with. Non-mutating queries do not use this.
      */
+    /**
+     * BS-328: a layer is valid when it is empty, shows a registered game item, or shows a symbol that exists:
+     * {@code banksystem:<id>} in the symbol store, any other id in the ModUtilities symbol registry.
+     */
+    public static boolean isValidLayer(net.kroia.modutilities.layered.ItemLayer layer) {
+        if (!layer.item().isEmpty()) return layer.itemOrNull() != null;
+        String sym = layer.symbol();
+        if (sym.isEmpty()) return true;
+        if (sym.startsWith(ShareVisuals.SYMBOL_NAMESPACE + ":")) return isValidSymbolId(ShareVisuals.stripNamespace(sym));
+        return net.kroia.modutilities.layered.LayeredLookRegistry.getSymbol(sym) != null;
+    }
+
     /** Symbol-id validation: use ShareSymbolStore when available, fall back to client registry. */
     private static boolean isValidSymbolId(String id) {
         ShareSymbolStore store = BACKEND_INSTANCES != null ? BACKEND_INSTANCES.SHARE_SYMBOL_STORE : null;
@@ -2345,11 +2336,7 @@ public final class AsyncCompanyManager {
         if (v == null) v = ShareVisuals.EMPTY;
         return OutputData.of(FunctionType.GET_SHARE_VISUALS,
                 new GetShareVisualsOutput(true,
-                        v.getBgLayer().symbolId(),
-                        v.getBgLayer().tint(),
-                        v.getFgLayer().symbolId(),
-                        v.getFgLayer().tint(),
-                        v.getBaseTint(),
+                        v.getLook(),
                         v.getDisplayName() == null ? "" : v.getDisplayName(),
                         v.getDescription() == null ? "" : v.getDescription(),
                         company.getTotalSharesIssued(),
@@ -2457,7 +2444,7 @@ public final class AsyncCompanyManager {
                             + " flag SHARE_EXCESS excess " + excess, "acknowledged",
                     caller == null ? net.kroia.banksystem.api.ledger.LedgerActor.console() : net.kroia.banksystem.banking.ledger.TransactionLedger.player(caller));
         if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null)
-            BACKEND_INSTANCES.LOGGER.info("[ShareIntegrity] " + (caller == null ? "console" : AsyncForwardingRequest.tryGetPlayerName(caller))
+            BACKEND_INSTANCES.LOGGER.info((caller == null ? "console" : AsyncForwardingRequest.tryGetPlayerName(caller))
                     + " acknowledged a share excess of " + excess + " for company " + company.getName()
                     + " (#" + company.getCompanyId() + ")");
         return new ShareAcknowledgeOutput(CODE_OK, company.getName(), excess);
@@ -2615,15 +2602,13 @@ public final class AsyncCompanyManager {
         return f;
     }
 
-    /** v2.1.0 — slave helper: forward two-layer share-visuals writeback to master. */
+    /** BS-328 — slave helper: forward the layered share look writeback to master. */
     public static CompletableFuture<UpdateShareVisualsOutput> updateShareVisualsAsync(int companyId,
-                                                                                     String bgSymbolId, int bgTint,
-                                                                                     String fgSymbolId, int fgTint,
-                                                                                     int baseTint,
+                                                                                     net.kroia.modutilities.layered.LayeredLook look,
                                                                                      String displayName, String description,
                                                                                      UUID caller) {
         InputData input = InputData.of(FunctionType.UPDATE_SHARE_VISUALS,
-                new UpdateShareVisualsInput(companyId, bgSymbolId, bgTint, fgSymbolId, fgTint, baseTint, displayName, description, caller));
+                new UpdateShareVisualsInput(companyId, look, displayName, description, caller));
         CompletableFuture<UpdateShareVisualsOutput> f = new CompletableFuture<>();
         dispatchInput(input).thenAccept(o -> f.complete(o == null ? null : o.decodeResult()));
         return f;
@@ -2640,7 +2625,7 @@ public final class AsyncCompanyManager {
     /** Task #49 (v2.1.0) — MANAGE-gated one-shot dividend distribution. Master-only side effects. */
     private static OutputData handlePayDividend(PayDividendInput in, IServerBankManager bm, CompanyManager cm) {
         if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null) {
-            BACKEND_INSTANCES.LOGGER.info("[AsyncCompanyManager] PAY_DIVIDEND received: company="
+            BACKEND_INSTANCES.LOGGER.debug("[AsyncCompanyManager] PAY_DIVIDEND received: company="
                     + in.companyId + " amountPerShareRaw=" + in.amountPerShare
                     + " caller=" + in.callerUUID);
         }

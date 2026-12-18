@@ -355,7 +355,7 @@ public class AsyncBankManager implements IAsyncBankManager {
                         boolean ok = net.kroia.banksystem.banking.ledger.TransactionLedger.withActor(new net.kroia.banksystem.api.ledger.LedgerActor(null, "LuckPerms via slave " + slaveID,
                                 net.kroia.banksystem.api.ledger.LedgerActor.Source.SYSTEM), () -> bankManager.setBanksystemAdminMode(param.uuid, param.bool)); // BS-257
                         if(ok && changed)
-                            info("[AdminFlagSync] BankSystem admin flag of " + tryGetPlayerName(param.uuid) + " set to "
+                            BACKEND_INSTANCES.LOGGER.info("BankSystem admin flag of " + tryGetPlayerName(param.uuid) + " set to "
                                     + param.bool + " (permission sync from slave '" + slaveID + "')");
                         yield OutputData.of(input.function, ok);
                     }
@@ -1457,7 +1457,7 @@ public class AsyncBankManager implements IAsyncBankManager {
 
     private static void info(String msg)
     {
-        BACKEND_INSTANCES.LOGGER.info("[AsyncBankManager] " + msg);
+        BACKEND_INSTANCES.LOGGER.debug("[AsyncBankManager] " + msg);
     }
     private static void error(String msg)
     {

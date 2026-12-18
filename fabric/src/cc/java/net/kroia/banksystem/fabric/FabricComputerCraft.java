@@ -28,5 +28,6 @@ public final class FabricComputerCraft {
                 IPeripheral.class, net.minecraft.core.Direction.class).registerForBlockEntity(
                 (be, direction) -> new BankDisplayPeripheral(be),
                 (BlockEntityType<BankSystemDisplayBlockEntity>) (BlockEntityType<?>) BankSystemEntities.BANKSYSTEM_DISPLAY_BLOCK_ENTITY.get());
+        net.kroia.banksystem.integration.computercraft.ComputerCraftSupport.logActive();
     }
 }
