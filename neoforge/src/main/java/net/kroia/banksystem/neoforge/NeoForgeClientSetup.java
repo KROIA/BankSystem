@@ -13,6 +13,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent; // mc>=1.21.4
 
 /**
  * NeoForge client-only event handlers. Separated from {@link NeoForgeSetup} so the
@@ -40,4 +41,10 @@ public class NeoForgeClientSetup {
         event.register(BankSystemMenus.SHARE_STAMPER_CONTAINER_MENU.get(), ShareStamperScreen::new);
         event.register(BankSystemMenus.CARD_STAMPER_CONTAINER_MENU.get(), CardStamperScreen::new);
     }
+
+    /** BS-353: tint source type {@code banksystem:card_tint} for items/stamped_card.json. */ // mc>=1.21.4
+    @SubscribeEvent // mc>=1.21.4
+    public static void registerTintSources(RegisterColorHandlersEvent.ItemTintSources event) { // mc>=1.21.4
+        event.register(net.kroia.banksystem.client.render.CardTintSource.ID, net.kroia.banksystem.client.render.CardTintSource.MAP_CODEC); // mc>=1.21.4
+    } // mc>=1.21.4
 }
