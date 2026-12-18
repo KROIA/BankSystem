@@ -23,5 +23,6 @@ public final class NeoForgeComputerCraft {
                 PeripheralCapability.get(),
                 (BlockEntityType<BankSystemDisplayBlockEntity>) (BlockEntityType<?>) BankSystemEntities.BANKSYSTEM_DISPLAY_BLOCK_ENTITY.get(),
                 (be, side) -> new BankDisplayPeripheral(be));
+        net.kroia.banksystem.integration.computercraft.ComputerCraftSupport.logActive();
     }
 }

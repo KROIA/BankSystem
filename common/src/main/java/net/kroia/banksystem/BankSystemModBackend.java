@@ -41,7 +41,6 @@ import net.kroia.banksystem.minecraft.menu.custom.BankTerminalContainerMenu;
 import net.kroia.banksystem.networking.BankSystemNetworking;
 import net.kroia.banksystem.networking.general.PlayerJoinSyncPacket;
 import net.kroia.banksystem.networking.general.SyncItemIDsPacket;
-import net.kroia.banksystem.networking.multi_server.BanksystemMetadataRequest;
 import net.kroia.modutilities.gui.GuiElementRegistry;
 import net.kroia.banksystem.util.*;
 import net.kroia.modutilities.ServerPlayerUtilities;
@@ -257,9 +256,13 @@ public class BankSystemModBackend implements BankSystemAPI {
         BankUploadBlockEntity.setBackend(INSTANCES);
         net.kroia.banksystem.util.BankBlockTransfer.setBackend(INSTANCES);
         net.kroia.banksystem.integration.computercraft.ComputerCraftSupport.setBackend(INSTANCES);
+        // BS-345: master and slaves must run the exact same BankSystem version; MU refuses the slave in the handshake.
+        MultiServerManager.requireMatchingVersion(BankSystemMod.MOD_ID, BankSystemMod.VERSION);
         net.kroia.banksystem.integration.computercraft.LuaAccounts.setBackend(INSTANCES);
         net.kroia.banksystem.integration.computercraft.settings.InterfaceSettingsAccess.setBackend(INSTANCES);
         net.kroia.banksystem.minecraft.entity.custom.ShareStamperBlockEntity.setBackend(INSTANCES);
+        net.kroia.banksystem.minecraft.entity.custom.CardStamperBlockEntity.setBackend(INSTANCES);
+        net.kroia.banksystem.minecraft.entity.custom.ShopCounterBlockEntity.setBackend(INSTANCES);
         BankSystemDisplayBlockEntity.setBackend(INSTANCES);
         Software.setBackend(INSTANCES);
         ItemID.setBackend(INSTANCES);
@@ -271,6 +274,7 @@ public class BankSystemModBackend implements BankSystemAPI {
         net.kroia.banksystem.api.audit.AuditExport.register(BankSystemMod.MOD_ID, net.kroia.banksystem.data.AuditExporter::contributeBankSystem);
         net.kroia.banksystem.data.TransferJournal.setBackend(INSTANCES); // Task #124
         net.kroia.banksystem.banking.ledger.AccountFreeze.setBackend(INSTANCES); // Task #117
+        net.kroia.banksystem.banking.payment.PaymentService.setBackend(INSTANCES); // BS-329
         net.kroia.banksystem.banking.ledger.AdminAudit.setBackend(INSTANCES); // Task #110
         net.kroia.banksystem.banking.ledger.SuspicionChecks.setBackend(INSTANCES); // Tasks #111/#114/#115
         net.kroia.banksystem.banking.ledger.AuditDigest.setBackend(INSTANCES); // Task #113
@@ -286,9 +290,12 @@ public class BankSystemModBackend implements BankSystemAPI {
         BankSystemCommands.registerCommands();
 
 
+        net.kroia.banksystem.minecraft.BankSystemSounds.init();
         BankSystemBlocks.init();
         net.kroia.banksystem.minecraft.component.BankSystemDataComponents.init();
         BankSystemItems.init();
+        // Client-only class: touching it on a dedicated server crashes class loading.
+        if (dev.architectury.platform.Platform.getEnvironment() == dev.architectury.utils.Env.CLIENT) net.kroia.banksystem.client.render.CardColorHandler.register(); // BS-330
         BankSystemEntities.init();
         BankSystemMenus.init();
         BankSystemCreativeModeTab.init();
@@ -316,6 +323,12 @@ public class BankSystemModBackend implements BankSystemAPI {
         TickEvent.SERVER_POST.register(server -> VolatileItemComponents.serverTick());
         TickEvent.SERVER_POST.register(server -> net.kroia.banksystem.data.CreativeNoteFlow.tick()); // BS-227: every role
         LifecycleEvent.SERVER_BEFORE_START.register(BankSystemModBackend::onServerBeforeStart); // BS-274: every role
+        // SM-505: repeat a startup refusal as the last thing in the log, where the stop noise can't bury it.
+        LifecycleEvent.SERVER_STOPPED.register(server -> {
+            String report = lastRefusalReport;
+            lastRefusalReport = null;
+            if (report != null) INSTANCES.LOGGER.error(report);
+        });
         AdminFlagSync.init(); // Task #107: LuckPerms listener, no-op without LuckPerms
 
         if (BankSystemMod.ENABLE_DEV_FEATURES) {
@@ -356,6 +369,7 @@ public class BankSystemModBackend implements BankSystemAPI {
         net.kroia.banksystem.client.company.ClientSymbolRegistry.init();
 
         BankSystemGuiScreen.setBackend(INSTANCES);
+        net.kroia.banksystem.client.company.CompanyManagementScreenLauncher.setBackend(INSTANCES);
         BankSystemGuiContainerScreen.setBackend(INSTANCES);
         BankSystemGuiElement.setBackend(INSTANCES);
         BankSystemEntities.registerRenderers();
@@ -491,6 +505,7 @@ public class BankSystemModBackend implements BankSystemAPI {
             snapshotTickCounter = 0;
             retentionSweepTickCounter = 0;
             payoutTickCounter = 0;
+            net.kroia.banksystem.banking.payment.PaymentService.onMasterStart(); // BS-329: standing orders re-base to the restarted counter
             foreignBindingCheckPending = true;
             DatabaseManager.setBackend(INSTANCES);
             INSTANCES.DATABASE_MANAGER = new DatabaseManager();
@@ -579,7 +594,7 @@ public class BankSystemModBackend implements BankSystemAPI {
         // SyncItemIDsPacket.handleOnSlave (Task #22).
         if (!INSTANCES.isSlaveServer) {
             MoneyItem.resetItemID();
-            INSTANCES.LOGGER.info("Refreshed cached money ItemID after world-data load. "
+            INSTANCES.LOGGER.debug("Refreshed cached money ItemID after world-data load. "
                     + "Resolved money short = " + MoneyItem.getItemID().getShort());
         }
 
@@ -611,9 +626,10 @@ public class BankSystemModBackend implements BankSystemAPI {
      * missing mods, the merges the next successful load would apply (BS-250). {@code worldDir}: the
      * world folder, for the screen's one-shot confirm button and for reopening the world.
      * {@code missingItems}: for missing mods, every item that removing would drop.
+     * {@code extraText}: text other mods added (BS-327), "" when none.
      */
     public record StartupRefusal(Kind kind, int count, List<String> lines, List<String> pendingMerges,
-                                 List<String> missingItems, Path worldDir) {
+                                 List<String> missingItems, String extraText, Path worldDir) {
         /** MIGRATION_FAILED: {@code lines} holds the backup zip path, empty when none was made (BS-274). */
         public enum Kind { MISSING_MODS, MERGE, MIGRATION_FAILED, OTHER }
     }
@@ -638,9 +654,15 @@ public class BankSystemModBackend implements BankSystemAPI {
      * client a {@link StartupRefusal}; its tick shows the explanation screen once the server
      * thread has ended.
      */
+    /** SM-505: the refusal block, logged again once the server has stopped. */
+    private static volatile @Nullable String lastRefusalReport = null;
+
     private static void refuseStartup(MinecraftServer server, BankSystemStartupAbortException e) {
-        INSTANCES.LOGGER.error("BankSystem refused to load this world. Stopping the server; nothing was saved.\n"
-                + e.getMessage());
+        String banner = "=".repeat(78);
+        String report = "\n" + banner + "\nBankSystem refused to load this world. Stopping the server; nothing was saved.\n"
+                + e.getMessage() + "\n" + banner;
+        lastRefusalReport = report;
+        INSTANCES.LOGGER.error(report);
         TickEvent.SERVER_POST.unregister(ON_SERVER_TICK);
         LifecycleEvent.SERVER_LEVEL_SAVE.unregister(ON_LEVEL_SAVE);
         if (server.isDedicatedServer()) {
@@ -652,12 +674,14 @@ public class BankSystemModBackend implements BankSystemAPI {
         List<String> lines = new ArrayList<>();
         List<String> pendingMerges = List.of();
         List<String> missingItems = List.of();
+        String extraText = "";
         if (e instanceof ItemIDMissingModsException missing) {
             kind = StartupRefusal.Kind.MISSING_MODS;
             count = missing.missingCount;
             missing.missingNamespaces.forEach((ns, n) -> lines.add(ns + " (" + n + ")"));
             pendingMerges = missing.pendingMerges;
             missingItems = missing.missingItems;
+            extraText = missing.extraText;
         } else if (e instanceof ItemIDMergeAbortedException merge) {
             kind = StartupRefusal.Kind.MERGE;
             count = merge.summary.size();
@@ -667,7 +691,7 @@ public class BankSystemModBackend implements BankSystemAPI {
             if (failed.backupZip != null)
                 lines.add(failed.backupZip.toAbsolutePath().normalize().toString());
         }
-        singleplayerRefusal = new StartupRefusal(kind, count, List.copyOf(lines), pendingMerges, missingItems,
+        singleplayerRefusal = new StartupRefusal(kind, count, List.copyOf(lines), pendingMerges, missingItems, extraText,
                 server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize());
         //server.tell(new net.minecraft.server.TickTask(server.getTickCount(), () -> server.halt(false))); // mc<=1.21.1
         server.schedule(new net.minecraft.server.TickTask(server.getTickCount(), () -> server.halt(false))); // mc>=1.21.2
@@ -890,6 +914,7 @@ public class BankSystemModBackend implements BankSystemAPI {
         payoutTickCounter++;
         if (payoutTickCounter % net.kroia.banksystem.banking.company.PayoutExecutor.PAYOUT_TICK_INTERVAL == 0) {
             net.kroia.banksystem.banking.company.PayoutExecutor.tick(payoutTickCounter, INSTANCES);
+            net.kroia.banksystem.banking.payment.PaymentService.tick(payoutTickCounter); // BS-329 standing orders (master only)
         }
         BankSystemDiscord.flush(); // Task #119: coalesced dividend / disallow posts of this tick
     }
@@ -1180,10 +1205,7 @@ public class BankSystemModBackend implements BankSystemAPI {
                 net.kroia.banksystem.banking.company.ShareVisuals internal =
                         net.kroia.banksystem.client.cache.ShareVisualCache.getVisualsOrPlaceholder(companyId);
                 return new net.kroia.banksystem.api.company.ShareVisuals(
-                        internal.getBgLayer().symbolId(),
-                        internal.getBgLayer().tint(),
-                        internal.getFgLayer().symbolId(),
-                        internal.getFgLayer().tint(),
+                        internal.getLook(),
                         net.minecraft.network.chat.Component.literal(internal.getDisplayName()),
                         net.minecraft.network.chat.Component.literal(internal.getDescription()),
                         net.kroia.banksystem.client.cache.ShareVisualCache.getIssued(companyId),
@@ -1391,22 +1413,10 @@ public class BankSystemModBackend implements BankSystemAPI {
     }
     private static void onMasterServerSlaveConnected(String slaveID)
     {
-        BanksystemMetadataRequest.sendRequestToSlave(slaveID).thenAccept(metadata -> {
-            String slaveModVersion = metadata.modversion();
-            BankSystemAPI api = BankSystemMod.getAPI();
-            if(!api.getModVersion().equals(slaveModVersion))
-            {
-                String msg = "Slave '"+slaveID+"' uses not the same BankSystemMod version: "+slaveModVersion + " This server uses: "+api.getModVersion()+" Disconnecting slave!";
-                INSTANCES.LOGGER.warn(msg);
-                MultiServerManager.disconnectSlave(slaveID, msg);
-            }
-            else
-            {
-                SyncItemIDsPacket.sendAllItemsToSlave(slaveID);
-
-                INSTANCES.SERVER_EVENTS.MASTER_SERVER_SLAVE_CONNECTED.notifyListeners();
-            }
-        });
+        // BS-345: the version check runs in the handshake (MultiServerManager.requireMatchingVersion at init):
+        // a slave with another BankSystem version never gets here.
+        SyncItemIDsPacket.sendAllItemsToSlave(slaveID);
+        INSTANCES.SERVER_EVENTS.MASTER_SERVER_SLAVE_CONNECTED.notifyListeners();
 
     }
     private static void onMasterServerSlaveDisconnected(String slaveID)

@@ -363,6 +363,45 @@ public class BankSystemTextMessages {
     }
     public static String getAuditReportFailedMessage() { return AUDIT_REPORT_FAILED.getString(); }
 
+    /** BS-329: caller-facing text for a payment refusal or "queued"; "" for results that need none (OK, PAID, FROZEN: AccountFreeze tells the player). */
+    public static String getPaymentResultMessage(net.kroia.banksystem.banking.payment.PaymentResult result,
+                                                 String receiver, String amount, String itemName)
+    {
+        switch (result) {
+            case OK, PAID, FROZEN: return "";
+            default: break;
+        }
+        String msg = Component.translatable(prefix+"payment_result_"+result.name().toLowerCase(java.util.Locale.ROOT)).getString();
+        msg = replaceVariable(msg, Variables.RECEIVER, receiver);
+        msg = replaceVariable(msg, Variables.AMOUNT, amount);
+        return replaceVariable(msg, Variables.ITEM_NAME, itemName);
+    }
+
+    // BS-337: chat notices about waiting payments
+    public static String getPaymentQueuedNotice(String sender, String receiver, String amount, String itemName)
+    {
+        String msg = Component.translatable(prefix+"payment_notice_queued").getString();
+        msg = replaceVariable(msg, Variables.SENDER, sender);
+        msg = replaceVariable(msg, Variables.RECEIVER, receiver);
+        msg = replaceVariable(msg, Variables.AMOUNT, amount);
+        return replaceVariable(msg, Variables.ITEM_NAME, itemName);
+    }
+    public static String getPaymentAcceptedNotice(String receiver, String amount, String itemName)
+    {
+        return paymentAnswerNotice("payment_notice_accepted", receiver, amount, itemName);
+    }
+    public static String getPaymentDeniedNotice(String receiver, String amount, String itemName)
+    {
+        return paymentAnswerNotice("payment_notice_denied", receiver, amount, itemName);
+    }
+    private static String paymentAnswerNotice(String key, String receiver, String amount, String itemName)
+    {
+        String msg = Component.translatable(prefix+key).getString();
+        msg = replaceVariable(msg, Variables.RECEIVER, receiver);
+        msg = replaceVariable(msg, Variables.AMOUNT, amount);
+        return replaceVariable(msg, Variables.ITEM_NAME, itemName);
+    }
+
     // Task #117 — account freeze
     private static final Component ACCOUNT_FROZEN = Component.translatable(prefix+"account_frozen");
     private static final Component ACCOUNT_FREEZE_SET = Component.translatable(prefix+"account_freeze_set");

@@ -352,7 +352,7 @@ public class ShareSymbolStore {
         }
         revision = 1;
         saveManifest();
-        logger.info("[ShareSymbolStore] Seeded " + entries.size() + " symbols (revision 1).");
+        logger.info("Seeded " + entries.size() + " symbols (revision 1).");
     }
 
     private void loadManifest(Path manifestPath) {
@@ -375,7 +375,7 @@ public class ShareSymbolStore {
                 byId.put(id, entry);
             }
             entries.sort(Comparator.comparingInt(SymbolEntry::ordinal));
-            logger.info("[ShareSymbolStore] Loaded " + entries.size() + " symbols (revision " + revision + ").");
+            logger.info("Loaded " + entries.size() + " symbols (revision " + revision + ").");
         } catch (Exception e) {
             logger.error("[ShareSymbolStore] Failed to load manifest: " + e.getMessage());
         }

@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "#": { "item": "banksystem:circuit_board" },
+    "D": { "item": "banksystem:display" },
+    "Y": { "item": "banksystem:metal_case_block" }
+  },
+  "pattern": [
+    "D",
+    "#",
+    "Y"
+  ],
+  "result": {
+    "count": 1,
+    "id": "banksystem:shop_counter"
+  },
+  "show_notification": true
+}

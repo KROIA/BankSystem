@@ -327,7 +327,7 @@ public class ItemID implements ServerSaveable {
 
     private static void info(String msg)
     {
-        BACKEND_INSTANCES.LOGGER.info("[ItemID] " + msg);
+        BACKEND_INSTANCES.LOGGER.debug("[ItemID] " + msg);
     }
     private static void error(String msg)
     {

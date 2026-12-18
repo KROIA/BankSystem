@@ -22,6 +22,8 @@ public abstract class BankSystemGuiScreen extends GuiScreen {
     public static void setJeiModLoaded(boolean loaded) { jeiModLoaded = loaded; }
     public static boolean isJeiModLoaded() { return jeiModLoaded; }
     public static final float guiScale = 0.8f;
+    /** Interval (client ticks, 5 s) at which open history / log / order screens re-request their data. */
+    public static final int AUTO_REFRESH_TICKS = 100;
     protected BankSystemGuiScreen(Component pTitle) {
         super(pTitle);
         setGuiScale(guiScale);
@@ -165,7 +167,7 @@ public abstract class BankSystemGuiScreen extends GuiScreen {
 
     protected void info(String msg)
     {
-        BACKEND_INSTANCES.LOGGER.info("[BankSystemGuiScreen] " + msg);
+        BACKEND_INSTANCES.LOGGER.debug("[BankSystemGuiScreen] " + msg);
     }
     protected void error(String msg)
     {

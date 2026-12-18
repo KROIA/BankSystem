@@ -3,7 +3,7 @@ package net.kroia.banksystem.screen.uiElements.tabbody;
 import net.kroia.banksystem.BankSystemMod;
 import net.kroia.banksystem.banking.company.AsyncCompanyManager;
 import net.kroia.banksystem.screen.custom.CompanyManagementScreen;
-import net.kroia.banksystem.screen.custom.ShareVisualEditorScreen;
+import net.kroia.banksystem.screen.custom.ShareLookEditor;
 import net.kroia.banksystem.screen.uiElements.AskPopupScreen;
 import net.kroia.banksystem.screen.uiElements.InfoPopupScreen;
 import net.kroia.modutilities.gui.elements.Button;
@@ -16,8 +16,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
 /**
- * Shares tab — "Edit Layers" button opens {@link ShareVisualEditorScreen} for the
- * two-layer visual editor, plus the list of bound Share Stamper blocks.
+ * Shares tab — "Edit Layers" button opens {@link ShareLookEditor} for the
+ * layered share design editor, plus the list of bound Share Stamper blocks.
  */
 public class SharesTabBody extends TabBody {
 
@@ -63,8 +63,7 @@ public class SharesTabBody extends TabBody {
     }
 
     private void onEditLayers() {
-        ShareVisualEditorScreen.openScreen(screen, screen.getCompanyId(),
-                screen.callerUUID(), editable);
+        ShareLookEditor.open(screen, screen.getCompanyId(), screen.callerUUID());
     }
 
     private void fetchStampers() {

@@ -1,0 +1,42 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "banksystem:block/share_stamper",
+    "t": "banksystem:block/share_stamper",
+    "p": "banksystem:block/share_stamper_printing"
+  },
+  "elements": [
+    {
+      "from": [
+        4,
+        12.5,
+        12.5
+      ],
+      "to": [
+        12,
+        14.5,
+        15.5
+      ],
+      "faces": {
+        "north": {
+          "texture": "#t",
+          "uv": [
+            9.0,
+            7.875,
+            11.0,
+            8.375
+          ]
+        },
+        "up": {
+          "texture": "#t",
+          "uv": [
+            4.0,
+            7.875,
+            6.0,
+            8.625
+          ]
+        }
+      }
+    }
+  ]
+}
