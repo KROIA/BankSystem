@@ -89,6 +89,10 @@ public class BalanceHistoryScreen extends BankSystemGuiScreen {
      * part of it. Cleared after use. Null means "auto-fit to data extents". */
     private long[] pendingTimescaleXRange = null;
     private boolean dataLoaded = false;
+    private int refreshTicks = 0;
+    /** Generation of the poll fetch in flight (0 = none) and the records last applied, to skip an unchanged poll. */
+    private int pollGen = 0;
+    private List<BalanceHistoryRecord> lastApplied = null;
 
     // ── Rolling-fetch state (pan-triggered prefetch) ──
     /** Selected timescale window in ms. {@code -1L} == "All history" (rolling fetch disabled).
@@ -195,6 +199,26 @@ public class BalanceHistoryScreen extends BankSystemGuiScreen {
         searchLabel.setBounds(toggleX, toggleTop, searchLabelWidth, searchHeight);
         searchField.setBounds(toggleX + searchLabelWidth, toggleTop, toggleWidth - searchLabelWidth, searchHeight);
         toggleListView.setBounds(toggleX, toggleTop + searchHeight + p, toggleWidth, getHeight() - toggleTop - searchHeight - 2 * p);
+    }
+
+    /** Polls the chart data every {@link #AUTO_REFRESH_TICKS} while no fetch is running; the viewport stays. */
+    @Override
+    public void tick() {
+        super.tick();
+        if (!dataLoaded || fetchInFlight || pendingRefetch || ++refreshTicks < AUTO_REFRESH_TICKS) return;
+        refreshTicks = 0;
+        if (windowMs > 0) {
+            dispatchRollingFetch();
+            pollGen = fetchGeneration;
+        } else {
+            long now = System.currentTimeMillis();
+            fetchGeneration++;
+            fetchInFlight = true;
+            final int gen = fetchGeneration;
+            pollGen = gen;
+            getBankManager().requestBalanceHistory(accountNumber).whenComplete((records, ex) -> onFetchResponse(
+                    records, BalanceHistoryRequest.Query.ALL_HISTORY_SENTINEL, now, gen, true, ex != null));
+        }
     }
 
     @Override
@@ -421,7 +445,10 @@ public class BalanceHistoryScreen extends BankSystemGuiScreen {
                     try { chart.autoCenterViewWithinRange(from, to); }
                     finally { suppressPanListener = false; }
                 }
+            } else if (gen == pollGen && records.equals(lastApplied)) {
+                // unchanged poll answer: keep the chart and the item list as they are
             } else {
+                lastApplied = records;
                 suppressPanListener = true;
                 try { applyData(records, preserveViewport); }
                 finally { suppressPanListener = false; }
@@ -602,6 +629,7 @@ public class BalanceHistoryScreen extends BankSystemGuiScreen {
             chart.autoCenterView();
         }
         dataLoaded = true;
+        if (!searchField.getText().isBlank()) onSearchChanged(searchField.getText()); // keep the filter over rebuilt rows
     }
 
     /**

@@ -6,6 +6,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.LongSupplier;
 
 /**
@@ -22,6 +23,8 @@ public final class DisplayDrawing {
     public interface Limits {
         int maxDrawCallsPerFrame();
         int maxRendersPerSecond();
+        /** Points one drawLineSeries() call may hold. */
+        default int maxSeriesPoints() { return 1024; }
     }
 
     private static final long WINDOW_MS = 1000;
@@ -70,6 +73,52 @@ public final class DisplayDrawing {
         if (text.length() > DrawCall.MAX_TEXT_LENGTH)
             throw new LuaFailure("text too long (max " + DrawCall.MAX_TEXT_LENGTH + " characters)");
         add(DrawCall.of(DrawCall.Kind.TEXT, chart, false, x, y, 0, 0, argb(color), text));
+    }
+
+    /**
+     * One polyline = one draw call. {@code points} is a Lua list as CC hands it over: index (1-based) to a point table
+     * ({1 = x, 2 = y} or {x = ..., y = ...}). A missing index, a non-finite coordinate or a point without x or y is a
+     * gap that breaks the line.
+     */
+    public synchronized void drawLineSeries(Map<?, ?> points, double color, @Nullable String space) {
+        boolean chart = chart(space);
+        int max = limits.maxSeriesPoints();
+        if (points == null)
+            throw new LuaFailure("points must be a list of {x, y}");
+        long last = 0;
+        for (Object key : points.keySet()) {
+            if (!(key instanceof Number n) || n.doubleValue() < 1 || n.doubleValue() != Math.floor(n.doubleValue()))
+                throw new LuaFailure("points must be a list of {x, y}");
+            last = Math.max(last, n.longValue());
+        }
+        if (last > max)
+            throw new LuaFailure("too many points (max " + max + ")");
+        int argb = argb(color);
+        double[] xy = new double[(int) last * 2];
+        for (int i = 0; i < last; i++) {
+            Object p = points.get((double) (i + 1));
+            if (p == null) p = points.get((long) (i + 1));
+            double x = Double.NaN, y = Double.NaN;
+            if (p instanceof Map<?, ?> m) {
+                x = coordinate(m, 1.0, "x");
+                y = coordinate(m, 2.0, "y");
+            } else if (p != null)
+                throw new LuaFailure("each point must be a table {x, y}");
+            boolean gap = Double.isNaN(x) || Double.isNaN(y) || Double.isInfinite(x) || Double.isInfinite(y);
+            xy[2 * i] = gap ? Double.NaN : x;
+            xy[2 * i + 1] = gap ? Double.NaN : y;
+        }
+        add(DrawCall.series(chart, xy, argb));
+    }
+
+    private static double coordinate(Map<?, ?> m, double index, String name) {
+        Object v = m.get(index);
+        if (v == null) v = m.get((long) index);
+        if (v == null) v = m.get(name);
+        if (v == null) return Double.NaN;
+        if (!(v instanceof Number n))
+            throw new LuaFailure("point coordinates must be numbers");
+        return n.doubleValue();
     }
 
     private void add(DrawCall call) {

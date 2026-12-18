@@ -17,10 +17,18 @@ public class ItemIDMissingModsException extends BankSystemStartupAbortException 
     public final Map<String, Integer> missingNamespaces;
     public final List<String> pendingMerges;
     public final List<String> missingItems;
+    /** BS-327: text from {@code StartupRefusalContributor}s, "" when none. */
+    public final String extraText;
 
     public ItemIDMissingModsException(String report, int missingCount, Map<String, Integer> missingNamespaces,
                                       List<String> pendingMerges, List<String> missingItems) {
+        this(report, missingCount, missingNamespaces, pendingMerges, missingItems, "");
+    }
+
+    public ItemIDMissingModsException(String report, int missingCount, Map<String, Integer> missingNamespaces,
+                                      List<String> pendingMerges, List<String> missingItems, String extraText) {
         super(report);
+        this.extraText = extraText;
         this.missingCount = missingCount;
         this.missingNamespaces = java.util.Collections.unmodifiableMap(new java.util.TreeMap<>(missingNamespaces));
         this.pendingMerges = List.copyOf(pendingMerges);

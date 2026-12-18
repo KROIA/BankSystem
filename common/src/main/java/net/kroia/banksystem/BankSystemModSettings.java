@@ -124,6 +124,12 @@ public final class BankSystemModSettings extends ModSettings {
          */
         public final Setting<Integer> MAX_COMPANIES_PER_PLAYER = registerSetting("MAX_COMPANIES_PER_PLAYER", 3, Integer.class);
 
+        /**
+         * BS-329. Maximum number of queued (not yet accepted) payments one account can hold when its
+         * auto-accept is off. A new payment to a full queue is refused. Read live on the master.
+         */
+        public final Setting<Integer> PAYMENT_QUEUE_LIMIT = registerSetting("PAYMENT_QUEUE_LIMIT", 20, Integer.class);
+
         public Player() { super("Player"); }
     }
 
@@ -439,6 +445,8 @@ public final class BankSystemModSettings extends ModSettings {
         public final Setting<Integer> DISPLAY_MAX_RENDERS_PER_SECOND = registerSetting("DISPLAY_MAX_RENDERS_PER_SECOND", 5, Integer.class);
         /** Display drawing interface: draw calls a script may collect per frame (between two render() calls). Read live. */
         public final Setting<Integer> DISPLAY_MAX_DRAW_CALLS = registerSetting("DISPLAY_MAX_DRAW_CALLS", 256, Integer.class);
+        /** Display drawing interface: points one drawLineSeries() call may hold. Read live. */
+        public final Setting<Integer> DISPLAY_MAX_SERIES_POINTS = registerSetting("DISPLAY_MAX_SERIES_POINTS", 1024, Integer.class);
         /** Discord webhook feed of bank events (master / standalone only). */
         public final Setting<Boolean> DISCORD_ENABLED = registerSetting("DISCORD_ENABLED", false, Boolean.class);
 

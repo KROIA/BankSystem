@@ -65,7 +65,7 @@ public final class PayoutExecutor {
 
     private static void logInfo(String msg) {
         BankSystemModBackend.Instances b = backend;
-        if (b != null && b.LOGGER != null) b.LOGGER.info("[PayoutExecutor] " + msg);
+        if (b != null && b.LOGGER != null) b.LOGGER.info(msg);
     }
 
     /** BS-265: a raw fixed-point amount as the real amount plus the currency item, e.g. "9.99 banksystem:money". */

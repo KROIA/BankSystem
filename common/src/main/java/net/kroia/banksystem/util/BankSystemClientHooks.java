@@ -9,6 +9,7 @@ import net.kroia.banksystem.screen.custom.BankDownloadScreen;
 import net.kroia.banksystem.screen.custom.BankSystemSettingScreen;
 import net.kroia.banksystem.screen.custom.BankTerminalScreen;
 import net.kroia.banksystem.screen.custom.BankUploadScreen;
+import net.kroia.banksystem.screen.custom.CardStamperScreen;
 import net.kroia.banksystem.screen.custom.ShareStamperScreen;
 import net.kroia.modutilities.gui.client.RecipeImageExporter;
 import net.minecraft.client.Minecraft;
@@ -34,6 +35,26 @@ public class BankSystemClientHooks {
                     && Minecraft.getInstance().level.getBlockEntity(pos) instanceof net.kroia.banksystem.minecraft.entity.custom.BankSystemDisplayBlockEntity be)
                 net.kroia.modutilities.gui.client.ClientCompat.setScreen(
                         new net.kroia.banksystem.screen.custom.DisplayConfigScreen(pos, be.getDisplayType(), be.getAccountNumber()));
+        });
+    }
+
+    /** BS-330 C4: right-click on a stamped card opens its info screen. */
+    public static void openCardInfo(net.kroia.banksystem.minecraft.component.CardRef ref) {
+        net.kroia.modutilities.gui.client.ClientCompat.setScreen(new net.kroia.banksystem.screen.custom.CardInfoScreen(ref));
+    }
+
+    /** BS-330 C5: a shop counter snapshot arrived: open, update or close the counter screen. */
+    public static void applyShopCounterView(net.kroia.banksystem.networking.entity.ShopCounterViewPacket.View view) {
+        Minecraft.getInstance().execute(() -> {
+            var cur = net.kroia.banksystem.screen.custom.ShopCounterScreen.active();
+            if (cur != null && !cur.getView().pos().equals(view.pos())) cur = null;
+            if (view.screen() == net.kroia.banksystem.minecraft.entity.custom.ShopCounterBlockEntity.Screen.CLOSED) {
+                if (cur == null) return;
+                cur.closeFromServer();
+                if (Minecraft.getInstance().screen == cur) cur.onClose();
+                else net.kroia.modutilities.gui.client.ClientCompat.setScreen(null); // a picker is on top of it
+            } else if (cur != null) cur.update(view);
+            else net.kroia.modutilities.gui.client.ClientCompat.setScreen(new net.kroia.banksystem.screen.custom.ShopCounterScreen(view));
         });
     }
 
@@ -83,10 +104,12 @@ public class BankSystemClientHooks {
         //MenuRegistry.registerScreenFactory(BankSystemMenus.BANK_UPLOAD_CONTAINER_MENU.get(), BankUploadScreen::new); // mc<=1.21.8
         //MenuRegistry.registerScreenFactory(BankSystemMenus.BANK_DOWNLOAD_CONTAINER_MENU.get(), BankDownloadScreen::new); // mc<=1.21.8
         //MenuRegistry.registerScreenFactory(BankSystemMenus.SHARE_STAMPER_CONTAINER_MENU.get(), ShareStamperScreen::new); // mc<=1.21.8
+        //MenuRegistry.registerScreenFactory(BankSystemMenus.CARD_STAMPER_CONTAINER_MENU.get(), CardStamperScreen::new); // mc<=1.21.8
         MenuScreenRegistry.registerScreenFactory(BankSystemMenus.BANK_TERMINAL_CONTAINER_MENU.get(), BankTerminalScreen::new); // mc>=1.21.9
         MenuScreenRegistry.registerScreenFactory(BankSystemMenus.BANK_UPLOAD_CONTAINER_MENU.get(), BankUploadScreen::new); // mc>=1.21.9
         MenuScreenRegistry.registerScreenFactory(BankSystemMenus.BANK_DOWNLOAD_CONTAINER_MENU.get(), BankDownloadScreen::new); // mc>=1.21.9
         MenuScreenRegistry.registerScreenFactory(BankSystemMenus.SHARE_STAMPER_CONTAINER_MENU.get(), ShareStamperScreen::new); // mc>=1.21.9
+        MenuScreenRegistry.registerScreenFactory(BankSystemMenus.CARD_STAMPER_CONTAINER_MENU.get(), CardStamperScreen::new); // mc>=1.21.9
     }
 
     public static void openBankSystemSettingScreen()
