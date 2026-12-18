@@ -130,7 +130,8 @@ public class ShopCounterGuiFixtureRequest extends BankSystemGenericRequest<ShopC
             BlockPos pos = player.blockPosition().relative(player.getDirection(), 2);
             player.level().setBlockAndUpdate(pos, BankSystemBlocks.SHOP_COUNTER_BLOCK.get().defaultBlockState());
             counterPos = pos;
-            if (player.level().getBlockEntity(pos) instanceof ShopCounterBlockEntity b) b.setOwner(u, player.getGameProfile().getName());
+            //if (player.level().getBlockEntity(pos) instanceof ShopCounterBlockEntity b) b.setOwner(u, player.getGameProfile().getName()); // mc<=1.21.8
+            if (player.level().getBlockEntity(pos) instanceof ShopCounterBlockEntity b) b.setOwner(u, player.getGameProfile().name()); // mc>=1.21.9
         }
         ShopCounterBlockEntity be = counterPos != null && player.level().getBlockEntity(counterPos) instanceof ShopCounterBlockEntity b ? b : null;
         if (be == null) return Output.NONE;
