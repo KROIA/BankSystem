@@ -100,7 +100,7 @@ public class DatabaseManager {
         // only matters for a database file restored from an older save into an already migrated world.
         try {
             for (String col : migrateColumns(connection))
-                getLogger().info("[DatabaseManager] Column migration: added " + col);
+                getLogger().info("Column migration: added " + col);
             commitTransaction();
         } catch (SQLException e) {
             getLogger().error("Column migration failed: " + e.getMessage());
@@ -293,8 +293,6 @@ public class DatabaseManager {
         }
 
         try {
-            getLogger().info("Database path: " + dbPath.toAbsolutePath());
-            getLogger().info("Database URL: " + url);
             if (!Files.exists(dbPath.toAbsolutePath())) {
                 Files.createDirectories(dbPath.toAbsolutePath());
             }
@@ -312,7 +310,7 @@ public class DatabaseManager {
             throw new RuntimeException(e);
         }
         if (createDatabase(server)) {
-            getLogger().info("Successfully connected to database " + url);
+            getLogger().info("Database connected: " + url);
         } else {
             getLogger().error("Database connected but table creation failed for: " + url);
         }
@@ -347,7 +345,7 @@ public class DatabaseManager {
             if (c != null && !c.isClosed()) {
                 c.commit();
                 c.close();
-                logInfo("Successfully closed database connection");
+                getLogger().debug("Database connection closed");
             }
         } catch (SQLException e) {
             logError("Failed to close database connection: " + e.getMessage());
@@ -525,7 +523,7 @@ public class DatabaseManager {
                     return;
                 }
                 vacuumInto(c, abs);
-                logInfo("[BankSystem] snapshot written to " + abs);
+                logInfo("Snapshot written to " + abs);
                 result.complete(true);
             } catch (SQLException | IOException e) {
                 logError("[BankSystem] snapshot to " + target + " failed: " + e.getMessage());

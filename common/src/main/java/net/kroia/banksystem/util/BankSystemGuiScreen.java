@@ -167,7 +167,7 @@ public abstract class BankSystemGuiScreen extends GuiScreen {
 
     protected void info(String msg)
     {
-        BACKEND_INSTANCES.LOGGER.info("[BankSystemGuiScreen] " + msg);
+        BACKEND_INSTANCES.LOGGER.debug("[BankSystemGuiScreen] " + msg);
     }
     protected void error(String msg)
     {

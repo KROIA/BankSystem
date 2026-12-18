@@ -369,6 +369,7 @@ public class BankSystemModBackend implements BankSystemAPI {
         net.kroia.banksystem.client.company.ClientSymbolRegistry.init();
 
         BankSystemGuiScreen.setBackend(INSTANCES);
+        net.kroia.banksystem.client.company.CompanyManagementScreenLauncher.setBackend(INSTANCES);
         BankSystemGuiContainerScreen.setBackend(INSTANCES);
         BankSystemGuiElement.setBackend(INSTANCES);
         BankSystemEntities.registerRenderers();
@@ -593,7 +594,7 @@ public class BankSystemModBackend implements BankSystemAPI {
         // SyncItemIDsPacket.handleOnSlave (Task #22).
         if (!INSTANCES.isSlaveServer) {
             MoneyItem.resetItemID();
-            INSTANCES.LOGGER.info("Refreshed cached money ItemID after world-data load. "
+            INSTANCES.LOGGER.debug("Refreshed cached money ItemID after world-data load. "
                     + "Resolved money short = " + MoneyItem.getItemID().getShort());
         }
 

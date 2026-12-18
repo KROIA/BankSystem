@@ -441,7 +441,7 @@ public class ItemIDManager implements ServerSaveable {
         // between sessions on the master side).
         MoneyItem.resetItemID();
         if (BACKEND_INSTANCES.LOGGER != null) {
-            BACKEND_INSTANCES.LOGGER.info("[ItemIDManager] Slave registration latch released after "
+            BACKEND_INSTANCES.LOGGER.debug("Slave registration latch released after "
                     + "SyncItemIDsPacket. Master is the sole ItemID minter (Task #23) — any "
                     + "runtime registration on this slave now delegates to the master via "
                     + "RegisterItemStacksBatchRequest. Resolved money short = "
@@ -470,7 +470,7 @@ public class ItemIDManager implements ServerSaveable {
         slaveNegativeOrPendingCache.clear();
         slaveRejectedLoggedOnce.clear();
         if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null && rejectedCount > 0) {
-            BACKEND_INSTANCES.LOGGER.info("[ItemIDManager] Slave disconnected from master — "
+            BACKEND_INSTANCES.LOGGER.info("Slave disconnected from master — "
                     + "cleared " + rejectedCount + " negative-cached ItemID(s). A reconnecting "
                     + "master (possibly mod-updated) will be asked to resolve them again.");
         }
@@ -1360,7 +1360,7 @@ public class ItemIDManager implements ServerSaveable {
                     if (slaveRejectedLoggedOnce.putIfAbsent(key, Boolean.TRUE) == null) {
                         if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null) {
                             String itemName = ItemUtilities.getItemIDStr(normalized.getItem());
-                            BACKEND_INSTANCES.LOGGER.info("[ItemIDManager] Master rejected registration "
+                            BACKEND_INSTANCES.LOGGER.info("Master rejected registration "
                                     + "of '" + itemName + "' — item is unknown to the master's "
                                     + "registry (mod not installed on master?). BankSystem operations "
                                     + "on this item will be unavailable on this slave.");
@@ -1650,7 +1650,7 @@ public class ItemIDManager implements ServerSaveable {
             }
         }
         if (dropped > 0 && BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null)
-            BACKEND_INSTANCES.LOGGER.info("[ItemIDManager] Full sync: dropped " + dropped
+            BACKEND_INSTANCES.LOGGER.info("Full sync: dropped " + dropped
                     + " outdated item ID(s) the master no longer has");
         return dropped;
     }
@@ -1734,7 +1734,7 @@ public class ItemIDManager implements ServerSaveable {
                 // point of the codec swap is to refuse silent divergence.
                 if(BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null && unresolvableItemsLoggedOnce.add(id))
                 {
-                    BACKEND_INSTANCES.LOGGER.info("[ItemIDManager] SyncItemIDsPacket dropped entry short="
+                    BACKEND_INSTANCES.LOGGER.debug("SyncItemIDsPacket dropped entry short="
                             + id.getShort() + " (no RegistryAccess available yet on this side).");
                 }
                 continue;
@@ -1747,7 +1747,7 @@ public class ItemIDManager implements ServerSaveable {
                     // Try to surface the failing resource key so admins can tell WHICH
                     // mod is missing — the tag's "id" entry carries it in NBT form.
                     String resourceKey = (stackTag != null && stackTag.contains("id")) ? NbtCompat.getString(stackTag, "id") : "<unknown>";
-                    BACKEND_INSTANCES.LOGGER.info("[ItemIDManager] SyncItemIDsPacket dropped entry short="
+                    BACKEND_INSTANCES.LOGGER.info("SyncItemIDsPacket dropped entry short="
                             + id.getShort() + " id=" + resourceKey
                             + " (item unresolvable on this server — mod not installed here?)");
                 }
@@ -1888,7 +1888,7 @@ public class ItemIDManager implements ServerSaveable {
                 if(BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null)
                 {
                     String resourceKey = (stackTag != null && stackTag.contains("id")) ? NbtCompat.getString(stackTag, "id") : "<unknown>";
-                    BACKEND_INSTANCES.LOGGER.info("[ItemIDManager] RegisterItemIDPacket dropped entry id="
+                    BACKEND_INSTANCES.LOGGER.info("RegisterItemIDPacket dropped entry id="
                             + resourceKey + " (item unresolvable on this server — mod not installed here?)");
                 }
                 continue;
@@ -2230,7 +2230,7 @@ public class ItemIDManager implements ServerSaveable {
             // the seed survives a crash before the first periodic save.
             lastLoadRequiresResave = true;
             if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null)
-                BACKEND_INSTANCES.LOGGER.info("[ItemIDManager] Legacy world: seeded monotonic "
+                BACKEND_INSTANCES.LOGGER.info("Legacy world: seeded monotonic "
                         + "nextShortCounter to " + nextShortCounter + " (max used short + 1). "
                         + "Subsequent saves persist the counter under NBT key 'nextShortCounter'.");
         }
@@ -2276,7 +2276,7 @@ public class ItemIDManager implements ServerSaveable {
         // immediately) — a load-time rejection means the on-disk file still contains the
         // corrupt entry, so we need to save even when the repair pass had nothing to do.
         if (loadTimeGuardRejections > 0 && BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null) {
-            BACKEND_INSTANCES.LOGGER.info("[ItemIDManager] Load-time guard rejected "
+            BACKEND_INSTANCES.LOGGER.info("Load-time guard rejected "
                     + loadTimeGuardRejections + " corrupt alias entries during this world load. "
                     + "See preceding ERROR log(s) for per-entry stack traces. "
                     + "Alias-table repair on the resulting state: " + repairPassCount
@@ -2742,7 +2742,7 @@ public class ItemIDManager implements ServerSaveable {
             }
         }
         if (mergedCount > 0 && BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null) {
-            BACKEND_INSTANCES.LOGGER.info("[ItemIDManager] Merged " + mergedCount +
+            BACKEND_INSTANCES.LOGGER.info("Merged " + mergedCount +
                     " duplicate ItemID(s) that collapsed to the same identity after removing volatile item components. " +
                     "Old IDs remain valid as aliases of their canonical ID.");
         }
@@ -2976,7 +2976,7 @@ public class ItemIDManager implements ServerSaveable {
         }
 
         if (BACKEND_INSTANCES.LOGGER != null)
-            BACKEND_INSTANCES.LOGGER.info("[ItemIDManager] CONFIRM_ITEMID_REPAIR is true — applying the confirmed world repair."
+            BACKEND_INSTANCES.LOGGER.info("CONFIRM_ITEMID_REPAIR is true — applying the confirmed world repair."
                     + report);
 
         // Swap in the plan state under the same synchronization discipline as every other
@@ -3013,7 +3013,7 @@ public class ItemIDManager implements ServerSaveable {
                     net.kroia.banksystem.BankSystemMod.VERSION, plan.changedShorts().size());
         }
         if (BACKEND_INSTANCES.LOGGER != null)
-            BACKEND_INSTANCES.LOGGER.info("[ItemIDManager] World repair applied: "
+            BACKEND_INSTANCES.LOGGER.info("World repair applied: "
                     + plan.changedShorts().size() + " shorts changed meaning, "
                     + plan.appended().size() + " entries re-appended, "
                     + plan.aliasesToDrop().size() + " alias entries dropped, nextShortCounter="
@@ -3167,7 +3167,7 @@ public class ItemIDManager implements ServerSaveable {
     public static void noteRenamedByUpdate(ItemID id, String previousName, String currentName) {
         renamedByUpdate.put(id.getShort(), previousName + " -> " + currentName);
         if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null)
-            BACKEND_INSTANCES.LOGGER.info("[ItemIDManager] renamed by a Minecraft update: " + previousName
+            BACKEND_INSTANCES.LOGGER.info("renamed by a Minecraft update: " + previousName
                     + " -> " + currentName + " (#" + Short.toUnsignedInt(id.getShort()) + ")");
     }
 
@@ -3579,7 +3579,7 @@ public class ItemIDManager implements ServerSaveable {
             } else if (!unchangedSetMergesNeedConfirmation(groups)) {
                 if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null)
                     for (MergeCollisionGroup group : groups)
-                        BACKEND_INSTANCES.LOGGER.info("[ItemIDManager] Healing merge: " + group.mergedIds()
+                        BACKEND_INSTANCES.LOGGER.info("Healing merge: " + group.mergedIds()
                                 + " -> canonical " + group.canonicalId());
                 renormalizeAndMerge();
             } else {
@@ -3591,7 +3591,7 @@ public class ItemIDManager implements ServerSaveable {
             List<MergeCollisionGroup> collisions = detectCollapseCollisions(storedSet);
             if (collisions.isEmpty()) {
                 if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null)
-                    BACKEND_INSTANCES.LOGGER.info("[ItemIDManager] The effective volatile/deposit-gated component set changed ("
+                    BACKEND_INSTANCES.LOGGER.info("The effective volatile/deposit-gated component set changed ("
                             + storedSet + " -> " + currentSet + "), but no distinct ItemIDs collapse — applying the new set.");
                 renormalizeAndMerge();
             } else {
@@ -3635,7 +3635,7 @@ public class ItemIDManager implements ServerSaveable {
                     + "\nServer startup was aborted by the BankSystem ItemID merge guard (CONFIRM_ITEMID_MERGE is false).", summary);
         }
         if (BACKEND_INSTANCES.LOGGER != null)
-            BACKEND_INSTANCES.LOGGER.info("[ItemIDManager] CONFIRM_ITEMID_MERGE is true — applying the confirmed merge."
+            BACKEND_INSTANCES.LOGGER.info("CONFIRM_ITEMID_MERGE is true — applying the confirmed merge."
                     + report);
     }
 
@@ -3999,7 +3999,7 @@ public class ItemIDManager implements ServerSaveable {
         private static void log(String msg)
         {
             if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null)
-                BACKEND_INSTANCES.LOGGER.info("[ItemIDManager] " + msg);
+                BACKEND_INSTANCES.LOGGER.info("" + msg);
         }
     }
 

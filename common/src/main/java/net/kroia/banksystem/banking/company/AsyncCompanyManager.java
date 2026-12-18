@@ -1890,7 +1890,7 @@ public final class AsyncCompanyManager {
             return OutputData.of(FunctionType.UNBIND_STAMPER, new UnbindStamperOutput(CODE_NOT_FOUND));
         }
         if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null) {
-            BACKEND_INSTANCES.LOGGER.info("[ShareStamper] unbound stamper at " + in.pos
+            BACKEND_INSTANCES.LOGGER.info("Share Stamper unbound: stamper at " + in.pos
                     + " from company #" + in.companyId + " by " + in.callerUUID);
         }
         return OutputData.of(FunctionType.UNBIND_STAMPER, new UnbindStamperOutput(CODE_OK));
@@ -2444,7 +2444,7 @@ public final class AsyncCompanyManager {
                             + " flag SHARE_EXCESS excess " + excess, "acknowledged",
                     caller == null ? net.kroia.banksystem.api.ledger.LedgerActor.console() : net.kroia.banksystem.banking.ledger.TransactionLedger.player(caller));
         if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null)
-            BACKEND_INSTANCES.LOGGER.info("[ShareIntegrity] " + (caller == null ? "console" : AsyncForwardingRequest.tryGetPlayerName(caller))
+            BACKEND_INSTANCES.LOGGER.info((caller == null ? "console" : AsyncForwardingRequest.tryGetPlayerName(caller))
                     + " acknowledged a share excess of " + excess + " for company " + company.getName()
                     + " (#" + company.getCompanyId() + ")");
         return new ShareAcknowledgeOutput(CODE_OK, company.getName(), excess);
@@ -2625,7 +2625,7 @@ public final class AsyncCompanyManager {
     /** Task #49 (v2.1.0) — MANAGE-gated one-shot dividend distribution. Master-only side effects. */
     private static OutputData handlePayDividend(PayDividendInput in, IServerBankManager bm, CompanyManager cm) {
         if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null) {
-            BACKEND_INSTANCES.LOGGER.info("[AsyncCompanyManager] PAY_DIVIDEND received: company="
+            BACKEND_INSTANCES.LOGGER.debug("[AsyncCompanyManager] PAY_DIVIDEND received: company="
                     + in.companyId + " amountPerShareRaw=" + in.amountPerShare
                     + " caller=" + in.callerUUID);
         }

@@ -874,7 +874,7 @@ public class AsyncBankSystemCommandHandler implements IAsyncBankSystemCommandHan
 
     private static void info(String msg)
     {
-        BACKEND_INSTANCES.LOGGER.info("[AsyncBankSystemCommandHandler] " + msg);
+        BACKEND_INSTANCES.LOGGER.debug("[AsyncBankSystemCommandHandler] " + msg);
     }
     private static void error(String msg)
     {

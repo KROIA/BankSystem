@@ -650,7 +650,7 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
                         // Task #127: an account deleteBankAccount refuses (company) stays, with its balance: no payout
                         String refusal = deleteRefusal(entry.getKey(), account);
                         if (refusal != null) {
-                            info("Bank account " + entry.getKey() + " has no users left and is kept: " + refusal);
+                            notice("Bank account " + entry.getKey() + " has no users left and is kept: " + refusal);
                             continue;
                         }
                         net.kroia.banksystem.integration.stockmarket.StockMarketBridge.closeInvestmentAccount(entry.getKey()); // BS-317
@@ -1713,7 +1713,7 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
             if (bindings != null) {
                 int dropped = bindings.removeAllForAccount(accountNumber);
                 if (dropped > 0) {
-                    info("Dropped " + dropped + " external-currency binding row(s) alongside "
+                    notice("Dropped " + dropped + " external-currency binding row(s) alongside "
                             + "the deleted account (number: " + accountNumber + ").");
                 }
             }
@@ -1989,7 +1989,7 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
             if(owner != null)
                 ownerName = owner.getName();
             cleared.add(new DisallowedHolder(entry.getKey(), ownerName, free, locked));
-            info("[disallowItem] '" + itemName + "' held by account #" + entry.getKey()
+            notice("'" + itemName + "' held by account #" + entry.getKey()
                     + " (" + ownerName + "): free=" + ServerBank.getFormattedAmountStatic(free)
                     + " locked=" + ServerBank.getFormattedAmountStatic(locked)
                     + " total=" + ServerBank.getFormattedAmountStatic(free + locked) + " — clearing (NO REFUND)");
@@ -2016,7 +2016,7 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
         if (changed)
             AdminAudit.adminChange("ITEM_DISALLOW", "item " + finalItemID.getShort() + " " + AdminAudit.quote(itemName),
                     "disallowed", TransactionLedger.currentActor());
-        info("[disallowItem] '" + itemName + "' disallowed — cleared " + cleared.size()
+        notice("'" + itemName + "' disallowed — cleared " + cleared.size()
                 + " holder account(s).");
 
         // Task #57b — company-currency fallback + payout-schedule pause on ban. Master-only
@@ -2401,7 +2401,7 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
 
         if (remappedAllowed > 0 || mergedBanks > 0) {
             markPersistDirty(); // Task #55 (allowed-set remap / bank merges changed persisted state)
-            info("Consolidated ItemID merge: " + mergedBanks + " bank(s) merged into their canonical ItemID, "
+            notice("Consolidated ItemID merge: " + mergedBanks + " bank(s) merged into their canonical ItemID, "
                     + remappedAllowed + " allowed-item entr(y/ies) remapped (" + aliasToCanonical.size()
                     + " alias pair(s)). Balances and locked balances were preserved.");
         }
@@ -2635,7 +2635,7 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
             }
         }
         if (added > 0)
-            info("load: " + added + " item(s) hold a bank balance without being on the "
+            notice("load: " + added + " item(s) hold a bank balance without being on the "
                     + "allowed-items list (deposited while ALLOW_ALL_ITEMS was on) — added.");
     }
 
@@ -3035,7 +3035,7 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
         // a spurious flag flip (cache would otherwise start at Long.MIN_VALUE and
         // always report drift on the first read).
         serverBank.primeDriftCache(external.getBalance());
-        info("Bound slot " + accountId + "/" + itemId + " to external account " + ref
+        notice("Bound slot " + accountId + "/" + itemId + " to external account " + ref
                 + " (transferred " + (localFree - initialDust) + " raw units to external, "
                 + "carried " + initialDust + " raw units dust + " + localLocked
                 + " raw units locked into the binding row, boundAt=" + row.boundAt() + ")");
@@ -3150,7 +3150,7 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
                 serverBank.writeLocalFieldsForUnbind_internal(0L, 0L);
             }
             bindings.unbind(accountId, itemId);
-            info("Unbound slot " + accountId + "/" + itemId + " from provider '"
+            notice("Unbound slot " + accountId + "/" + itemId + " from provider '"
                     + row.ref().providerId() + "' (provider unavailable, local zeroed)");
             return BankStatus.SUCCESS;
         }
@@ -3198,13 +3198,13 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
             }
             bindings.unbind(accountId, itemId);
             if (subUnitLoss > 0L) {
-                info("Unbound slot " + accountId + "/" + itemId + " from provider '"
+                notice("Unbound slot " + accountId + "/" + itemId + " from provider '"
                         + row.ref().providerId() + "' (recovered " + convertedFree
                         + " free + " + convertedLocked + " locked to local; ratio " + providerRatio
                         + "→" + BankSystemModSettings.ITEM_FRACTION_SCALE_FACTOR
                         + " truncated " + subUnitLoss + "/" + providerRatio + " sub-raw-unit)");
             } else {
-                info("Unbound slot " + accountId + "/" + itemId + " from provider '"
+                notice("Unbound slot " + accountId + "/" + itemId + " from provider '"
                         + row.ref().providerId() + "' (recovered " + convertedFree
                         + " free + " + convertedLocked + " locked to local storage)");
             }
@@ -3225,12 +3225,12 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
             }
             bindings.unbind(accountId, itemId);
             if (fractionalLoss > 0L) {
-                info("Unbound slot " + accountId + "/" + itemId + " from provider '"
+                notice("Unbound slot " + accountId + "/" + itemId + " from provider '"
                         + row.ref().providerId() + "' (kept " + ext + " on external, restored "
                         + convertedLocked + " raw units locked to local, discarded " + fractionalLoss
                         + " raw units of dust < 1 native unit)");
             } else {
-                info("Unbound slot " + accountId + "/" + itemId + " from provider '"
+                notice("Unbound slot " + accountId + "/" + itemId + " from provider '"
                         + row.ref().providerId() + "' (kept " + ext + " on external, restored "
                         + convertedLocked + " raw units locked to local)");
             }
@@ -3380,7 +3380,12 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
 
     private void info(String msg)
     {
-        BACKEND_INSTANCES.LOGGER.info("[ServerBankManager] " + msg);
+        BACKEND_INSTANCES.LOGGER.debug("[ServerBankManager] " + msg);
+    }
+    /** Rare data-changing event worth one plain INFO line (no class tag). */
+    private void notice(String msg)
+    {
+        BACKEND_INSTANCES.LOGGER.info(msg);
     }
     private void error(String msg)
     {

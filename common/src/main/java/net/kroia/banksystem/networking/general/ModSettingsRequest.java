@@ -302,7 +302,7 @@ public class ModSettingsRequest extends BankSystemGenericRequest<ModSettingsRequ
 
         // Notify other online admins (on this server) about the change.
         broadcastToAdmins(playerSender, getPlayerName(playerSender) + " updated the BankSystem mod settings");
-        info("Mod settings updated by " + getPlayerName(playerSender) + (saved ? " (persisted)" : " (PERSIST FAILED)"));
+        BACKEND_INSTANCES.LOGGER.info("Mod settings updated by " + getPlayerName(playerSender) + (saved ? " (persisted)" : " (PERSIST FAILED)"));
 
         boolean success = saved && applyError == null;
         net.kroia.banksystem.util.AdminFlagSync.migrateIfNeeded(); // Task #107: setting may have just been turned on
