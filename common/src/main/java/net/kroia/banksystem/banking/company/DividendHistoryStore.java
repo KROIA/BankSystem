@@ -52,7 +52,7 @@ public final class DividendHistoryStore {
                 st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_dividend_company_time " +
                         "ON dividend_events(company_id, timestamp_ms DESC)");
             }
-            if (logger != null) logger.info(TAG + "opened at " + dbFile);
+            if (logger != null) logger.debug(TAG + "opened at " + dbFile);
         } catch (Throwable t) {
             if (logger != null) logger.warn(TAG + "failed to open: " + t.getMessage());
         }
@@ -133,6 +133,6 @@ public final class DividendHistoryStore {
         executor.shutdown();
         try { executor.awaitTermination(5, TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
         try { if (connection != null && !connection.isClosed()) connection.close(); } catch (Throwable ignored) {}
-        if (logger != null) logger.info(TAG + "closed");
+        if (logger != null) logger.debug(TAG + "closed");
     }
 }

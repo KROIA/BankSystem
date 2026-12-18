@@ -2,6 +2,7 @@ package net.kroia.banksystem.util;
 
 import net.kroia.banksystem.BankSystemMod;
 import net.kroia.banksystem.BankSystemModBackend;
+import net.kroia.banksystem.minecraft.component.BankSystemDataComponents;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -428,6 +429,9 @@ public final class VolatileItemComponents {
         // Strip everything listed in the (synced) server config lists.
         removeByIds(copy, configComponentIds);
         removeByIds(copy, gatedConfigComponentIds);
+        // BS-330: every stamped credit card is the same ItemID (the ref-less card); this is the
+        // ItemID chokepoint. That ItemID is permanently blacklisted (ServerBankManager.isItemIDBlacklisted).
+        resetComponentToPrototype(copy, BankSystemDataComponents.CARD_REF.get());
         return copy;
     }
 
