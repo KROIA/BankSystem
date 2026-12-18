@@ -100,7 +100,7 @@ public abstract class BankSystemNetworkPacket extends NetworkPacket {
     }
 
     protected void info(String message) {
-        BACKEND_INSTANCES.LOGGER.info("[BankSystemNetworkPacket] "+ message);
+        BACKEND_INSTANCES.LOGGER.debug("[BankSystemNetworkPacket] "+ message);
     }
     protected void error(String message) {
         BACKEND_INSTANCES.LOGGER.error("[BankSystemNetworkPacket] "+ message);

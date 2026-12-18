@@ -1,5 +1,8 @@
 {
   "variants": {
-    "": { "model": "banksystem:block/bank_interface_block" }
+    "facing=north": { "model": "banksystem:block/bank_interface_block" },
+    "facing=east":  { "model": "banksystem:block/bank_interface_block", "y": 90 },
+    "facing=south": { "model": "banksystem:block/bank_interface_block", "y": 180 },
+    "facing=west":  { "model": "banksystem:block/bank_interface_block", "y": 270 }
   }
 }

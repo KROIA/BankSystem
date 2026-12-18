@@ -6,6 +6,7 @@ import net.kroia.banksystem.banking.company.ShareVisuals;
 import net.kroia.banksystem.client.cache.CompanyInfoCache;
 import net.kroia.banksystem.client.cache.ShareVisualCache;
 import net.kroia.banksystem.util.BankSystemNetworkPacket;
+import net.kroia.modutilities.layered.LayeredLook;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -33,11 +34,9 @@ public class S2CCompanyVisualBulkPacket extends BankSystemNetworkPacket {
             ResourceLocation.fromNamespaceAndPath(BankSystemMod.MOD_ID, "s2c_company_visual_bulk")); // mc<=1.21.10
             //Identifier.fromNamespaceAndPath(BankSystemMod.MOD_ID, "s2c_company_visual_bulk")); // mc>=1.21.11
 
-    // v2.1.0 two-layer: bgSymbolId/bgTint/fgSymbolId/fgTint replace iconPresetId/tint.
+    // BS-328: the layered look (layers + card tint) replaces the two fixed layers and the base tint.
     public record Entry(int companyId,
-                        String bgSymbolId, int bgTint,
-                        String fgSymbolId, int fgTint,
-                        int baseTint,
+                        LayeredLook look,
                         String displayName,
                         String description, long totalSharesIssued, long maxSupply,
                         String internalName, String companyDescription,
@@ -58,19 +57,19 @@ public class S2CCompanyVisualBulkPacket extends BankSystemNetworkPacket {
                                String internalName, String companyDescription,
                                int bankAccountNr, List<String> founderNames,
                                int holderCount) {
-            String bgSym = v != null ? v.getBgLayer().symbolId() : "";
-            int bgTint = v != null ? v.getBgLayer().tint() : 0xFFFFFFFF;
-            String fgSym = v != null ? v.getFgLayer().symbolId() : "";
-            int fgTint = v != null ? v.getFgLayer().tint() : 0xFFFFFFFF;
-            int baseTint = v != null ? v.getBaseTint() : 0xFFFFFFFF;
+            LayeredLook look = v != null ? v.getLook() : LayeredLook.EMPTY;
             String dn = v != null ? v.getDisplayName() : "";
             String desc = v != null ? v.getDescription() : "";
-            return new Entry(companyId, bgSym, bgTint, fgSym, fgTint, baseTint, dn, desc, issued, max,
+            return new Entry(companyId, look, dn, desc, issued, max,
                     internalName == null ? "" : internalName,
                     companyDescription == null ? "" : companyDescription,
                     bankAccountNr,
                     founderNames == null ? List.of() : List.copyOf(founderNames),
                     holderCount);
+        }
+        /** The visuals of this entry. */
+        public ShareVisuals visuals() {
+            return new ShareVisuals(look, displayName, description);
         }
     }
 
@@ -80,11 +79,7 @@ public class S2CCompanyVisualBulkPacket extends BankSystemNetworkPacket {
                         buf.writeVarInt(p.entries.size());
                         for (Entry e : p.entries) {
                             buf.writeVarInt(e.companyId());
-                            buf.writeUtf(e.bgSymbolId() == null ? "" : e.bgSymbolId());
-                            buf.writeInt(e.bgTint());
-                            buf.writeUtf(e.fgSymbolId() == null ? "" : e.fgSymbolId());
-                            buf.writeInt(e.fgTint());
-                            buf.writeInt(e.baseTint());
+                            ShareVisuals.writeLook(buf, e.look());
                             buf.writeUtf(e.displayName() == null ? "" : e.displayName());
                             buf.writeUtf(e.description() == null ? "" : e.description());
                             buf.writeVarLong(e.totalSharesIssued());
@@ -102,11 +97,7 @@ public class S2CCompanyVisualBulkPacket extends BankSystemNetworkPacket {
                         List<Entry> out = new ArrayList<>(n);
                         for (int i = 0; i < n; i++) {
                             int cid = buf.readVarInt();
-                            String bgSym = buf.readUtf();
-                            int bgTint = buf.readInt();
-                            String fgSym = buf.readUtf();
-                            int fgTint = buf.readInt();
-                            int baseTint = buf.readInt();
+                            LayeredLook look = ShareVisuals.readLook(buf);
                             String dn = buf.readUtf();
                             String desc = buf.readUtf();
                             long issued = buf.readVarLong();
@@ -118,7 +109,7 @@ public class S2CCompanyVisualBulkPacket extends BankSystemNetworkPacket {
                             List<String> founders = new ArrayList<>(fn);
                             for (int j = 0; j < fn; j++) founders.add(buf.readUtf());
                             int holderCount = buf.readVarInt();
-                            out.add(new Entry(cid, bgSym, bgTint, fgSym, fgTint, baseTint, dn, desc, issued, max,
+                            out.add(new Entry(cid, look, dn, desc, issued, max,
                                     internalName, companyDesc, accNr, founders, holderCount));
                         }
                         return new S2CCompanyVisualBulkPacket(out);
@@ -144,10 +135,7 @@ public class S2CCompanyVisualBulkPacket extends BankSystemNetworkPacket {
     public void handleOnClient(NetworkManager.PacketContext context) {
         for (Entry e : entries) {
             ShareVisualCache.put(e.companyId(),
-                    new ShareVisuals(
-                            new ShareVisuals.ShareLayer(e.bgSymbolId(), e.bgTint()),
-                            new ShareVisuals.ShareLayer(e.fgSymbolId(), e.fgTint()),
-                            e.baseTint(), e.displayName(), e.description()),
+                    e.visuals(),
                     e.totalSharesIssued(), e.maxSupply());
             // Task #51 fix — mirror the internal Company metadata into CompanyInfoCache so
             // tooltips and CompanyManagementScreen render the canonical Company.name at login

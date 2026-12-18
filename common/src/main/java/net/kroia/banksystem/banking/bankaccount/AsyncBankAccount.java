@@ -859,7 +859,7 @@ public class AsyncBankAccount implements IAsyncBankAccount {
 
     private static void info(String msg)
     {
-        BACKEND_INSTANCES.LOGGER.info("[AsyncBankAccount] " + msg);
+        BACKEND_INSTANCES.LOGGER.debug("[AsyncBankAccount] " + msg);
     }
     private static void error(String msg)
     {

@@ -7,6 +7,7 @@ import net.kroia.banksystem.screen.custom.BankDownloadScreen;
 import net.kroia.banksystem.screen.custom.BankTerminalScreen;
 import net.kroia.banksystem.screen.custom.BankUploadScreen;
 import net.kroia.banksystem.screen.custom.ShareStamperScreen;
+import net.kroia.banksystem.screen.custom.CardStamperScreen;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -37,5 +38,6 @@ public class NeoForgeClientSetup {
         event.register(BankSystemMenus.BANK_UPLOAD_CONTAINER_MENU.get(), BankUploadScreen::new);
         event.register(BankSystemMenus.BANK_DOWNLOAD_CONTAINER_MENU.get(), BankDownloadScreen::new);
         event.register(BankSystemMenus.SHARE_STAMPER_CONTAINER_MENU.get(), ShareStamperScreen::new);
+        event.register(BankSystemMenus.CARD_STAMPER_CONTAINER_MENU.get(), CardStamperScreen::new);
     }
 }

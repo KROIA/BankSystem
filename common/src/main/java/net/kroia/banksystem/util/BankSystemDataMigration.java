@@ -115,14 +115,14 @@ public final class BankSystemDataMigration {
         migrateDatabase(worldRoot.resolve(DatabaseManager.DATABASE_PATH).resolve(DatabaseManager.FILE_NAME), log);
         Path settings = data.resolve("settings.json");
         if (Files.isRegularFile(settings) && BankSystemModSettings.migrateIntegrations(settings))
-            log.info("[DataMigration] Moved the Placeholder settings and SYNC_ADMIN_FLAG_WITH_PERMISSION into the Integrations group.");
+            log.info("Data migration: Moved the Placeholder settings and SYNC_ADMIN_FLAG_WITH_PERMISSION into the Integrations group.");
     }
 
     /** Step 2 (2.2.0, BS-278): removes Utilities.BALANCE_SNAPSHOT_MAX_RECORDS_PER_ITEM from settings.json. */
     static void step2(Path worldRoot, BankSystemLogger log) throws Exception {
         Path settings = worldRoot.resolve(BankSystemDataHandler.BASE_PATH).resolve("settings.json");
         if (Files.isRegularFile(settings) && BankSystemModSettings.removeObsoleteSettings(settings))
-            log.info("[DataMigration] Removed the old setting BALANCE_SNAPSHOT_MAX_RECORDS_PER_ITEM from settings.json; it had no effect since 2.0.7.");
+            log.info("Data migration: Removed the old setting BALANCE_SNAPSHOT_MAX_RECORDS_PER_ITEM from settings.json; it had no effect since 2.0.7.");
     }
 
     /**
@@ -150,7 +150,7 @@ public final class BankSystemDataMigration {
             Files.copy(f, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES);
             copied++;
         }
-        log.info("[DataMigration] Moved old data from " + oldDir + " to " + newDir + ": " + copied
+        log.info("Data migration: Moved old data from " + oldDir + " to " + newDir + ": " + copied
                 + " file(s) copied, " + kept + " kept because the file in the new folder is newer.");
         try {
             BankSystemDataHandler.deleteFolderContents(oldDir);
@@ -177,7 +177,7 @@ public final class BankSystemDataMigration {
         } catch (IOException ignored) {
             // not empty: leave it
         }
-        log.info("[DataMigration] Moved the share symbols from " + oldDir + " to " + newDir + ".");
+        log.info("Data migration: Moved the share symbols from " + oldDir + " to " + newDir + ".");
     }
 
     private static void migrateDatabase(Path db, BankSystemLogger log) throws Exception {
@@ -191,7 +191,7 @@ public final class BankSystemDataMigration {
             List<String> added = DatabaseManager.migrateColumns(c);
             c.commit();
             if (!added.isEmpty())
-                log.info("[DataMigration] " + db.getFileName() + ": added columns " + added);
+                log.info("Data migration: " + db.getFileName() + ": added columns " + added);
         }
     }
 }
