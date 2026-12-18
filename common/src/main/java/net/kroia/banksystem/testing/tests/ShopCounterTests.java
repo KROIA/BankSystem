@@ -107,7 +107,8 @@ public class ShopCounterTests extends TestSuite {
         ShopCounterBlockEntity.creative_forTesting = u -> true;
         ShopCounterViewPacket.sent_forTesting = (u, v) -> views.add(v);
         level = getServer().overworld();
-        pos = level.getSharedSpawnPos().offset(5, 40, 5);
+        pos = level.getSharedSpawnPos().offset(5, 40, 5); // mc<=1.21.8
+        //pos = level.getRespawnData().pos().offset(5, 40, 5); // mc>=1.21.9
         IBankManager bm = BankSystemMod.getAPI().getServerBankManager();
         if (bm == null || !(bm.getSync() instanceof ServerBankManager sbm)) return; // slave: no sync manager
         manager = sbm;

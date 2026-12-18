@@ -57,6 +57,9 @@ public final class BankSystemFabric implements ModInitializer {
         // Run our common setup.
         BankSystemMod.init();
 
+        // BS-353: tint source type for items/stamped_card.json (before the first resource reload)
+        //if (FabricLoader.getInstance().getEnvironmentType() == EnvType.CLIENT) net.kroia.banksystem.client.render.CardTintSource.registerViaVanillaMapper(); // mc>=1.21.4
+
         // Register Fabric Transfer API item storage providers (must run after BE types exist).
         FabricItemStorageProviders.register();
 
