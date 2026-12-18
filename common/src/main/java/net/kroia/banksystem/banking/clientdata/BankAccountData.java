@@ -18,7 +18,7 @@ public class BankAccountData {
     private static final StreamCodec<RegistryFriendlyByteBuf, Map<ItemID, BankData>> BANKS_CODEC =
             ExtraCodecUtils.mapStreamCodec(ItemID.STREAM_CODEC, BankData.STREAM_CODEC, HashMap::new);
 
-    // Hand-written: 7 fields (Task #117 added "frozen") exceed StreamCodec.composite's arity.
+    // Hand-written: 8 fields (Task #117 added "frozen", BS-329 "autoAccept") exceed StreamCodec.composite's arity.
     public static final StreamCodec<RegistryFriendlyByteBuf, BankAccountData> STREAM_CODEC = StreamCodec.of(
             (buf, p) -> {
                 ByteBufCodecs.INT.encode(buf, p.accountNumber);
@@ -28,6 +28,7 @@ public class BankAccountData {
                 USERS_CODEC.encode(buf, p.users);
                 BANKS_CODEC.encode(buf, p.bankData);
                 ByteBufCodecs.BOOL.encode(buf, p.frozen);
+                ByteBufCodecs.BOOL.encode(buf, p.autoAccept);
             },
             buf -> new BankAccountData(
                     ByteBufCodecs.INT.decode(buf),
@@ -36,6 +37,7 @@ public class BankAccountData {
                     ExtraCodecUtils.nullable(UserData.STREAM_CODEC).decode(buf),
                     USERS_CODEC.decode(buf),
                     BANKS_CODEC.decode(buf),
+                    ByteBufCodecs.BOOL.decode(buf),
                     ByteBufCodecs.BOOL.decode(buf))
     );
 
@@ -48,6 +50,8 @@ public class BankAccountData {
     public final Map<ItemID, BankData> bankData = new HashMap<>();
     /** Task #117 — account frozen by an admin. */
     public final boolean frozen;
+    /** BS-329 — player payments to this account arrive directly (true) or enter the payment queue (false). */
+    public final boolean autoAccept;
 
 
     public BankAccountData(int accountNumber,
@@ -66,7 +70,19 @@ public class BankAccountData {
                            Map<UUID, BankUserData> users,
                            Map<ItemID, BankData> bankData,
                            boolean frozen) {
+        this(accountNumber, accountName, accountIcon, personalBankOwnerData, users, bankData, frozen, true);
+    }
+
+    public BankAccountData(int accountNumber,
+                           String accountName,
+                           @Nullable ItemID accountIcon,
+                           @Nullable UserData personalBankOwnerData,
+                           Map<UUID, BankUserData> users,
+                           Map<ItemID, BankData> bankData,
+                           boolean frozen,
+                           boolean autoAccept) {
         this.frozen = frozen;
+        this.autoAccept = autoAccept;
         this.accountNumber = accountNumber;
         this.accountName = accountName;
         this.accountIcon = accountIcon;

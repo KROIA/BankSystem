@@ -218,6 +218,27 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity imp
         return new int[]{Math.max(1, t.groupWidth) * DISPLAY_CONFIG.virtualWidth(), Math.max(1, t.groupHeight) * DISPLAY_CONFIG.virtualHeight()};
     }
 
+    /** BS-338: the unconfigured screen shows "Right-click to configure"; a Lua script can switch it off. */
+    private static final String PLACEHOLDER_KEY = "placeholderEnabled";
+    private boolean placeholderEnabled = true;
+    /** Client: the flag changed in the last loaded tag, so afterLoad rebuilds the screen. */
+    private boolean placeholderChanged;
+
+    @Override public boolean isPlaceholderEnabled() { return target().placeholderEnabled; }
+
+    @Override
+    public void setPlaceholderEnabled(boolean enabled) {
+        BankSystemDisplayBlockEntity t = target();
+        runOnServerThread(() -> {
+            if (t.placeholderEnabled == enabled) return;
+            t.placeholderEnabled = enabled;
+            t.setChanged();
+            t.propagateConfigToGroup(); // a later controller of the group keeps it
+            if (t.displayType == DisplayType.NONE) t.rebuildGui(); // rebuilds and syncs
+            else t.syncToClientPublic();
+        });
+    }
+
     /** Called on the script's thread: the frame is stored and sent from the server thread. */
     @Override
     public void sendFrame(DrawFrame frame) {
@@ -296,6 +317,7 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity imp
                 if (myPos.equals(otherCtrl)) {
                     other.displayType = this.displayType;
                     other.accountNumber = this.accountNumber;
+                    other.placeholderEnabled = this.placeholderEnabled;
                     other.setChanged();
                 }
             }
@@ -312,7 +334,10 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity imp
     @Override
     public ContentBuilder getContentBuilder() {
         return switch (displayType) {
-            case NONE -> (gui, w, h) -> { buildUnconfiguredUI(gui, w, h); addDrawingLayer(gui, w, h); };
+            case NONE -> {
+                final boolean placeholder = placeholderEnabled;
+                yield (gui, w, h) -> { if (placeholder) buildUnconfiguredUI(gui, w, h); addDrawingLayer(gui, w, h); };
+            }
             case BALANCE_OVERVIEW -> {
                 int count = queryItemCount();
                 if (count > 0) slotCount = count;
@@ -424,6 +449,7 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity imp
     protected void saveCustomData(CompoundTag tag, HolderLookup.Provider registries) {
         tag.putString("displayType", displayType.getId());
         tag.putInt("accountNumber", accountNumber);
+        if (!placeholderEnabled) tag.putBoolean(PLACEHOLDER_KEY, false);
         if (frameOmitted)
             tag.putBoolean(FRAME_KEPT, true);
         else
@@ -444,6 +470,9 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity imp
         if (tag.contains("accountNumber")) {
             accountNumber = NbtCompat.getInt(tag, "accountNumber");
         }
+        boolean placeholder = !tag.contains(PLACEHOLDER_KEY) || NbtCompat.getBoolean(tag, PLACEHOLDER_KEY);
+        placeholderChanged = placeholder != placeholderEnabled;
+        placeholderEnabled = placeholder;
         if (!tag.contains(FRAME_KEPT))
             drawing.setShown(DrawFrame.load(tag));
         loadOverviewData(tag, registries);
@@ -472,7 +501,7 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity imp
             loadOverviewData(tag, registries);
             loadHistoryData(tag, registries);
 
-            if (oldType != this.displayType || oldAccount != this.accountNumber || oldSlotCount != this.slotCount) {
+            if (oldType != this.displayType || oldAccount != this.accountNumber || oldSlotCount != this.slotCount || placeholderChanged) {
                 rebuildGui();
             }
             if (gui != null) {

@@ -25,6 +25,10 @@ public final class StockMarketClientBridge {
     private static boolean available = false;
     private static Method mOpenTradeScreen;
     private static Method mCreatePriceChart;
+    /** BS-317: null on a StockMarket without investment accounts. */
+    private static Method mIsInvestmentEnabled;
+    private static Method mIsInvestmentAdmin;
+    private static Method mOpenInvestmentAdminScreen;
 
     private static void note(Throwable t, String where) {
         try {
@@ -44,6 +48,13 @@ public final class StockMarketClientBridge {
             mOpenTradeScreen = cls.getMethod("openTradeScreen", ItemID.class);
             mCreatePriceChart = cls.getMethod("createPriceChart", ItemID.class);
             available = true;
+            try {
+                mIsInvestmentEnabled = cls.getMethod("isInvestmentEnabled");
+                mIsInvestmentAdmin = cls.getMethod("isInvestmentAdmin");
+                mOpenInvestmentAdminScreen = cls.getMethod("openInvestmentAdminScreen", int.class, net.minecraft.client.gui.screens.Screen.class);
+            } catch (NoSuchMethodException e) {
+                mIsInvestmentEnabled = mIsInvestmentAdmin = mOpenInvestmentAdminScreen = null; // older StockMarket: no investments
+            }
         } catch (Throwable t) {
             // Older StockMarket without the client API: no button, no chart.
             note(t, "client API not available");
@@ -77,6 +88,32 @@ public final class StockMarketClientBridge {
         } catch (Throwable t) {
             note(t, "createPriceChart");
             return null;
+        }
+    }
+
+    /**
+     * BS-317: true when StockMarket has the investment feature on (server setting) and the local player is a
+     * StockMarket admin, i.e. when {@link #openInvestmentAdminScreen} will do something. False on any failure.
+     */
+    public static boolean canOpenInvestmentAdminScreen() {
+        if (!init() || mIsInvestmentEnabled == null) return false;
+        try {
+            return Boolean.TRUE.equals(mIsInvestmentEnabled.invoke(null)) && Boolean.TRUE.equals(mIsInvestmentAdmin.invoke(null));
+        } catch (Throwable t) {
+            note(t, "canOpenInvestmentAdminScreen");
+            return false;
+        }
+    }
+
+    /** BS-317: opens StockMarket's investment admin screen for {@code accountNr}; {@code parent} is reopened on close. No-op when unavailable. */
+    public static boolean openInvestmentAdminScreen(int accountNr, net.minecraft.client.gui.screens.Screen parent) {
+        if (!init() || mOpenInvestmentAdminScreen == null) return false;
+        try {
+            mOpenInvestmentAdminScreen.invoke(null, accountNr, parent);
+            return true;
+        } catch (Throwable t) {
+            note(t, "openInvestmentAdminScreen");
+            return false;
         }
     }
 

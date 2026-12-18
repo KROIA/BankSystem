@@ -1,7 +1,5 @@
 package net.kroia.banksystem.minecraft.block.custom;
 
-// TODO_ART Task #47 (v2.1.0) — placeholder model reuses iron_block texture; dedicated art pending.
-
 import net.kroia.banksystem.BankSystemMod;
 import net.kroia.modutilities.RegistryCompat;
 import net.kroia.banksystem.minecraft.component.BankSystemDataComponents;
@@ -31,6 +29,9 @@ import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -43,18 +44,41 @@ public class ShareStamperBlock extends Block implements EntityBlock {
 
     public static final String NAME = "share_stamper";
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
+    /** Model animation state, set by the block entity (printing = processing flag, levels = slot fill in thirds). */
+    public static final net.minecraft.world.level.block.state.properties.BooleanProperty PRINTING = net.minecraft.world.level.block.state.properties.BooleanProperty.create("printing");
+    public static final net.minecraft.world.level.block.state.properties.IntegerProperty INPUT_LEVEL = net.minecraft.world.level.block.state.properties.IntegerProperty.create("input_level", 0, 3);
+    public static final net.minecraft.world.level.block.state.properties.IntegerProperty OUTPUT_LEVEL = net.minecraft.world.level.block.state.properties.IntegerProperty.create("output_level", 0, 3);
 
     public ShareStamperBlock() {
         super(RegistryCompat.blockProperties(Properties.ofFullCopy(Blocks.IRON_BLOCK)
                 .requiresCorrectToolForDrops()
                 .strength(3.5f, 6.0f)
+                .noOcclusion()
                 .isRedstoneConductor((s, l, p) -> false), BankSystemMod.id(NAME)));
-        this.registerDefaultState(this.defaultBlockState().setValue(FACING, Direction.NORTH));
+        this.registerDefaultState(this.defaultBlockState().setValue(FACING, Direction.NORTH)
+                .setValue(PRINTING, false).setValue(INPUT_LEVEL, 0).setValue(OUTPUT_LEVEL, 0));
+    }
+
+    /** Outer box of the voxel model: full-width base plus the machine body, rotated by facing (model faces north). */
+    private static VoxelShape shape(Direction f) {
+        double x1 = 2, z1 = 4, x2 = 14, z2 = 16; // x1, z1, x2, z2 of the body (north)
+        switch (f) {
+            case SOUTH -> { double a = 16 - x2, b = 16 - z2, c = 16 - x1, d = 16 - z1; x1 = a; z1 = b; x2 = c; z2 = d; }
+            case EAST  -> { double a = 16 - z2, b = x1, c = 16 - z1, d = x2; x1 = a; z1 = b; x2 = c; z2 = d; }
+            case WEST  -> { double a = z1, b = 16 - x2, c = z2, d = 16 - x1; x1 = a; z1 = b; x2 = c; z2 = d; }
+            default -> { }
+        }
+        return Shapes.or(Block.box(0, 0, 0, 16, 6, 16), Block.box(x1, 6, z1, x2, 16, z2));
+    }
+
+    @Override
+    protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        return shape(state.getValue(FACING));
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(FACING);
+        builder.add(FACING, PRINTING, INPUT_LEVEL, OUTPUT_LEVEL);
     }
 
     @Override

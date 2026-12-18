@@ -95,7 +95,7 @@ public final class DividendPayer implements IDividendPayer {
             totalShares += shares;
         }
         if (instances.LOGGER != null) {
-            instances.LOGGER.info("[DividendPayer] payDividend company=" + company.logLabel()
+            instances.LOGGER.debug("[DividendPayer] payDividend company=" + company.logLabel()
                     + " amountPerShare=" + net.kroia.banksystem.banking.bank.ServerBank.getFormattedAmountStatic(amountPerShare)
                     + " totalHolders=" + snapshots.size()
                     + " totalPhysicalShares=" + totalShares);

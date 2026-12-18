@@ -66,6 +66,8 @@ public class BankSystemNetworking extends NetworkPacketManager {
     public static net.kroia.banksystem.networking.general.FlagMarkersRequest FLAG_MARKERS_REQUEST = (net.kroia.banksystem.networking.general.FlagMarkersRequest) AsynchronousRequestResponseSystem.register(new net.kroia.banksystem.networking.general.FlagMarkersRequest()); // Task #116
     public static net.kroia.banksystem.networking.general.AuditPageRequest AUDIT_PAGE_REQUEST = (net.kroia.banksystem.networking.general.AuditPageRequest) AsynchronousRequestResponseSystem.register(new net.kroia.banksystem.networking.general.AuditPageRequest()); // Task #110
 
+    public static net.kroia.banksystem.networking.general.PaymentRequest PAYMENT_REQUEST = (net.kroia.banksystem.networking.general.PaymentRequest) AsynchronousRequestResponseSystem.register(new net.kroia.banksystem.networking.general.PaymentRequest()); // BS-329
+
     public static BankAccountChangeStream BANKSYSTEM_ACCOUNT_CHANGE_STREAM = (BankAccountChangeStream) StreamSystem.register(new BankAccountChangeStream());
 
     public BankSystemNetworking() {
@@ -146,6 +148,9 @@ public class BankSystemNetworking extends NetworkPacketManager {
         // Task #47 (v2.1.0) — Share Stamper bind request (C2S).
         registerC2S(SetStamperBindingRequest.TYPE, SetStamperBindingRequest.STREAM_CODEC);
         registerC2S(CloseStamperBindScreenPacket.TYPE, CloseStamperBindScreenPacket.STREAM_CODEC);
+        registerC2S(StampCardRequest.TYPE, StampCardRequest.STREAM_CODEC); // BS-330 C3
+        registerC2S(net.kroia.banksystem.networking.entity.ShopCounterRequest.TYPE, net.kroia.banksystem.networking.entity.ShopCounterRequest.STREAM_CODEC); // BS-330 C5
+        registerS2C(net.kroia.banksystem.networking.entity.ShopCounterViewPacket.TYPE, net.kroia.banksystem.networking.entity.ShopCounterViewPacket.STREAM_CODEC); // BS-330 C5
         // Task #54 (v2.1.0) — share symbol byte request (C2S).
         registerC2S(C2SShareSymbolDataRequest.TYPE, C2SShareSymbolDataRequest.STREAM_CODEC);
         // Task #51 (v2.1.0) — share right-click requests server to open management screen.

@@ -329,7 +329,7 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
         addSection(group, group.LIGHTMANS_CURRENCY_ENABLED);
         if (net.kroia.banksystem.integration.computercraft.ComputerCraftBuild.INCLUDED) {
             FeatureToggleSection computerCraft = addSection(group, group.COMPUTERCRAFT_ENABLED);
-            for (Setting<?> setting : List.of(group.DISPLAY_MAX_RENDERS_PER_SECOND, group.DISPLAY_MAX_DRAW_CALLS))
+            for (Setting<?> setting : List.of(group.DISPLAY_MAX_RENDERS_PER_SECOND, group.DISPLAY_MAX_DRAW_CALLS, group.DISPLAY_MAX_SERIES_POINTS))
                 computerCraft.addChild(new SettingRow(group, setting));
         }
         addSection(group, group.DISCORD_ENABLED);

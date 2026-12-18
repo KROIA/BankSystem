@@ -757,7 +757,7 @@ public class BankSystemCommandsRegistration {
 
     private static void info(String msg)
     {
-        BACKEND_INSTANCES.LOGGER.info("[Commands] " + msg);
+        BACKEND_INSTANCES.LOGGER.debug("[Commands] " + msg);
     }
     private static void error(String msg)
     {

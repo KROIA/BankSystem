@@ -80,7 +80,34 @@ public class DrawingLayer extends GuiElement {
         }
     }
 
+    /** One drawLine per segment of consecutive valid points; chart segments are clipped by the plot-area scissor. */
+    private void drawSeries(DrawCall call, @Nullable ChartSpaceMapper chartMapper) {
+        double[] p = call.points();
+        int px = 0, py = 0;
+        boolean havePrev = false;
+        for (int i = 0; i + 1 < p.length; i += 2) {
+            int[] a = null;
+            if (!Double.isNaN(p[i]) && !Double.isNaN(p[i + 1])) {
+                a = call.chart() ? chartMapper.toPixel((long) p[i], p[i + 1])
+                        : new int[]{(int) Math.round(p[i]), (int) Math.round(p[i + 1])};
+            }
+            if (a == null) {
+                havePrev = false;
+                continue;
+            }
+            if (havePrev)
+                drawLine(px, py, a[0], a[1], 1f, call.color());
+            px = a[0];
+            py = a[1];
+            havePrev = true;
+        }
+    }
+
     private void draw(DrawCall call, @Nullable ChartSpaceMapper chartMapper) {
+        if (call.kind() == DrawCall.Kind.SERIES) {
+            drawSeries(call, chartMapper);
+            return;
+        }
         int x1, y1, x2 = 0, y2 = 0;
         if (call.chart()) {
             int[] a = chartMapper.toPixel((long) call.x1(), call.y1());

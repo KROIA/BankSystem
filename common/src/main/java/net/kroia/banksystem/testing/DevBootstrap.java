@@ -31,6 +31,10 @@ public final class DevBootstrap {
     /** Called once from {@code BankSystemModBackend} during mod setup when dev features are enabled. */
     public static void init() {
         AsynchronousRequestResponseSystem.register(LedgerByRefRequest.INSTANCE); // Task #177: test-only master ledger read
+        AsynchronousRequestResponseSystem.register(TransfersGuiFixtureRequest.INSTANCE); // BS-329 P4: GUI test fixture
+        AsynchronousRequestResponseSystem.register(CardStamperGuiFixtureRequest.INSTANCE); // BS-330 C3: GUI test fixture
+        AsynchronousRequestResponseSystem.register(CardScreensGuiFixtureRequest.INSTANCE); // BS-330 C4: GUI test fixture
+        AsynchronousRequestResponseSystem.register(ShopCounterGuiFixtureRequest.INSTANCE); // BS-330 C6: GUI test fixture
         AsynchronousRequestResponseSystem.register(AdminFlagTestRequest.INSTANCE); // BS-209: test-only admin flag from a trusted slave
         AsynchronousRequestResponseSystem.register(net.kroia.banksystem.testing.fixture.FixtureStepRequest.INSTANCE); // BS-269: fixture master steps
         if (TestRegistry.ENABLE_TESTS) {
@@ -39,6 +43,10 @@ public final class DevBootstrap {
             if (dev.architectury.platform.Platform.getEnvironment() == dev.architectury.utils.Env.CLIENT) {
                 TestRegistry.register(new net.kroia.banksystem.testing.tests.AccountSelectionGuiTests());
                 TestRegistry.register(new net.kroia.banksystem.testing.tests.PayoutEditGuiTests()); // BS-293
+                TestRegistry.register(new net.kroia.banksystem.testing.tests.TransfersGuiTests()); // BS-329 P4
+                TestRegistry.register(new net.kroia.banksystem.testing.tests.CardStamperGuiTests()); // BS-330 C3
+                TestRegistry.register(new net.kroia.banksystem.testing.tests.CardScreensGuiTests()); // BS-330 C4
+                TestRegistry.register(new net.kroia.banksystem.testing.tests.ShopCounterGuiTests()); // BS-330 C6
                 TestRegistry.register(new net.kroia.banksystem.testing.tests.InterfaceSettingsGuiTests()); // BS-318
                 TestRegistry.register(new net.kroia.banksystem.testing.tests.BankDisplayDrawingGuiTests()); // BS-319
                 TestRegistry.register(new net.kroia.banksystem.testing.tests.DisplayDrawingClientBenchmark()); // BS-319 (on demand)

@@ -263,7 +263,7 @@ public final class NumismaticsProvider implements ExternalCurrencyProvider {
     // Logger helpers — null-safe if the backend has not been wired yet.
     private static void logInfo(String msg) {
         if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null) {
-            BACKEND_INSTANCES.LOGGER.info("[Numismatics] " + msg);
+            BACKEND_INSTANCES.LOGGER.debug("[Numismatics] " + msg);
         }
     }
 

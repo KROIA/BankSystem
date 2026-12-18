@@ -185,7 +185,7 @@ public abstract class BankSystemGenericRequest<IN, OUT> extends GenericRequest<I
 
 
     protected void info(String message) {
-        BACKEND_INSTANCES.LOGGER.info("["+getRequestTypeID()+"] "+ message);
+        BACKEND_INSTANCES.LOGGER.debug("["+getRequestTypeID()+"] "+ message);
     }
     protected void error(String message) {
         BACKEND_INSTANCES.LOGGER.error("["+getRequestTypeID()+"] "+ message);

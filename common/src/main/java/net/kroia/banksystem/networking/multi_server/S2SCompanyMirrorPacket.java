@@ -1,5 +1,6 @@
 package net.kroia.banksystem.networking.multi_server;
 
+import io.netty.buffer.Unpooled;
 import net.kroia.banksystem.BankSystemMod;
 import net.kroia.banksystem.banking.company.SlaveCompanyMirror;
 import net.kroia.banksystem.banking.company.ShareVisuals;
@@ -9,6 +10,8 @@ import net.kroia.banksystem.networking.general.S2CCompanyVisualSupplyUpdatePacke
 import net.kroia.banksystem.networking.general.S2CCompanyVisualUpdatePacket;
 import net.kroia.banksystem.util.BankSystemNetworkPacket;
 import net.kroia.modutilities.networking.multi_server.ForwardPacketContext;
+import net.kroia.modutilities.layered.LayeredLook;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -56,11 +59,7 @@ public class S2SCompanyMirrorPacket extends BankSystemNetworkPacket {
                         buf.writeVarInt(p.companyId);
                         if (p.op == OP_UPSERT) {
                             S2CCompanyVisualBulkPacket.Entry e = p.entry;
-                            buf.writeUtf(e.bgSymbolId() == null ? "" : e.bgSymbolId());
-                            buf.writeInt(e.bgTint());
-                            buf.writeUtf(e.fgSymbolId() == null ? "" : e.fgSymbolId());
-                            buf.writeInt(e.fgTint());
-                            buf.writeInt(e.baseTint());
+                            buf.writeByteArray(encodeLook(e.look()));
                             buf.writeUtf(e.displayName() == null ? "" : e.displayName());
                             buf.writeUtf(e.description() == null ? "" : e.description());
                             buf.writeVarLong(e.totalSharesIssued());
@@ -79,11 +78,7 @@ public class S2SCompanyMirrorPacket extends BankSystemNetworkPacket {
                         byte op = buf.readByte();
                         int cid = buf.readVarInt();
                         if (op == OP_UPSERT) {
-                            String bgSym = buf.readUtf();
-                            int bgTint = buf.readInt();
-                            String fgSym = buf.readUtf();
-                            int fgTint = buf.readInt();
-                            int baseTint = buf.readInt();
+                            LayeredLook look = decodeLook(cid, buf.readByteArray());
                             String dn = buf.readUtf();
                             String desc = buf.readUtf();
                             long issued = buf.readVarLong();
@@ -96,7 +91,7 @@ public class S2SCompanyMirrorPacket extends BankSystemNetworkPacket {
                             for (int j = 0; j < fn; j++) founders.add(buf.readUtf());
                             int hc = buf.readVarInt();
                             S2CCompanyVisualBulkPacket.Entry entry = new S2CCompanyVisualBulkPacket.Entry(
-                                    cid, bgSym, bgTint, fgSym, fgTint, baseTint, dn, desc, issued, max, iname, cdesc, accNr, founders, hc);
+                                    cid, look, dn, desc, issued, max, iname, cdesc, accNr, founders, hc);
                             return new S2SCompanyMirrorPacket(op, cid, entry, 0L);
                         } else if (op == OP_SUPPLY) {
                             long issued = buf.readVarLong();
@@ -104,6 +99,31 @@ public class S2SCompanyMirrorPacket extends BankSystemNetworkPacket {
                         }
                         return new S2SCompanyMirrorPacket(op, cid, null, 0L);
                     });
+
+    /** BS-328: version of the visuals block; a slave that reads another one keeps the look it already has. */
+    private static final byte LOOK_FORMAT = 1;
+
+    private static byte[] encodeLook(LayeredLook look) {
+        FriendlyByteBuf b = new FriendlyByteBuf(Unpooled.buffer());
+        b.writeByte(LOOK_FORMAT);
+        ShareVisuals.writeLook(b, look);
+        byte[] out = new byte[b.readableBytes()];
+        b.readBytes(out);
+        return out;
+    }
+
+    private static LayeredLook decodeLook(int companyId, byte[] blob) {
+        if (blob.length > 0 && blob[0] == LOOK_FORMAT) {
+            FriendlyByteBuf b = new FriendlyByteBuf(Unpooled.wrappedBuffer(blob));
+            b.readByte();
+            return ShareVisuals.readLook(b);
+        }
+        if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null)
+            BACKEND_INSTANCES.LOGGER.warn("[S2SCompanyMirrorPacket] Unknown share look format "
+                    + (blob.length > 0 ? blob[0] : -1) + " for company " + companyId + ", keeping the previous look.");
+        S2CCompanyVisualBulkPacket.Entry prev = SlaveCompanyMirror.get(companyId);
+        return prev != null ? prev.look() : LayeredLook.EMPTY;
+    }
 
     private final byte op;
     private final int companyId;
@@ -138,10 +158,7 @@ public class S2SCompanyMirrorPacket extends BankSystemNetworkPacket {
             if (server != null) {
                 S2CCompanyVisualUpdatePacket fwd = new S2CCompanyVisualUpdatePacket(
                         entry.companyId(),
-                        new ShareVisuals(
-                                new ShareVisuals.ShareLayer(entry.bgSymbolId(), entry.bgTint()),
-                                new ShareVisuals.ShareLayer(entry.fgSymbolId(), entry.fgTint()),
-                                entry.baseTint(), entry.displayName(), entry.description()),
+                        entry.visuals(),
                         entry.totalSharesIssued(), entry.maxSupply());
                 // Task #51 (v2.1.0, spec §1.4) — also forward the company-level
                 // description so slave-side clients' Overview tabs stay fresh.

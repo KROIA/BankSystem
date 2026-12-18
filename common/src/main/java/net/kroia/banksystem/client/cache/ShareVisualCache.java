@@ -90,10 +90,7 @@ public final class ShareVisualCache {
                     return;
                 }
                 backoff.succeeded(companyId);
-                ShareVisuals v = new ShareVisuals(
-                        new ShareVisuals.ShareLayer(out.bgSymbolId(), out.bgTint()),
-                        new ShareVisuals.ShareLayer(out.fgSymbolId(), out.fgTint()),
-                        out.baseTint(), out.displayName(), out.description());
+                ShareVisuals v = new ShareVisuals(out.look(), out.displayName(), out.description());
                 put(companyId, v, out.totalIssued(), out.maxSupply());
             });
         } catch (Throwable t) {

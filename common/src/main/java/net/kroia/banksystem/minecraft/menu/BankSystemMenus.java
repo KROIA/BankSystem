@@ -9,6 +9,7 @@ import net.kroia.banksystem.BankSystemMod;
 import net.kroia.banksystem.minecraft.menu.custom.BankDownloadContainerMenu;
 import net.kroia.banksystem.minecraft.menu.custom.BankTerminalContainerMenu;
 import net.kroia.banksystem.minecraft.menu.custom.BankUploadContainerMenu;
+import net.kroia.banksystem.minecraft.menu.custom.CardStamperContainerMenu;
 import net.kroia.banksystem.minecraft.menu.custom.ShareStamperContainerMenu;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation; // mc<=1.21.10
@@ -50,5 +51,9 @@ public class BankSystemMenus {
             MENUS.register(ResourceLocation.fromNamespaceAndPath(BankSystemMod.MOD_ID, "share_stamper_container_menu"), () -> MenuRegistry.ofExtended(ShareStamperContainerMenu::new)); // mc<=1.21.10
             //MENUS.register(Identifier.fromNamespaceAndPath(BankSystemMod.MOD_ID, "share_stamper_container_menu"), () -> MenuRegistry.ofExtended(ShareStamperContainerMenu::new)); // mc>=1.21.11
 
+    // BS-330 C3 — Card Stamper menu.
+    public static final RegistrySupplier<MenuType<CardStamperContainerMenu>> CARD_STAMPER_CONTAINER_MENU =
+            MENUS.register(ResourceLocation.fromNamespaceAndPath(BankSystemMod.MOD_ID, "card_stamper_container_menu"), () -> MenuRegistry.ofExtended(CardStamperContainerMenu::new)); // mc<=1.21.10
+            //MENUS.register(Identifier.fromNamespaceAndPath(BankSystemMod.MOD_ID, "card_stamper_container_menu"), () -> MenuRegistry.ofExtended(CardStamperContainerMenu::new)); // mc>=1.21.11
 
 }
