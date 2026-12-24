@@ -31,6 +31,7 @@ import net.kroia.testkit.TestSuite;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -73,6 +74,9 @@ public class CardServiceTests extends TestSuite {
         addTest("unlisted_player_refused", this::unlisted);
         addTest("payer_without_withdraw_refused", this::noWithdraw);
         addTest("removed_member_refused", this::removedMember);
+        addTest("leaving_the_account_ends_card_access", this::leavingEndsCardAccess);
+        addTest("edit_drops_former_members_only", this::editDropsFormerMembers);
+        addTest("edit_keeps_limit_of_a_no_longer_allowed_item", this::editKeepsDisallowedItem);
         addTest("disabled_card_refused", this::disabled);
         addTest("frozen_account_refused", this::frozen);
         addTest("period_reset_with_injected_clock", this::periodReset);
@@ -207,9 +211,74 @@ public class CardServiceTests extends TestSuite {
         TestResult r = assertEquals("before", PaymentResult.PAID, charge(BOB, 10L));
         if (!r.passed()) return r;
         a.removeUser(BOB);
-        r = assertEquals("after removal", PaymentResult.NO_PERMISSION, charge(BOB, 10L));
+        r = assertEquals("after removal", PaymentResult.CARD_NOT_USER, charge(BOB, 10L));
         if (!r.passed()) return r;
-        return assertTrue("still listed on the card, but refused", a.getCard(cardId).isUser(BOB));
+        relist(BOB); // a card saved before BS-355
+        return assertEquals("still listed on an old card, but refused", PaymentResult.NO_PERMISSION, charge(BOB, 10L));
+    }
+
+    /** Puts a player on the card without any check, like a save from before BS-355. */
+    private void relist(UUID player) {
+        CardSpec c = a.getCard(cardId);
+        List<UUID> users = new ArrayList<>(c.users());
+        users.add(player);
+        a.replaceCard(c.withUsers(users));
+    }
+
+    private PaymentResult disableWith(List<UUID> users) {
+        CardSpec c = a.getCard(cardId);
+        return PaymentService.editCard(ALICE, a.getAccountNumber(), cardId, c.name(), c.tint(), false, users, c.limits(), c.periodMs());
+    }
+
+    /** BS-355: both removal paths (removeUser, and setUsers of the account screen's Save) take the member off the cards. */
+    private TestResult leavingEndsCardAccess() {
+        if (!fixture()) return fail("fixture");
+        a.removeUser(CAROL);
+        TestResult r = assertEquals("removeUser", List.of(ALICE, BOB), a.getCard(cardId).users());
+        if (!r.passed()) return r;
+        int all = BankPermission.getAllPermissions();
+        a.setUsers(Map.of(user(ALICE), all, user(BOB), all));
+        r = assertEquals("setUsers with the same members", List.of(ALICE, BOB), a.getCard(cardId).users());
+        if (!r.passed()) return r;
+        a.setUsers(Map.of(user(ALICE), all));
+        r = assertEquals("setUsers without BOB", List.of(ALICE), a.getCard(cardId).users());
+        if (!r.passed()) return r;
+        a.addUser(user(BOB), all);
+        r = assertEquals("BOB is a member again, not a card user", PaymentResult.CARD_NOT_USER, charge(BOB, 10L));
+        if (!r.passed()) return r;
+        a.setUsers(Map.of(user(BOB), all));
+        r = assertTrue("card without users", a.getCard(cardId).users().isEmpty());
+        if (!r.passed()) return r;
+        return assertEquals("a card without users pays for nobody", PaymentResult.CARD_NOT_USER, charge(BOB, 10L));
+    }
+
+    private TestResult editDropsFormerMembers() {
+        if (!fixture()) return fail("fixture");
+        a.removeUser(BOB);
+        relist(BOB); // a card saved before BS-355
+        TestResult r = assertEquals("new non-member", PaymentResult.CARD_INVALID, disableWith(List.of(ALICE, BOB, EVE)));
+        if (!r.passed()) return r;
+        r = assertTrue("refused edit changed nothing", a.getCard(cardId).enabled() && a.getCard(cardId).isUser(BOB));
+        if (!r.passed()) return r;
+        r = assertEquals("disable with the card's own user list", PaymentResult.OK, disableWith(a.getCard(cardId).users()));
+        if (!r.passed()) return r;
+        return assertTrue("disabled, former member dropped", !a.getCard(cardId).enabled()
+                && a.getCard(cardId).users().equals(List.of(ALICE, CAROL)));
+    }
+
+    private TestResult editKeepsDisallowedItem() {
+        if (!fixture()) return fail("fixture");
+        ItemID denied = ItemID.INVALID_ID; // never allowed
+        if (manager.isItemIDAllowed(denied)) return fail("test item is allowed");
+        CardSpec.ItemLimit bad = new CardSpec.ItemLimit(denied, 500L, 0L);
+        CardSpec c = a.getCard(cardId);
+        TestResult r = assertEquals("new limit on a not allowed item", PaymentResult.CARD_INVALID, PaymentService.editCard(ALICE,
+                a.getAccountNumber(), cardId, c.name(), c.tint(), false, c.users(), List.of(c.limits().get(0), bad), c.periodMs()));
+        if (!r.passed()) return r;
+        a.replaceCard(c.withLimits(List.of(c.limits().get(0), bad)));
+        r = assertEquals("disable a card that already has it", PaymentResult.OK, disableWith(c.users()));
+        if (!r.passed()) return r;
+        return assertTrue("disabled, limit kept", !a.getCard(cardId).enabled() && a.getCard(cardId).getLimit(denied) != null);
     }
 
     private TestResult disabled() {
@@ -532,6 +601,7 @@ public class CardServiceTests extends TestSuite {
         if (!r.passed()) return r;
         // BS-341: a listed card user who left the account sees no card info, only the refusal
         a.removeUser(CAROL);
+        relist(CAROL); // a card saved before BS-355
         Output gone = call(info, "", CAROL);
         r = assertTrue("info by a listed ex-member refused, no data", gone.result() == PaymentResult.CARD_NOT_MEMBER && gone.cards().isEmpty());
         if (!r.passed()) return r;
