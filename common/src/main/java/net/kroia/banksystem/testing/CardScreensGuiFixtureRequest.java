@@ -2,6 +2,7 @@ package net.kroia.banksystem.testing;
 
 import net.kroia.banksystem.BankSystemMod;
 import net.kroia.banksystem.banking.BankPermission;
+import net.kroia.banksystem.banking.User;
 import net.kroia.banksystem.banking.bankaccount.ServerBankAccount;
 import net.kroia.banksystem.banking.bankmanager.ServerBankManager;
 import net.kroia.banksystem.banking.card.CardSpec;
@@ -26,7 +27,7 @@ import java.util.concurrent.CompletableFuture;
  * BS-330 C4, test only: fixture of {@code CardScreensGuiTests}. PREPARE gives the requesting player an account (all
  * rights) with one card (one money limit of {@link #LIMIT}, 1 day period, nothing used); GIVE puts that card into the
  * player's main hand on the server the player is on (a slave too); SET_USED sets the used amount to a percent of the
- * limit; STATE reads the card; CLEANUP removes the account. The account part runs on the master (a slave asks it with
+ * limit; ADD_MEMBER puts {@link #MEMBER} on the account and on its card; STATE reads the card; CLEANUP removes the account. The account part runs on the master (a slave asks it with
  * the player's UUID), answered for the requesting player only, never for an untrusted slave. Registered by
  * {@link DevBootstrap}.
  */
@@ -35,11 +36,13 @@ public class CardScreensGuiFixtureRequest extends BankSystemGenericRequest<CardS
     public static final CardScreensGuiFixtureRequest INSTANCE = new CardScreensGuiFixtureRequest();
     public static final String ACCOUNT = "B330CardAcc";
     public static final String CARD_NAME = "Test card";
+    /** Second account member, added by ADD_MEMBER. */
+    public static final UUID MEMBER = UUID.fromString("00000000-0355-4000-8000-000000000001");
     public static final int TINT = 0x3AB3DA;
     /** Limit of the test card, fixed-point (x100): 1000.00. */
     public static final long LIMIT = 100_000L;
 
-    public enum Op { PREPARE, GIVE, SET_USED, STATE, CLEANUP }
+    public enum Op { PREPARE, GIVE, SET_USED, STATE, CLEANUP, ADD_MEMBER }
 
     /** {@code account} / {@code card}: the card (GIVE, SET_USED, STATE; 0 = the account's first card); {@code percent}: SET_USED. */
     public record Input(Op op, int account, int card, int percent) {
@@ -57,8 +60,8 @@ public class CardScreensGuiFixtureRequest extends BankSystemGenericRequest<CardS
                 });
     }
 
-    /** {@code account} 0 = none. {@code usedPercent} of the first limit; {@code cards} = cards of the account. */
-    public record Output(int account, int card, boolean exists, boolean enabled, int usedPercent, int cards) {
+    /** {@code account} 0 = none. {@code usedPercent} of the first limit; {@code cards} = cards of the account; {@code users} = users on the card. */
+    public record Output(int account, int card, boolean exists, boolean enabled, int usedPercent, int cards, int users) {
         static final StreamCodec<RegistryFriendlyByteBuf, Output> CODEC = StreamCodec.of(
                 (buf, o) -> {
                     ByteBufCodecs.INT.encode(buf, o.account);
@@ -67,10 +70,11 @@ public class CardScreensGuiFixtureRequest extends BankSystemGenericRequest<CardS
                     ByteBufCodecs.BOOL.encode(buf, o.enabled);
                     ByteBufCodecs.INT.encode(buf, o.usedPercent);
                     ByteBufCodecs.INT.encode(buf, o.cards);
+                    ByteBufCodecs.INT.encode(buf, o.users);
                 },
                 buf -> new Output(ByteBufCodecs.INT.decode(buf), ByteBufCodecs.INT.decode(buf), ByteBufCodecs.BOOL.decode(buf),
-                        ByteBufCodecs.BOOL.decode(buf), ByteBufCodecs.INT.decode(buf), ByteBufCodecs.INT.decode(buf)));
-        static final Output NONE = new Output(0, 0, false, false, 0, 0);
+                        ByteBufCodecs.BOOL.decode(buf), ByteBufCodecs.INT.decode(buf), ByteBufCodecs.INT.decode(buf), ByteBufCodecs.INT.decode(buf)));
+        static final Output NONE = new Output(0, 0, false, false, 0, 0, 0);
     }
 
     @Override
@@ -88,7 +92,7 @@ public class CardScreensGuiFixtureRequest extends BankSystemGenericRequest<CardS
         if (server == null) return CompletableFuture.completedFuture(Output.NONE);
         if (in.op() == Op.GIVE) {
             sender.setItemInHand(InteractionHand.MAIN_HAND, StampedCardItem.ofCard(in.account(), in.card(), TINT));
-            return CompletableFuture.completedFuture(new Output(in.account(), in.card(), true, true, 0, 0));
+            return CompletableFuture.completedFuture(new Output(in.account(), in.card(), true, true, 0, 0, 0));
         }
         UUID uuid = sender.getUUID();
         if (!BACKEND_INSTANCES.isSlaveServer)
@@ -134,10 +138,16 @@ public class CardScreensGuiFixtureRequest extends BankSystemGenericRequest<CardS
             spec = spec.withUsed(money, LIMIT * in.percent() / 100);
             acc.replaceCard(spec);
         }
-        if (spec == null) return new Output(acc.getAccountNumber(), 0, false, false, 0, cards.size());
+        if (spec != null && in.op() == Op.ADD_MEMBER) {
+            if (!m.userExists(MEMBER)) m.addUser(new User(MEMBER, "B355Member"));
+            acc.addUser(m.getUserByUUID(MEMBER), BankPermission.DEPOSIT.getValue());
+            spec = spec.withUsers(List.of(playerUuid, MEMBER));
+            acc.replaceCard(spec);
+        }
+        if (spec == null) return new Output(acc.getAccountNumber(), 0, false, false, 0, cards.size(), 0);
         CardSpec.ItemLimit limit = spec.getLimit(money);
         int pct = limit == null || limit.limit() <= 0 ? 0 : (int) (limit.used() * 100 / limit.limit());
-        return new Output(acc.getAccountNumber(), spec.cardId(), true, spec.enabled(), pct, acc.getCards().size());
+        return new Output(acc.getAccountNumber(), spec.cardId(), true, spec.enabled(), pct, acc.getCards().size(), spec.users().size());
     }
 
     /** The test player's admin flag before PREPARE (null = nothing to restore); master only. */
@@ -153,6 +163,7 @@ public class CardScreensGuiFixtureRequest extends BankSystemGenericRequest<CardS
     private static void deleteAccount(ServerBankManager m) {
         var a = m.getBankAccountByName(ACCOUNT);
         if (a != null) m.deleteBankAccount(a.getAccountNumber());
+        if (m.userExists(MEMBER)) m.removeUser(MEMBER);
     }
 
     @Override
