@@ -859,6 +859,7 @@ public class ServerBankAccount implements ServerSaveable, IServerBankAccount {
                 hasChanges = true;
             }
         }
+        removeNonMembersFromCards();
     }
     @Override
     public void setUsersAsync(Map<User, Integer> userList)
@@ -1003,6 +1004,14 @@ public class ServerBankAccount implements ServerSaveable, IServerBankAccount {
             return;
         }
         hasChanges |= users.remove(userUUID) != null; // Remove user by UUID
+        removeNonMembersFromCards();
+    }
+    /** BS-355: who leaves the account loses the card access at once; joining again does not bring it back. A card without users pays for nobody. */
+    private void removeNonMembersFromCards() {
+        for (CardSpec c : getCards()) {
+            List<UUID> members = c.users().stream().filter(this::hasUser).toList();
+            if (members.size() != c.users().size()) replaceCard(c.withUsers(members));
+        }
     }
     @Override
     public void removeUserAsync(UUID userUUID) {
