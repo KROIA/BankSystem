@@ -149,6 +149,7 @@ public class BankUserWidget extends BankSystemGuiElement {
         {
             permissionEditButton = new Button(TEXT.PERMISSION_EDIT_BUTTON.getString(), this::onPermissionEditButtonClicked);
             removeButton = new Button(TEXT.REMOVE_BUTTON.getString(), this::onRemoveButtonClicked);
+            removeButton.setId("user_remove_" + userData.userUUID);
 
             addChild(permissionEditButton);
             addChild(removeButton);
