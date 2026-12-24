@@ -35,6 +35,7 @@ public final class DevBootstrap {
         AsynchronousRequestResponseSystem.register(CardStamperGuiFixtureRequest.INSTANCE); // BS-330 C3: GUI test fixture
         AsynchronousRequestResponseSystem.register(CardScreensGuiFixtureRequest.INSTANCE); // BS-330 C4: GUI test fixture
         AsynchronousRequestResponseSystem.register(ShopCounterGuiFixtureRequest.INSTANCE); // BS-330 C6: GUI test fixture
+        AsynchronousRequestResponseSystem.register(ShareSymbolFixtureRequest.INSTANCE); // BS-328: symbol sync test
         AsynchronousRequestResponseSystem.register(AdminFlagTestRequest.INSTANCE); // BS-209: test-only admin flag from a trusted slave
         AsynchronousRequestResponseSystem.register(net.kroia.banksystem.testing.fixture.FixtureStepRequest.INSTANCE); // BS-269: fixture master steps
         if (TestRegistry.ENABLE_TESTS) {

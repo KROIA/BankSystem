@@ -1,6 +1,7 @@
 package net.kroia.banksystem.screen.custom;
 
 import net.kroia.banksystem.BankSystemMod;
+import net.kroia.banksystem.client.cache.CompanyInfoCache;
 import net.kroia.banksystem.minecraft.entity.custom.ShareStamperBlockEntity;
 import net.kroia.banksystem.minecraft.menu.custom.ShareStamperContainerMenu;
 import net.kroia.banksystem.networking.entity.SetStamperBindingRequest;
@@ -59,6 +60,8 @@ public class ShareStamperScreen extends BankSystemGuiContainerScreen<ShareStampe
     private static final Component AUTO_INPUT = Component.translatable(PREFIX + "auto_input");
     private static final Component AUTO_OUTPUT = Component.translatable(PREFIX + "auto_output");
     private static final Component BIND_PROMPT = Component.translatable(PREFIX + "bind_prompt");
+    private static final String COMPANY_KEY = PREFIX + "company";
+    private static final String TOOLTIP_COMPANY_KEY = PREFIX + "tooltip.company";
     private static final String SUPPLY_KEY = PREFIX + "supply";
     private static final Component UNBIND_BUTTON = Component.translatable(PREFIX + "unbind_button");
     private static final Component CONFIRM_TITLE = Component.translatable(PREFIX + "unbind_confirm_title");
@@ -88,23 +91,30 @@ public class ShareStamperScreen extends BankSystemGuiContainerScreen<ShareStampe
      * the two block-area checkboxes {@link #autoInputCheckBox} / {@link #autoOutputCheckBox}.
      */
     private class SettingsMenu extends BankSystemGuiElement {
+        /** BS-356: the bound company; hidden while the stamper is not bound. */
+        final Label companyLabel;
         final Label supplyLabel;
         final Button startStopButton;
         final Button modeButton;
         final Button unbindButton;
 
         SettingsMenu() {
+            companyLabel = new Label("");
+            companyLabel.setAlignment(Alignment.CENTER);
+            companyLabel.setEllipsisEnabled(true); // long names: the tooltip has the whole name
             supplyLabel = new Label("");
             supplyLabel.setAlignment(Alignment.CENTER);
             startStopButton = new Button(START_BUTTON.getString(), ShareStamperScreen.this::onStartStopClicked);
             modeButton = new Button(modeLabelString(), ShareStamperScreen.this::onModeClicked);
             unbindButton = new Button(UNBIND_BUTTON.getString(), ShareStamperScreen.this::openUnbindConfirm);
 
+            applyTooltip(companyLabel, Component.empty()); // styling; containerTick sets the text
             applyTooltip(supplyLabel, TOOLTIP_SUPPLY);
             applyTooltip(startStopButton, TOOLTIP_START_STOP);
             applyTooltip(modeButton, TOOLTIP_MODE);
             applyTooltip(unbindButton, TOOLTIP_UNBIND);
 
+            addChild(companyLabel);
             addChild(supplyLabel);
             addChild(startStopButton);
             addChild(modeButton);
@@ -125,6 +135,7 @@ public class ShareStamperScreen extends BankSystemGuiContainerScreen<ShareStampe
             int rowH = 18;
             int gap = 4;
             int y = padding;
+            companyLabel.setBounds(padding, y, w, rowH); y += rowH + gap;
             supplyLabel.setBounds(padding, y, w, rowH); y += rowH + gap;
             startStopButton.setBounds(padding, y, w, rowH); y += rowH + gap;
             modeButton.setBounds(padding, y, w, rowH); y += rowH + gap;
@@ -292,7 +303,14 @@ public class ShareStamperScreen extends BankSystemGuiContainerScreen<ShareStampe
 
         boolean bound = menu.getBoundCompanyId() >= 0;
         settingsMenu.unbindButton.setEnabled(bound);
+        settingsMenu.companyLabel.setEnabled(bound);
         if (bound) {
+            int companyId = menu.getBoundCompanyId();
+            CompanyInfoCache.Snapshot company = CompanyInfoCache.get(companyId);
+            if (company == null) CompanyInfoCache.tryLookup(companyId); // single-flight with back-off, fine every tick
+            String name = company == null ? "..." : company.name();
+            settingsMenu.companyLabel.setText(Component.translatable(COMPANY_KEY, name).getString());
+            settingsMenu.companyLabel.setHoverTooltipSupplier(() -> Component.translatable(TOOLTIP_COMPANY_KEY, name).getString());
             settingsMenu.supplyLabel.setText(Component.translatable(SUPPLY_KEY,
                     menu.getTotalIssued(), menu.getMaxSupply()).getString());
         } else {
