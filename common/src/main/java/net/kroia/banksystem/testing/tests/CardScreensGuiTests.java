@@ -66,6 +66,7 @@ public class CardScreensGuiTests extends TestSuite {
         addTest("card_tooltip_has_account_and_id_only", this::tooltip);
         addTest("management_card_list_shows_the_card", this::listShows);
         addTest("management_disable_enable_reset_delete", this::manage);
+        addTest("management_remove_member_and_disable_card_in_one_save", this::removeMemberAndDisable);
         addTest("management_card_settings_edit_limit", this::settingsEditLimit);
         addTest("management_layout_scale_2_and_3", this::managementLayout);
     }
@@ -306,6 +307,21 @@ public class CardScreensGuiTests extends TestSuite {
         Gui.click(byId("account_save"));
         Output gone = waitState(o -> !o.exists());
         return assertTrue("card deleted (state " + gone + ")", !gone.exists() && gone.cards() == 0);
+    }
+
+    /** BS-355: the pending card edit still lists the member removed by the same save; it must go through all the same. */
+    private TestResult removeMemberAndDisable() {
+        if (skipsHere()) return skip("untrusted slave or master down");
+        Output fx = fixture(Op.PREPARE, 0, 0, 0);
+        if (fx.account() == 0) return fail("fixture not prepared");
+        if (fixture(Op.ADD_MEMBER, fx.account(), fx.card(), 0).users() != 2) return fail("member not on the card");
+        openManagement(fx.account());
+        Gui.click(byId("card_toggle_" + fx.card()));
+        Gui.click(byId("user_remove_" + CardScreensGuiFixtureRequest.MEMBER));
+        Gui.waitTicks(3); // the row is removed in the screen's tick
+        Gui.click(byId("account_save"));
+        Output o = waitState(s -> !s.enabled() && s.users() == 1);
+        return assertTrue("card disabled and the removed member off it: " + o, o.exists() && !o.enabled() && o.users() == 1);
     }
 
     /** BS-344: Settings button of a card row opens the settings screen; a changed limit is a pending edit shown in the row. */

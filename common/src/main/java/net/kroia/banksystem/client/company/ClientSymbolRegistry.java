@@ -42,6 +42,14 @@ public final class ClientSymbolRegistry {
     /** ids whose DynamicTexture has been registered with the TextureManager. */
     private static final Set<String> dynamicTextureIds = new HashSet<>();
     private static Path diskCacheDir;
+    /** BS-357: pause between two texture requests; the server drops one that comes within 2 s of the last. */
+    private static final long REQUEST_INTERVAL_MS = 2500;
+    /** Requests per texture and manifest, so a texture the server cannot deliver is not asked for forever. */
+    private static final int MAX_REQUESTS = 5;
+    /** sha256 hex → requests sent since the last manifest. */
+    private static final Map<String, Integer> requestCounts = new HashMap<>();
+    private static long lastRequestMs = 0;
+    private static boolean requestScheduled = false;
 
     private ClientSymbolRegistry() {}
 
@@ -97,6 +105,7 @@ public final class ClientSymbolRegistry {
             if (!newIds.contains(removed)) unregisterLayerSymbol(removed);
         }
         symbols.keySet().retainAll(newIds);
+        requestCounts.clear();
         requestMissingBytes();
     }
 
@@ -216,19 +225,38 @@ public final class ClientSymbolRegistry {
         symbols.clear();
         pendingBuffers.clear();
         receivedChunkSets.clear();
+        requestCounts.clear();
         dynamicTextureIds.clear(); // textures remain registered in TextureManager; re-registered on next connect
         revision = 0;
     }
 
+    /**
+     * Requests the missing textures, 8 at a time, until none is missing (BS-357). Admin-added symbols go first: the
+     * bundled ones are also in the item atlas. Client thread only.
+     */
     private static void requestMissingBytes() {
+        if (requestScheduled) return;
+        long wait = lastRequestMs + REQUEST_INTERVAL_MS - System.currentTimeMillis();
+        if (wait > 0) {
+            requestScheduled = true;
+            java.util.concurrent.CompletableFuture.delayedExecutor(wait, java.util.concurrent.TimeUnit.MILLISECONDS,
+                    net.minecraft.client.Minecraft.getInstance()).execute(() -> {
+                requestScheduled = false;
+                requestMissingBytes();
+            });
+            return;
+        }
         List<byte[]> missing = symbols.values().stream()
-                .filter(s -> s.status() == SymbolStatus.DECLARED)
+                .filter(s -> s.status() == SymbolStatus.DECLARED && requestCounts.getOrDefault(toHex(s.sha256()), 0) < MAX_REQUESTS)
+                .sorted(Comparator.comparing((SymbolState s) -> ShareSymbolStore.BUNDLED_IDS.contains(s.id()))) // false first
                 .map(SymbolState::sha256)
                 .limit(8)
                 .collect(Collectors.toList());
-        if (!missing.isEmpty()) {
-            C2SShareSymbolDataRequest.send(missing);
-        }
+        if (missing.isEmpty()) return;
+        for (byte[] hash : missing) requestCounts.merge(toHex(hash), 1, Integer::sum);
+        lastRequestMs = System.currentTimeMillis();
+        C2SShareSymbolDataRequest.send(missing);
+        requestMissingBytes(); // schedules the next round: the rest, and what did not arrive
     }
 
     public static String toHex(byte[] bytes) {
