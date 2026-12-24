@@ -1131,7 +1131,10 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
         setupGui(data); // drops the pending card changes: they are in cardOps now
         if (!cardOps.isEmpty()) {
             cardsGen++; // BS-354: setupGui's card list is from before the card ops; drop it, the reload after the ops shows the rows
-            sendCardOps(cardOps, accountNumber);
+            // BS-355: the member save already took removed members off the cards; the edits still list them
+            java.util.Deque<PaymentRequest.Input> ops = new ArrayDeque<>();
+            for (PaymentRequest.Input in : cardOps) ops.add(withMembersOnly(in, data));
+            sendCardOps(ops, accountNumber);
         }
         if (action == null || !screenIsOpen)
             return;
@@ -1140,6 +1143,17 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
             savedUsers.put(userData.userUUID, userData.permissions);
         if (savedUsers.equals(requestedUsers))
             action.run();
+    }
+
+    /** A card edit without the users who are not members of the saved account; other inputs unchanged. */
+    private static PaymentRequest.Input withMembersOnly(PaymentRequest.Input in, BankAccountData saved) {
+        PaymentRequest.CardEdit e = in.card();
+        if (e == null) return in;
+        UUID owner = saved.personalBankOwnerData == null ? null : saved.personalBankOwnerData.userUUID();
+        List<UUID> users = e.users().stream().filter(u -> u.equals(owner) || saved.users.containsKey(u)).toList();
+        return new PaymentRequest.Input(in.op(), in.accountNr(), in.targetNr(), in.id(), in.item(), in.amount(), in.intervalTicks(),
+                in.runs(), in.flag(), in.text(), in.offset(), in.limit(),
+                new PaymentRequest.CardEdit(e.name(), e.tint(), e.enabled(), users, e.limits(), e.periodMs(), e.onlyListed()));
     }
 
     private BankUserWidget createUserWidget(BankUserData userData)
