@@ -359,7 +359,7 @@ public final class PaymentService {
         ServerBankAccount acc = account(accountNr);
         if (acc == null) return new CardCreated(PaymentResult.NO_SENDER_ACCOUNT, 0);
         if (!canManageCards(actor, acc, adminBypass)) return new CardCreated(PaymentResult.NO_PERMISSION, 0);
-        PaymentResult check = checkCardSettings(acc, name, users, limits, periodMs);
+        PaymentResult check = checkCardSettings(acc, name, users, limits, periodMs, null);
         if (check != PaymentResult.OK) return new CardCreated(check, 0);
         int id = acc.allocateCardId();
         acc.addCard(CardSpec.create(id, name.trim(), tint & 0xFFFFFF, users, cleanLimits(limits, null), periodMs,
@@ -370,6 +370,8 @@ public final class PaymentService {
     /**
      * Replaces name, tint, enabled, users, limits, period and onlyListed; same rights as {@link #createCard}. Used counters of
      * items that stay on the card are kept; the period anchor is kept (the reset grid only re-spaces).
+     * BS-355: what is already on the card never blocks an edit: listed users who left the account are dropped (cards
+     * saved before that was done on leaving), and a limit whose item is no longer allowed stays (it cannot be charged).
      */
     public static PaymentResult editCard(UUID actor, int accountNr, int cardId, String name, int tint, boolean enabled,
                                          List<UUID> users, List<CardSpec.ItemLimit> limits, long periodMs) {
@@ -383,7 +385,11 @@ public final class PaymentService {
         if (!canManageCards(actor, acc)) return PaymentResult.NO_PERMISSION;
         CardSpec spec = acc.getCard(cardId);
         if (spec == null) return PaymentResult.CARD_NOT_FOUND;
-        PaymentResult check = checkCardSettings(acc, name, users, limits, periodMs);
+        if (users != null) {
+            List<UUID> listed = spec.users();
+            users = users.stream().filter(u -> u == null || acc.hasUser(u) || !listed.contains(u)).toList();
+        }
+        PaymentResult check = checkCardSettings(acc, name, users, limits, periodMs, spec);
         if (check != PaymentResult.OK) return check;
         spec = spec.resetIfDue(now()); // so the kept used counters are those of the current period
         acc.replaceCard(spec.withName(name.trim()).withTint(tint & 0xFFFFFF).withEnabled(enabled).withUsers(users)
@@ -435,8 +441,9 @@ public final class PaymentService {
                 || (adminBypass && m != null && m.isBanksystemAdmin(actor)));
     }
 
+    /** @param old the card being edited (its own items need not be allowed any more), null for a new card */
     private static PaymentResult checkCardSettings(ServerBankAccount acc, String name, List<UUID> users,
-                                                   List<CardSpec.ItemLimit> limits, long periodMs) {
+                                                   List<CardSpec.ItemLimit> limits, long periodMs, @Nullable CardSpec old) {
         ISyncServerBankManager m = manager();
         if (m == null) return PaymentResult.FAILED;
         if (name == null || name.trim().length() > MAX_CARD_NAME || users == null || limits == null || periodMs < 0
@@ -447,7 +454,8 @@ public final class PaymentService {
             if (u == null || !acc.hasUser(u)) return PaymentResult.CARD_INVALID;
         HashSet<ItemID> seen = new HashSet<>();
         for (CardSpec.ItemLimit l : limits)
-            if (l.itemID() == null || l.limit() <= 0 || !seen.add(l.itemID()) || !m.isItemIDAllowed(l.itemID()))
+            if (l.itemID() == null || l.limit() <= 0 || !seen.add(l.itemID())
+                    || (!m.isItemIDAllowed(l.itemID()) && (old == null || old.getLimit(l.itemID()) == null)))
                 return PaymentResult.CARD_INVALID;
         return PaymentResult.OK;
     }
