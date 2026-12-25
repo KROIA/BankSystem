@@ -2,6 +2,7 @@ package net.kroia.banksystem.testing.tests;
 
 import net.kroia.banksystem.banking.bankaccount.ServerBankAccount;
 import net.kroia.banksystem.banking.payment.QueuedPayment;
+import net.kroia.banksystem.banking.payment.PaymentService;
 import net.kroia.banksystem.banking.payment.StandingOrder;
 import net.kroia.banksystem.minecraft.item.custom.money.MoneyItem;
 import net.kroia.banksystem.testing.BankSystemTestCategories;
@@ -33,6 +34,7 @@ public class PaymentStoreTests extends TestSuite {
         addTest("old_save_loads_with_defaults", this::testOldSaveDefaults);
         addTest("auto_accept_saved_only_when_false", this::testAutoAcceptRoundTrip);
         addTest("queued_payments_and_orders_round_trip", this::testRoundTrip);
+        addTest("standing_order_countdown_survives_restart", this::testCountdownSurvivesRestart); // BS-360
         addTest("ids_never_reused_after_reload", this::testIdsNotReused);
     }
 
@@ -84,6 +86,26 @@ public class PaymentStoreTests extends TestSuite {
         return pass("auto-accept round trip");
     }
 
+    /** BS-360: a day-long order with 700 ticks left has 700 left after a restart (clock back at 0), not a full day. */
+    private TestResult testCountdownSurvivesRestart() {
+        long day = 24_000L, before = PaymentService.getLastTick();
+        StandingOrder o = new StandingOrder(1L, 21, MoneyItem.getItemID(), 100L, day, StandingOrder.FOREVER, before + 700L, false, CREATOR, 0);
+        CompoundTag tag = o.save(), overdue = o.withNextRunTick(before - 5L).save();
+        try {
+            PaymentService.onMasterStart(); // what a server start does before it loads the accounts
+            TestResult r = assertEquals("ticks left after the restart", 700L, StandingOrder.load(tag).nextRunTick());
+            if (!r.passed()) return r;
+            r = assertEquals("overdue runs at once", 0L, StandingOrder.load(overdue).nextRunTick());
+            if (!r.passed()) return r;
+            tag.remove("remaining");
+            r = assertEquals("no saved countdown: one full interval", day, StandingOrder.load(tag).nextRunTick());
+            if (!r.passed()) return r;
+        } finally {
+            PaymentService.tick(before);
+        }
+        return pass("the countdown continues after a restart");
+    }
+
     private TestResult testRoundTrip() {
         ItemID money = MoneyItem.getItemID();
         ServerBankAccount acc = ServerBankAccount.createFromTag(oldSave());
@@ -91,8 +113,8 @@ public class PaymentStoreTests extends TestSuite {
         QueuedPayment p2 = new QueuedPayment(acc.allocatePaymentId(), 12, money, 500L, 2_000L, 7L);
         acc.addQueuedPayment(p1);
         acc.addQueuedPayment(p2);
-        StandingOrder o1 = new StandingOrder(acc.allocatePaymentId(), 21, money, 9_900L, 1200L, StandingOrder.FOREVER, 5_000L, false, CREATOR, 0);
-        StandingOrder o2 = new StandingOrder(acc.allocatePaymentId(), 22, money, 100L, 72000L, 3, 9_000L, true, CREATOR, 2);
+        StandingOrder o1 = new StandingOrder(acc.allocatePaymentId(), 21, money, 9_900L, 1200L, StandingOrder.FOREVER, PaymentService.getLastTick() + 500L, false, CREATOR, 0);
+        StandingOrder o2 = new StandingOrder(acc.allocatePaymentId(), 22, money, 100L, 72000L, 3, PaymentService.getLastTick() + 9_000L, true, CREATOR, 2);
         acc.addStandingOrder(o1);
         acc.addStandingOrder(o2);
 
@@ -106,7 +128,7 @@ public class PaymentStoreTests extends TestSuite {
         if (!r.passed()) return r;
         r = assertTrue("removed payment is gone", back.getQueuedPayment(p1.id()) == null && back.getQueuedPayments().size() == 1);
         if (!r.passed()) return r;
-        StandingOrder o2b = o2.withPaused(false).withRemainingRuns(2).withMissedCount(0).withNextRunTick(1L);
+        StandingOrder o2b = o2.withPaused(false).withRemainingRuns(2).withMissedCount(0).withNextRunTick(PaymentService.getLastTick() + 1L);
         r = assertTrue("replace swaps by id", back.replaceStandingOrder(o2b) && o2b.equals(back.getStandingOrder(o2.id())));
         if (!r.passed()) return r;
         r = assertEquals("remove order", o1, back.removeStandingOrder(o1.id()));

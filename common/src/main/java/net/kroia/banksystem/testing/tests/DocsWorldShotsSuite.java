@@ -37,6 +37,8 @@ import java.util.function.Supplier;
  * from {@code Docs/planning/structures/home-hero.nbt}, plus the wall of money items next to it. Runs after
  * {@link DocsScreenshotSuite} in the same client and uses its fixture (players, Savings and its week of history).
  * <p>
+ * blocks-overview also gets the ATM, the Shop Counter and the Card Stamper, in place of three ledge slabs.
+ * <p>
  * In a BankSystem-only cell the corner's StockMarket blocks, displays and the Trading Software frame are missing:
  * the empty frame is removed, and blocks-overview puts the ATM in the Stock Market Block's gap.
  */
@@ -53,9 +55,9 @@ public class DocsWorldShotsSuite extends DocsScreenshotSuite {
     public void registerTests() {
         addTest("fixture", this::test_fixture);
         addTest("home_corner", this::test_homeCorner);
-        addTest("blocks_overview", () -> corner("banksystem/blocks-overview.png", 15.5, -58.0, -7.0, 53, 10, this::terminalRow));
-        // eye (feet + 1.62) level with the centre of the 2x2 display
-        addTest("display_in_world", () -> withFov(50, () -> corner("banksystem/display-in-world.png", 15.0, -58.62, 1.5, 0, 0, null)));
+        addTest("blocks_overview", () -> withFov(33, () -> corner("banksystem/blocks-overview.png", 20.0, -57.8, -7.0, 74.5f, 3.5f, this::terminalRow)));
+        // eye (feet + 1.62) level with the centre of the 2x2 display; both Bank Displays in, the Stock Market Displays to the east out
+        addTest("display_in_world", () -> withFov(50, () -> corner("banksystem/display-in-world.png", 13.1, -58.62, 1.5, 0, 0, null)));
         addTest("money_stockpile", () -> withFov(50, () -> corner("banksystem/money-stockpile.png", 12.5, -58.7, 3.6, 0, 25, null)));
         addTest("automation_setup", () -> corner("banksystem/automation-setup.png", 11.5, -59, -3.5, 127, 13, this::automation));
         addTest("money_items", this::test_moneyItems);
@@ -152,12 +154,14 @@ public class DocsWorldShotsSuite extends DocsScreenshotSuite {
     }
 
     /**
-     * The Terminal Block and the ATM join the west wall as in the terminal-family picture (ATM in place of the Share
-     * Stamper). Without StockMarket the ATM takes the Stock Market Block's empty spot and the Share Stamper stays.
+     * The Terminal Block, ATM, Shop Counter and Card Stamper join the west wall next to the Share Stamper. Without
+     * StockMarket the ATM takes the Stock Market Block's empty spot.
      */
     private @Nullable String terminalRow() {
         Gui.sendCommand("setblock 7 -59 -4 banksystem:terminal_block[facing=east]");
-        Gui.sendCommand("setblock 7 -59 " + (Platform.isModLoaded("stockmarket") ? -1 : -3) + " banksystem:atm_block[facing=east]");
+        Gui.sendCommand("setblock 7 -59 " + (Platform.isModLoaded("stockmarket") ? 0 : -3) + " banksystem:atm_block[facing=east]");
+        Gui.sendCommand("setblock 7 -59 1 banksystem:shop_counter[facing=east]");
+        Gui.sendCommand("setblock 7 -59 2 banksystem:card_stamper[facing=east]");
         Gui.waitTicks(20);
         return null;
     }
