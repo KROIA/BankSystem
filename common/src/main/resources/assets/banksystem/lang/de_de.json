@@ -518,6 +518,7 @@
   "gui.banksystem.balance_history.timescale.30d": "30d",
   "gui.banksystem.balance_history.timescale.all": "alle",
   "item.banksystem.blank_share": "Leere Aktie",
+  "item_name.banksystem.wine_stage": "gereift, Stufe %s",
   "item.banksystem.stamped_share": "Unternehmensaktie",
   "item.banksystem.stamped_share.unknown": "Unbekannte Unternehmensaktie",
   "item.banksystem.stamped_share.no_company": "Ungeprägt — keine company_id",

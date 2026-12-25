@@ -518,6 +518,7 @@
   "gui.banksystem.balance_history.timescale.30d": "30d",
   "gui.banksystem.balance_history.timescale.all": "all",
   "item.banksystem.blank_share": "Leeri Aktie",
+  "item_name.banksystem.wine_stage": "griift, Stufe %s",
   "item.banksystem.stamped_share": "Firmenaktie",
   "item.banksystem.stamped_share.unknown": "Unbekannti Firmenaktie",
   "item.banksystem.stamped_share.no_company": "Ungpräged — kei company_id",

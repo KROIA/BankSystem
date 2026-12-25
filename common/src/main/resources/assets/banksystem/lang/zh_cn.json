@@ -518,6 +518,7 @@
   "gui.banksystem.balance_history.timescale.30d": "30天",
   "gui.banksystem.balance_history.timescale.all": "全部",
   "item.banksystem.blank_share": "空白股票",
+  "item_name.banksystem.wine_stage": "陈酿 %s 级",
   "item.banksystem.stamped_share": "公司股票",
   "item.banksystem.stamped_share.unknown": "未知公司股票",
   "item.banksystem.stamped_share.no_company": "未标记 — 无 company_id",

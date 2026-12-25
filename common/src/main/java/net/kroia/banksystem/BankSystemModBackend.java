@@ -239,6 +239,7 @@ public class BankSystemModBackend implements BankSystemAPI {
         INSTANCES.BANK_ACCOUNT_BINDINGS = new BankAccountBindings();
         BankAccountBindings.setBackend(INSTANCES);
         VolatileItemComponents.setBackend(INSTANCES);
+        net.kroia.banksystem.integration.vinery.VineryWineStages.setBackend(INSTANCES); // BS-358
         AdminFlagSync.setBackend(INSTANCES);
         MultiServerUtils.setBackend(INSTANCES);
         BankSystemDataHandler.setBackend(INSTANCES);

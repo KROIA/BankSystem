@@ -534,6 +534,7 @@
   "gui.banksystem.balance_history.timescale.30d": "30d",
   "gui.banksystem.balance_history.timescale.all": "all",
   "item.banksystem.blank_share": "Blank Share",
+  "item_name.banksystem.wine_stage": "aged, level %s",
   "item.banksystem.stamped_share": "Company Share",
   "item.banksystem.stamped_share.unknown": "Unknown Company Share",
   "item.banksystem.stamped_share.no_company": "Unstamped — no company_id",
