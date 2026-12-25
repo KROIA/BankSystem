@@ -666,7 +666,7 @@ public class MultiServerSecurityTests extends TestSuite {
             IServerBank bank = personal == null ? null : personal.getOrCreateBank(MoneyItem.getItemID());
             if (bank == null) return fail("no personal money bank for the test admin");
             AsyncBankSystemCommandHandler.InputData mint = AsyncBankSystemCommandHandler.InputData.of(
-                    AsyncBankSystemCommandHandler.FunctionType.Money_add, TEST_ADMIN, 5.0f);
+                    AsyncBankSystemCommandHandler.FunctionType.Money_add, TEST_ADMIN, 5.0);
             long before = bank.getBalance();
             AsyncBankSystemCommandHandler.Request.instance.handleOnMasterServer(mint, untrustedSlaveID, null).join();
             if (bank.getBalance() != before) return fail("an untrusted slave minted money as a forged admin");
