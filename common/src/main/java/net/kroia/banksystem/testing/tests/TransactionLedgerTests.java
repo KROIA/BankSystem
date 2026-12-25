@@ -475,6 +475,11 @@ public class TransactionLedgerTests extends TestSuite {
                 return fail(t + " actor not the admin: " + r);
             if (r.accountNumber() != personal.getAccountNumber()) return fail(t + " wrong target account");
         }
+        // BS-366: cents survive on amounts a float can't hold (from 131'072 on)
+        if (!h.money_set_user(ADMIN, PLAYER_NAME, 200_000.01) || !h.money_add_user(ADMIN, PLAYER_NAME, 1_000_000.37)
+                || !h.money_remove_user(ADMIN, PLAYER_NAME, 300_000.05)) return fail("large amount command failed");
+        long cents = personal.getBank(MoneyItem.getItemID()).getBalance();
+        if (cents != 90_000_033L) return fail("200000.01 + 1000000.37 - 300000.05 booked as " + cents + " (x100)");
         TransactionLogRecord set = find(rows, LedgerType.ADMIN_SET);
         if (set.note() == null || !set.note().contains("->")) return fail("ADMIN_SET note lacks old->new: " + set.note());
         return pass("money add/remove/set rows carry admin uuid+name and the target account");

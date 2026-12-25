@@ -21,13 +21,13 @@ public interface IServerBankSystemCommandHandler {
     java.util.concurrent.CompletableFuture<String> banksystem_auditreport(@NotNull UUID executor, int hours);
 
     boolean money(@NotNull UUID executor);
-    boolean money_add(@NotNull UUID executor, float amount);
-    boolean money_add_user(@NotNull UUID executor, String userName, float amount);
-    boolean money_set(@NotNull UUID executor, float amount);
-    boolean money_set_user(@NotNull UUID executor, String userName, float amount);
-    boolean money_remove(@NotNull UUID executor, float amount);
-    boolean money_remove_user(@NotNull UUID executor, String userName, float amount);
-    boolean money_send_user(@NotNull UUID executor, String toUserName, float amount);
+    boolean money_add(@NotNull UUID executor, double amount);
+    boolean money_add_user(@NotNull UUID executor, String userName, double amount);
+    boolean money_set(@NotNull UUID executor, double amount);
+    boolean money_set_user(@NotNull UUID executor, String userName, double amount);
+    boolean money_remove(@NotNull UUID executor, double amount);
+    boolean money_remove_user(@NotNull UUID executor, String userName, double amount);
+    boolean money_send_user(@NotNull UUID executor, String toUserName, double amount);
     boolean money_circulation(@NotNull UUID executor);
 
 
