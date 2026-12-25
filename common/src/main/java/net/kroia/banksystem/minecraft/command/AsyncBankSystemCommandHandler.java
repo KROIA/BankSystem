@@ -103,13 +103,13 @@ public class AsyncBankSystemCommandHandler implements IAsyncBankSystemCommandHan
         put(FunctionType.Banksystem_disallowItem,                   codecPacket(ItemID.STREAM_CODEC));
 
         put(FunctionType.Money,                                     codecPacket(null));
-        put(FunctionType.Money_add,                                 codecPacket(ByteBufCodecs.FLOAT.cast()));
-        put(FunctionType.Money_add_user,                            codecPacket(ParamGroup_String_Float.STREAM_CODEC));
-        put(FunctionType.Money_set,                                 codecPacket(ByteBufCodecs.FLOAT.cast()));
-        put(FunctionType.Money_set_user,                            codecPacket(ParamGroup_String_Float.STREAM_CODEC));
-        put(FunctionType.Money_remove,                              codecPacket(ByteBufCodecs.FLOAT.cast()));
-        put(FunctionType.Money_remove_user,                         codecPacket(ParamGroup_String_Float.STREAM_CODEC));
-        put(FunctionType.Money_send_user,                           codecPacket(ParamGroup_String_Float.STREAM_CODEC));
+        put(FunctionType.Money_add,                                 codecPacket(ByteBufCodecs.DOUBLE.cast()));
+        put(FunctionType.Money_add_user,                            codecPacket(ParamGroup_String_Double.STREAM_CODEC));
+        put(FunctionType.Money_set,                                 codecPacket(ByteBufCodecs.DOUBLE.cast()));
+        put(FunctionType.Money_set_user,                            codecPacket(ParamGroup_String_Double.STREAM_CODEC));
+        put(FunctionType.Money_remove,                              codecPacket(ByteBufCodecs.DOUBLE.cast()));
+        put(FunctionType.Money_remove_user,                         codecPacket(ParamGroup_String_Double.STREAM_CODEC));
+        put(FunctionType.Money_send_user,                           codecPacket(ParamGroup_String_Double.STREAM_CODEC));
         put(FunctionType.Money_circulation,                         codecPacket(null));
 
         put(FunctionType.Bank_create,                               codecPacket(ByteBufCodecs.STRING_UTF8.cast(), ByteBufCodecs.INT.cast()));
@@ -238,25 +238,25 @@ public class AsyncBankSystemCommandHandler implements IAsyncBankSystemCommandHan
                 }*/
                 case FunctionType.Banksystem_allowItem ->                   result = commandHandler.banksystem_allowItem(executorPlayer, (ItemID)inputData.extra);
                 case FunctionType.Banksystem_disallowItem ->                result = commandHandler.banksystem_disallowItem(executorPlayer, (ItemID)inputData.extra);
-                case FunctionType.Money_add ->                              result = commandHandler.money_add(executorPlayer, (float)inputData.extra);
+                case FunctionType.Money_add ->                              result = commandHandler.money_add(executorPlayer, (double)inputData.extra);
                 case FunctionType.Money_add_user ->  {
-                    ParamGroup_String_Float data = (ParamGroup_String_Float)inputData.extra;
-                    result = commandHandler.money_add_user(executorPlayer, data.string, data.floatValue);
+                    ParamGroup_String_Double data = (ParamGroup_String_Double)inputData.extra;
+                    result = commandHandler.money_add_user(executorPlayer, data.string, data.doubleValue);
                 }
                 case FunctionType.Money ->				                    result = commandHandler.money(executorPlayer);
-                case FunctionType.Money_set ->				                result = commandHandler.money_set(executorPlayer, (float)inputData.extra);
+                case FunctionType.Money_set ->				                result = commandHandler.money_set(executorPlayer, (double)inputData.extra);
                 case FunctionType.Money_set_user ->				            {
-                    ParamGroup_String_Float data = (ParamGroup_String_Float)inputData.extra;
-                    result =  commandHandler.money_set_user(executorPlayer, data.string, data.floatValue);
+                    ParamGroup_String_Double data = (ParamGroup_String_Double)inputData.extra;
+                    result =  commandHandler.money_set_user(executorPlayer, data.string, data.doubleValue);
                 }
-                case FunctionType.Money_remove ->				            result = commandHandler.money_remove(executorPlayer, (float)inputData.extra);
+                case FunctionType.Money_remove ->				            result = commandHandler.money_remove(executorPlayer, (double)inputData.extra);
                 case FunctionType.Money_remove_user ->				        {
-                    ParamGroup_String_Float data = (ParamGroup_String_Float)inputData.extra;
-                    result = commandHandler.money_remove_user(executorPlayer, data.string, data.floatValue);
+                    ParamGroup_String_Double data = (ParamGroup_String_Double)inputData.extra;
+                    result = commandHandler.money_remove_user(executorPlayer, data.string, data.doubleValue);
                 }
                 case FunctionType.Money_send_user ->				        {
-                    ParamGroup_String_Float data = (ParamGroup_String_Float)inputData.extra;
-                    result = commandHandler.money_send_user(executorPlayer, data.string, data.floatValue);
+                    ParamGroup_String_Double data = (ParamGroup_String_Double)inputData.extra;
+                    result = commandHandler.money_send_user(executorPlayer, data.string, data.doubleValue);
                 }
                 case FunctionType.Money_circulation ->				        result = commandHandler.money_circulation(executorPlayer);
                 case FunctionType.Bank_create -> {
@@ -408,12 +408,12 @@ public class AsyncBankSystemCommandHandler implements IAsyncBankSystemCommandHan
                 ParamGroup_ItemID_long::new
         );
     }
-    private record ParamGroup_String_Float(String string, float floatValue)
+    private record ParamGroup_String_Double(String string, double doubleValue)
     {
-        public static final StreamCodec<RegistryFriendlyByteBuf, ParamGroup_String_Float> STREAM_CODEC = StreamCodec.composite(
+        public static final StreamCodec<RegistryFriendlyByteBuf, ParamGroup_String_Double> STREAM_CODEC = StreamCodec.composite(
                 ByteBufCodecs.STRING_UTF8, p -> p.string,
-                ByteBufCodecs.FLOAT, p -> p.floatValue,
-                ParamGroup_String_Float::new
+                ByteBufCodecs.DOUBLE, p -> p.doubleValue,
+                ParamGroup_String_Double::new
         );
     }
     private record ParamGroup_String_Bool(String string, boolean boolValue)
@@ -605,7 +605,7 @@ public class AsyncBankSystemCommandHandler implements IAsyncBankSystemCommandHan
     }
 
     @Override
-    public CompletableFuture<Boolean> money_add_async(UUID executor, float amount) {
+    public CompletableFuture<Boolean> money_add_async(UUID executor, double amount) {
         if(!MultiServerUtils.checkConnectionToMaster(executor))
             return CompletableFuture.completedFuture(false);
         CompletableFuture<OutputData> outputDataFuture = sendRequest(InputData.of(FunctionType.Money_add, executor, amount));
@@ -616,10 +616,10 @@ public class AsyncBankSystemCommandHandler implements IAsyncBankSystemCommandHan
     }
 
     @Override
-    public CompletableFuture<Boolean> money_add_user_async(UUID executor, String userName, float amount) {
+    public CompletableFuture<Boolean> money_add_user_async(UUID executor, String userName, double amount) {
         if(!MultiServerUtils.checkConnectionToMaster(executor))
             return CompletableFuture.completedFuture(false);
-        CompletableFuture<OutputData> outputDataFuture = sendRequest(InputData.of(FunctionType.Money_add_user, executor, new ParamGroup_String_Float(userName, amount)));
+        CompletableFuture<OutputData> outputDataFuture = sendRequest(InputData.of(FunctionType.Money_add_user, executor, new ParamGroup_String_Double(userName, amount)));
         handleResponse(outputDataFuture, executor);
         CompletableFuture<Boolean>  future = new CompletableFuture<>();
         AsyncFunctionOutputData.relay(outputDataFuture, future);
@@ -627,7 +627,7 @@ public class AsyncBankSystemCommandHandler implements IAsyncBankSystemCommandHan
     }
 
     @Override
-    public CompletableFuture<Boolean> money_set_async(@NotNull UUID executor, float amount) {
+    public CompletableFuture<Boolean> money_set_async(@NotNull UUID executor, double amount) {
         if(!MultiServerUtils.checkConnectionToMaster(executor))
             return CompletableFuture.completedFuture(false);
         CompletableFuture<OutputData> outputDataFuture = sendRequest(InputData.of(FunctionType.Money_set, executor, amount));
@@ -638,10 +638,10 @@ public class AsyncBankSystemCommandHandler implements IAsyncBankSystemCommandHan
     }
 
     @Override
-    public CompletableFuture<Boolean> money_set_user_async(@NotNull UUID executor, String userName, float amount) {
+    public CompletableFuture<Boolean> money_set_user_async(@NotNull UUID executor, String userName, double amount) {
         if(!MultiServerUtils.checkConnectionToMaster(executor))
             return CompletableFuture.completedFuture(false);
-        CompletableFuture<OutputData> outputDataFuture = sendRequest(InputData.of(FunctionType.Money_set_user, executor, new ParamGroup_String_Float(userName, amount)));
+        CompletableFuture<OutputData> outputDataFuture = sendRequest(InputData.of(FunctionType.Money_set_user, executor, new ParamGroup_String_Double(userName, amount)));
         handleResponse(outputDataFuture, executor);
         CompletableFuture<Boolean>  future = new CompletableFuture<>();
         AsyncFunctionOutputData.relay(outputDataFuture, future);
@@ -649,7 +649,7 @@ public class AsyncBankSystemCommandHandler implements IAsyncBankSystemCommandHan
     }
 
     @Override
-    public CompletableFuture<Boolean> money_remove_async(@NotNull UUID executor, float amount) {
+    public CompletableFuture<Boolean> money_remove_async(@NotNull UUID executor, double amount) {
         if(!MultiServerUtils.checkConnectionToMaster(executor))
             return CompletableFuture.completedFuture(false);
         CompletableFuture<OutputData> outputDataFuture = sendRequest(InputData.of(FunctionType.Money_remove, executor, amount));
@@ -660,10 +660,10 @@ public class AsyncBankSystemCommandHandler implements IAsyncBankSystemCommandHan
     }
 
     @Override
-    public CompletableFuture<Boolean> money_remove_user_async(@NotNull UUID executor, String userName, float amount) {
+    public CompletableFuture<Boolean> money_remove_user_async(@NotNull UUID executor, String userName, double amount) {
         if(!MultiServerUtils.checkConnectionToMaster(executor))
             return CompletableFuture.completedFuture(false);
-        CompletableFuture<OutputData> outputDataFuture = sendRequest(InputData.of(FunctionType.Money_remove_user, executor, new ParamGroup_String_Float(userName, amount)));
+        CompletableFuture<OutputData> outputDataFuture = sendRequest(InputData.of(FunctionType.Money_remove_user, executor, new ParamGroup_String_Double(userName, amount)));
         handleResponse(outputDataFuture, executor);
         CompletableFuture<Boolean>  future = new CompletableFuture<>();
         AsyncFunctionOutputData.relay(outputDataFuture, future);
@@ -671,10 +671,10 @@ public class AsyncBankSystemCommandHandler implements IAsyncBankSystemCommandHan
     }
 
     @Override
-    public CompletableFuture<Boolean> money_send_user_async(@NotNull UUID executor, String toUserName, float amount) {
+    public CompletableFuture<Boolean> money_send_user_async(@NotNull UUID executor, String toUserName, double amount) {
         if(!MultiServerUtils.checkConnectionToMaster(executor))
             return CompletableFuture.completedFuture(false);
-        CompletableFuture<OutputData> outputDataFuture = sendRequest(InputData.of(FunctionType.Money_send_user, executor, new ParamGroup_String_Float(toUserName, amount)));
+        CompletableFuture<OutputData> outputDataFuture = sendRequest(InputData.of(FunctionType.Money_send_user, executor, new ParamGroup_String_Double(toUserName, amount)));
         handleResponse(outputDataFuture, executor);
         CompletableFuture<Boolean>  future = new CompletableFuture<>();
         AsyncFunctionOutputData.relay(outputDataFuture, future);

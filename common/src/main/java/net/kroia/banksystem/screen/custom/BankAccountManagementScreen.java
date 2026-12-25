@@ -636,6 +636,14 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
 
     // ---- BS-330 C4: credit cards -------------------------------------------------------------------------------
 
+    /** BS-361: MANAGE (or the own personal account); an admin without it only in admin mode and creative. */
+    private boolean canManageCards() {
+        UUID me = getThisPlayerUUID();
+        return (personalBankOwnerData != null && personalBankOwnerData.userUUID().equals(me))
+                || (accountData != null && accountData.hasPermission(me, BankPermission.MANAGE))
+                || (isAdminMode && minecraft != null && minecraft.player != null && minecraft.player.isCreative());
+    }
+
     /** Reloads the card list of the shown account; rebuilds the rows only when something changed. */
     private void loadCards() {
         int nr = accountNumber;
@@ -715,7 +723,7 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
             if (screenIsOpen && nr == accountNumber) loadCards();
             return;
         }
-        BankSystemNetworking.PAYMENT_REQUEST.sendRequestToServer(in).thenAccept(out -> runLater(() -> {
+        BankSystemNetworking.CARD_MANAGE_REQUEST.sendRequestToServer(in).thenAccept(out -> runLater(() -> {
             if (screenIsOpen && out.result() != PaymentResult.OK && nr == accountNumber)
                 net.kroia.modutilities.gui.client.ClientCompat.setScreen(new InfoPopupScreen(this, CARDS_LABEL.getString(),
                         BankSystemTextMessages.getPaymentResultMessage(out.result(), "", "", "")));
@@ -830,7 +838,7 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
                 addChild(itemBar);
                 addChild(limit);
             }
-            if (canManage) {
+            if (canManageCards()) {
                 settingsButton = new Button(CARD_SETTINGS_BUTTON.getString(), () -> onCardSettings(c));
                 settingsButton.setId("card_settings_" + c.cardId());
                 toggleButton = new Button((c.enabled() ? CARD_DISABLE : CARD_ENABLE).getString(), () -> onCardToggle(c));
