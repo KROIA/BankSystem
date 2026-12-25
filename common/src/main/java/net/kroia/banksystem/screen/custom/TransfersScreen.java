@@ -14,6 +14,7 @@ import net.kroia.banksystem.screen.uiElements.CompanyPickerPopup;
 import net.kroia.banksystem.screen.uiElements.PlayerPickerPopup;
 import net.kroia.banksystem.util.BankSystemGuiScreen;
 import net.kroia.banksystem.util.BankSystemTextMessages;
+import net.kroia.banksystem.util.ItemDisplayName;
 import net.kroia.banksystem.util.ItemID;
 import net.kroia.banksystem.util.MoneyFormat;
 import net.kroia.banksystem.util.TimeFormat;
@@ -302,7 +303,7 @@ public class TransfersScreen extends BankSystemGuiScreen {
     private void setItem(ItemID id) {
         item = id;
         itemIcon.setItemStack(id == null ? ItemStack.EMPTY : id.getStack());
-        itemTooltip = id == null ? t("pick_item") : net.kroia.banksystem.util.ItemDisplayName.of(id);
+        itemTooltip = id == null ? t("pick_item") : ItemDisplayName.of(id);
     }
 
     /** Shows the server's answer: success text, or the refusal text of the payment result. */
@@ -311,7 +312,7 @@ public class TransfersScreen extends BankSystemGuiScreen {
             case OK -> t("done");
             case PAID -> t("paid");
             default -> BankSystemTextMessages.getPaymentResultMessage(r, receiver, MoneyFormat.format(amount),
-                    id == null ? "" : id.getName());
+                    ItemDisplayName.of(id));
         };
         statusLabel.setText(text);
         statusLabel.setTextColor(r.isSuccess() ? OK_COLOR : ERROR_COLOR);
@@ -367,7 +368,7 @@ public class TransfersScreen extends BankSystemGuiScreen {
         for (PaymentRequest.Order o : orders) {
             String runs = o.remainingRuns() < 0 ? t("forever") : t("runs_left") + " " + o.remainingRuns();
             String text = o.targetName() + " (#" + o.targetAccount() + ")  " + MoneyFormat.format(o.amount()) + " "
-                    + o.item().getName() + "  / " + TimeFormat.formatTickDuration(o.intervalTicks()) + "  " + runs
+                    + ItemDisplayName.of(o.item()) + "  / " + TimeFormat.formatTickDuration(o.intervalTicks()) + "  " + runs
                     + (o.paused() ? "  [" + t("paused") + "]" : "")
                     + (o.missedCount() > 0 ? "  " + t("missed") + " " + o.missedCount() : "");
             ordersList.addChild(new Row(o.item(), text,
@@ -388,7 +389,7 @@ public class TransfersScreen extends BankSystemGuiScreen {
         outgoingList.removeChilds();
         for (PaymentRequest.Queued q : incoming) {
             String text = TimeFormat.formatTimestamp(q.createdAtMillis()) + "  " + q.senderName() + " (#"
-                    + q.senderAccount() + ")  " + MoneyFormat.format(q.amount()) + " " + q.item().getName();
+                    + q.senderAccount() + ")  " + MoneyFormat.format(q.amount()) + " " + ItemDisplayName.of(q.item());
             incomingList.addChild(new Row(q.item(), text,
                     new Button(t("accept"), () -> act(input(Op.ACCEPT, accountNr, 0, q.id(), null, 0, 0, 0, false, "", 0, 0), q.senderName())),
                     new Button(t("deny"), () -> act(input(Op.DENY, accountNr, 0, q.id(), null, 0, 0, 0, false, "", 0, 0), q.senderName()))));
@@ -396,7 +397,7 @@ public class TransfersScreen extends BankSystemGuiScreen {
         if (incoming.isEmpty()) incomingList.addChild(new Label(t("no_incoming")));
         for (PaymentRequest.Queued q : outgoing) {
             String text = TimeFormat.formatTimestamp(q.createdAtMillis()) + "  " + q.receiverName() + " (#"
-                    + q.receiverAccount() + ")  " + MoneyFormat.format(q.amount()) + " " + q.item().getName();
+                    + q.receiverAccount() + ")  " + MoneyFormat.format(q.amount()) + " " + ItemDisplayName.of(q.item());
             outgoingList.addChild(new Row(q.item(), text,
                     new Button(t("cancel"), () -> act(input(Op.CANCEL, q.receiverAccount(), 0, q.id(), null, 0, 0, 0, false, "", 0, 0), q.receiverName()))));
         }
