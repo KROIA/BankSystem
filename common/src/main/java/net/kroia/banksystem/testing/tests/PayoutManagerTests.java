@@ -10,6 +10,7 @@ import net.kroia.banksystem.testing.BankSystemTestCategories;
 import net.kroia.testkit.TestCategory;
 import net.kroia.testkit.TestResult;
 import net.kroia.testkit.TestSuite;
+import net.kroia.modutilities.NbtCompat;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 
@@ -42,6 +43,7 @@ public class PayoutManagerTests extends TestSuite {
     @Override
     public void registerTests() {
         addTest("schedule_nbt_round_trip", this::testScheduleNbtRoundTrip);
+        addTest("payout_countdown_survives_restart", this::testCountdownSurvivesRestart); // BS-360
         addTest("schedule_ids_monotonic", this::testScheduleIdsMonotonic);
         addTest("create_enforces_min_interval", this::testCreateEnforcesMinInterval);
         addTest("update_enforces_min_interval", this::testUpdateEnforcesMinInterval);
@@ -185,6 +187,20 @@ public class PayoutManagerTests extends TestSuite {
 
     private Company make(CompanyManager cm, String name, int account) {
         return cm.createCompany(name, account, CALLER, 100L).company;
+    }
+
+    /** BS-360: the save holds the ticks left; loading continues from the current clock. Older saves: one full interval. */
+    private TestResult testCountdownSurvivesRestart() {
+        long now = PayoutExecutor.getLastObservedTick(), day = 24_000L;
+        CompoundTag tag = new CompoundTag();
+        new PayoutSchedule(7L, WORKER1, 100L, day, now + 700L, false, 0L, CALLER).save(tag);
+        if (NbtCompat.getLong(tag, "remainingTicks") != 700L) return fail("saved ticks left: " + NbtCompat.getLong(tag, "remainingTicks"));
+        tag.putLong("nextRunTick", 9_999_999L); // the clock of the previous session: must not matter
+        long left = PayoutSchedule.load(tag).getNextRunTick() - now;
+        if (left != 700L) return fail("ticks left after the load: " + left);
+        tag.remove("remainingTicks");
+        left = PayoutSchedule.load(tag).getNextRunTick() - now;
+        return left == day ? pass("the countdown continues after a restart") : fail("old save: " + left + " ticks left");
     }
 
     private TestResult testScheduleNbtRoundTrip() {

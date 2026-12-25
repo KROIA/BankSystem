@@ -1871,7 +1871,10 @@ public final class AsyncCompanyManager {
             net.minecraft.server.MinecraftServer srv = dev.architectury.utils.GameInstance.getServer();
             if (srv == null) return Boolean.FALSE;
             for (net.minecraft.server.level.ServerLevel level : srv.getAllLevels()) {
-                if (!level.isLoaded(in.pos)) continue;
+                // BS-363: getBlockEntity loads the chunk of a listed stamper; an unlisted position (client input) never loads one
+                String dim = level.dimension().location().toString(); // mc<=1.21.10
+                //String dim = level.dimension().identifier().toString(); // mc>=1.21.11
+                if (!level.isLoaded(in.pos) && !cm.hasStamper(in.companyId, in.pos, dim)) continue;
                 net.minecraft.world.level.block.entity.BlockEntity be = level.getBlockEntity(in.pos);
                 if (be instanceof net.kroia.banksystem.minecraft.entity.custom.ShareStamperBlockEntity stamper
                         && stamper.getBoundCompanyId() == in.companyId) {

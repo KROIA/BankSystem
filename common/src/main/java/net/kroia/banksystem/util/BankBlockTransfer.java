@@ -343,7 +343,7 @@ public final class BankBlockTransfer {
 
                 // Try to fill the container with the item. Keep the exact stack we insert so a
                 // failed debit can take back the same (component-equal) items.
-                ItemStack withdrawalStack = item.getStack();
+                ItemStack withdrawalStack = item.getWithdrawalStack();
                 int filledAmount = (int) ContainerItemInsertion.insertWithdrawnItems(target, withdrawalStack, amountToFillFinal);
                 if (filledAmount > 0) {
                     long amountToWithdraw = (long) filledAmount * ratio;
