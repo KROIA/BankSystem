@@ -64,6 +64,7 @@ public class CardSettingsElement extends GuiElement {
     private final Button addItemButton = new Button(t("add_item"), this::onAddItem);
     private final CheckBox onlyListedBox = new CheckBox(t("only_listed"));
     private final VerticalListView limitList = newList();
+    private final Label emptyHint = new Label(t("only_listed_empty")); // in limitList while the card could pay nothing
 
     private int tint = PALETTE[0];
     private int periodIdx = 0;
@@ -84,7 +85,9 @@ public class CardSettingsElement extends GuiElement {
         nameBox.setMaxChars(net.kroia.banksystem.banking.payment.PaymentService.MAX_CARD_NAME);
         nameBox.setText("");
         onlyListedBox.setId("card_only_listed");
+        emptyHint.setId("card_empty_hint");
         onlyListedBox.setChecked(true);
+        onlyListedBox.setOnStateChanged(v -> { refreshEmptyHint(); relayout.run(); });
         onlyListedBox.setHoverTooltipSupplier(() -> t("only_listed_tooltip"));
         addItemButton.setId("card_add_item");
         for (int i = 0; i < PALETTE.length; i++) {
@@ -106,6 +109,7 @@ public class CardSettingsElement extends GuiElement {
         for (Button b : periodButtons) addChild(b);
         refreshSwatches();
         refreshPeriods();
+        refreshEmptyHint();
     }
 
     private static VerticalListView newList() {
@@ -178,6 +182,7 @@ public class CardSettingsElement extends GuiElement {
         setSelfChecked(self, true);
         limitRows.clear();
         limitList.removeChilds();
+        refreshEmptyHint();
     }
 
     /** Puts an existing card into the form; {@code tintToUse} is the colour the palette shows. */
@@ -195,6 +200,7 @@ public class CardSettingsElement extends GuiElement {
         limitRows.clear();
         limitList.removeChilds();
         for (PaymentRequest.CardLimitView l : c.limits()) addLimit(l.item(), l.limit());
+        refreshEmptyHint();
     }
 
     /** Number of rows the user list wants (for the host's sizing). */
@@ -218,6 +224,13 @@ public class CardSettingsElement extends GuiElement {
         LimitRow row = new LimitRow(id, raw);
         limitRows.add(row);
         limitList.addChild(row);
+        refreshEmptyHint();
+    }
+
+    /** "Only listed items" with an empty list: the card can pay nothing, so say it in the empty list. */
+    private void refreshEmptyHint() {
+        limitList.removeChild(emptyHint);
+        if (onlyListedBox.isChecked() && limitRows.isEmpty()) limitList.addChild(emptyHint);
     }
 
     private class LimitRow extends GuiElement {
@@ -243,6 +256,7 @@ public class CardSettingsElement extends GuiElement {
             remove = new Button(t("remove"), () -> {
                 limitRows.remove(this);
                 limitList.removeChild(this);
+                refreshEmptyHint();
                 relayout.run();
             });
             addChild(icon);

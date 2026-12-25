@@ -17,6 +17,7 @@ import net.kroia.banksystem.banking.payment.PaymentService;
 import net.kroia.banksystem.data.table.record.TransactionLogRecord;
 import net.kroia.banksystem.minecraft.component.CardRef;
 import net.kroia.banksystem.minecraft.item.custom.money.MoneyItem;
+import net.kroia.banksystem.networking.general.CardManageRequest;
 import net.kroia.banksystem.networking.general.PaymentRequest;
 import net.kroia.banksystem.networking.general.PaymentRequest.CardEdit;
 import net.kroia.banksystem.networking.general.PaymentRequest.Input;
@@ -28,6 +29,8 @@ import net.kroia.banksystem.util.ItemID;
 import net.kroia.testkit.TestCategory;
 import net.kroia.testkit.TestResult;
 import net.kroia.testkit.TestSuite;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.GameType;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -91,6 +94,9 @@ public class CardServiceTests extends TestSuite {
         addTest("request_untrusted_slave_refused_for_card_mutations", this::untrustedMutations);
         addTest("request_card_charge_only_via_trusted_slave", this::chargeViaRequest);
         addTest("request_card_reads_need_membership_or_card", this::reads);
+        addTest("admin_without_bypass_cannot_manage_cards", this::adminWithoutBypass);
+        addTest("card_manage_request_admin_needs_creative_flag", this::manageRequest);
+        addTest("card_manage_request_ignores_client_flag", this::manageRequestClientFlag);
     }
 
     @Override
@@ -617,6 +623,86 @@ public class CardServiceTests extends TestSuite {
         Output after = call(info, "", BOB);
         return assertTrue("info shows the reset used value and the next reset", after.cards().get(0).limits().get(0).used() == 0
                 && after.cards().get(0).nextResetMs() == T0 + 2 * CardSpec.PERIOD_DAY);
+    }
+
+    /** BS-361: edit, delete and reset by an admin who is not on the account. */
+    private TestResult adminWithoutBypass() {
+        if (!fixture()) return fail("fixture");
+        int nr = a.getAccountNumber();
+        CardSpec c = a.getCard(cardId);
+        TestResult r = assertEquals("edit without bypass", PaymentResult.NO_PERMISSION, PaymentService.editCard(ADMIN, nr,
+                cardId, "adm", 0, false, c.users(), c.limits(), c.periodMs(), true, false));
+        if (!r.passed()) return r;
+        r = assertEquals("reset without bypass", PaymentResult.NO_PERMISSION, PaymentService.resetCardUsed(ADMIN, nr, cardId, false));
+        if (!r.passed()) return r;
+        r = assertEquals("delete without bypass", PaymentResult.NO_PERMISSION, PaymentService.deleteCard(ADMIN, nr, cardId, false));
+        if (!r.passed()) return r;
+        r = assertEquals("edit with bypass", PaymentResult.OK, PaymentService.editCard(ADMIN, nr, cardId, "adm", 0, false,
+                c.users(), c.limits(), c.periodMs(), true, true));
+        if (!r.passed()) return r;
+        r = assertEquals("reset with bypass", PaymentResult.OK, PaymentService.resetCardUsed(ADMIN, nr, cardId, true));
+        if (!r.passed()) return r;
+        r = assertEquals("delete with bypass", PaymentResult.OK, PaymentService.deleteCard(ADMIN, nr, cardId, true));
+        if (!r.passed()) return r;
+        if (!fixture()) return fail("fixture");
+        Input flagged = new Input(Op.CARD_EDIT, a.getAccountNumber(), 0, cardId, money, 0, 0, 0, true, "", 0, 0, edit(true));
+        return assertEquals("PaymentRequest has no admin bypass, whatever the flag says", PaymentResult.NO_PERMISSION,
+                call(flagged, "", ADMIN).result());
+    }
+
+    private Input manageInput(Op op, boolean creative) {
+        return new Input(op, a.getAccountNumber(), 0, cardId, money, 0, 0, 0, creative, "", 0, 0, edit(true));
+    }
+
+    private PaymentResult manage(Input in, String slave, UUID who) {
+        return new CardManageRequest().handleOnMasterServer(in, slave, who).join().result();
+    }
+
+    private TestResult manageRequest() {
+        if (!fixture()) return fail("fixture");
+        for (Op op : List.of(Op.CARD_EDIT, Op.CARD_RESET, Op.CARD_DELETE)) {
+            TestResult r = assertEquals(op + " admin, survival", PaymentResult.NO_PERMISSION, manage(manageInput(op, false), "", ADMIN));
+            if (!r.passed()) return r;
+            r = assertEquals(op + " untrusted slave", PaymentResult.NO_PERMISSION, manage(manageInput(op, true), UNTRUSTED, ADMIN));
+            if (!r.passed()) return r;
+        }
+        TestResult r = assertEquals("manager, survival", PaymentResult.OK, manage(manageInput(Op.CARD_EDIT, false), "", ALICE));
+        if (!r.passed()) return r;
+        r = assertEquals("admin, creative, trusted slave", PaymentResult.OK, manage(manageInput(Op.CARD_RESET, true), TRUSTED, ADMIN));
+        if (!r.passed()) return r;
+        r = assertEquals("not a card op", PaymentResult.NO_PERMISSION, manage(manageInput(Op.CARD_CREATE, true), "", ADMIN));
+        if (!r.passed()) return r;
+        r = assertEquals("no card created", 1, a.getCards().size());
+        if (!r.passed()) return r;
+        return assertEquals("admin, creative", PaymentResult.OK, manage(manageInput(Op.CARD_DELETE, true), "", ADMIN));
+    }
+
+    /** The server takes the creative flag from the player, never from the packet. Uses the first online player. */
+    private TestResult manageRequestClientFlag() {
+        if (!fixture()) return fail("fixture");
+        if (getServer() == null || getServer().getPlayerList().getPlayers().isEmpty()) return skip("no online player");
+        ServerPlayer player = getServer().getPlayerList().getPlayers().get(0);
+        UUID uuid = player.getUUID();
+        if (a.hasUser(uuid)) return fail("test player is a member of the fixture account");
+        GameType mode = player.gameMode.getGameModeForPlayer();
+        boolean existed = manager.userExists(uuid);
+        //if (!existed) manager.addUser(new User(uuid, player.getGameProfile().getName())); // mc<=1.21.8
+        if (!existed) manager.addUser(new User(uuid, player.getGameProfile().name())); // mc>=1.21.9
+        boolean admin = manager.isBanksystemAdmin(uuid);
+        try {
+            manager.setBanksystemAdminMode(uuid, true);
+            player.setGameMode(GameType.SURVIVAL);
+            TestResult r = assertEquals("survival, client claims creative", PaymentResult.NO_PERMISSION,
+                    new CardManageRequest().handleOnServer(manageInput(Op.CARD_RESET, true), player).join().result());
+            if (!r.passed()) return r;
+            player.setGameMode(GameType.CREATIVE);
+            return assertEquals("creative, client flag false", PaymentResult.OK,
+                    new CardManageRequest().handleOnServer(manageInput(Op.CARD_RESET, false), player).join().result());
+        } finally {
+            player.setGameMode(mode);
+            manager.setBanksystemAdminMode(uuid, admin);
+            if (!existed) manager.removeUser(uuid);
+        }
     }
 
     // ------------------------------------------------------------------ ledger helpers

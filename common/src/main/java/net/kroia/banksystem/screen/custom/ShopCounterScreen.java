@@ -351,6 +351,7 @@ public class ShopCounterScreen extends BankSystemGuiScreen {
         boolean unlimited = view.cardLimit() == ShopCounterBlockEntity.LIMIT_NONE;
         limitLabel.setText(limited ? t("limit", MoneyFormat.format(view.cardLimit())) : t(unlimited ? "limit_none" : "no_limit"));
         limitLabel.setTextColor(limited || unlimited ? 0xFFFFFFFF : ERROR_COLOR);
+        limitLabel.setEnabled(!view.cardName().isEmpty()); // no card data (not a user of the card): nothing to say about its limit
         usageBar.setEnabled(limited);
         usedLabel.setEnabled(limited);
         usageBar.setRatio(limited && view.cardLimit() > 0 && view.cardUsed() >= 0 ? (float) ((double) view.cardUsed() / view.cardLimit()) : 0f);
