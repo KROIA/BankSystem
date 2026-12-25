@@ -52,8 +52,8 @@ import java.util.concurrent.CompletableFuture;
  *       through {@link CardManageRequest}. CARD_CHARGE and CARD_STAMP: only from a trusted
  *       slave (the counter's server code forwards it; payer = the requesting player); a direct client packet is refused,
  *       so a client cannot charge without a counter. A counter on the master calls {@link PaymentService#chargeCard}
- *       directly. CARD_LIST: members of the account or admin (like LIST). CARD_INFO: members, admin, or a player listed
- *       on the card (also through an untrusted slave, reads only).</li>
+ *       directly. CARD_LIST: members of the account or admin (like LIST). CARD_INFO: members of the account or admin;
+ *       being listed on the card is not enough (BS-341). Also through an untrusted slave (reads only).</li>
  * </ul>
  * Field use of {@link Input} per op is documented on {@link Op}.
  */

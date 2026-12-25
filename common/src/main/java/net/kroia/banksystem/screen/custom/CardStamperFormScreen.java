@@ -78,6 +78,7 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
 
     // state
     private final List<BankAccountData> accounts = new ArrayList<>();
+    private boolean accountsLoaded;
     private BankAccountData account;
     private int cardId = 0; // 0 = new card
     private int cardsGen = 0;
@@ -133,6 +134,9 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
 
     // ---- state read by CardStamperScreen ------------------------------------------------------------------------
 
+    /** The account list arrived and holds no account whose cards the player may manage. */
+    public boolean noAccounts() { return accountsLoaded && accounts.isEmpty(); }
+
     public int accountNr() { return account == null ? 0 : account.accountNumber; }
     public String accountName() { return account == null ? "" : account.accountName; }
     /** 0 = a new card; else the loaded existing card. */
@@ -180,6 +184,7 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
 
     private void onAccounts(List<BankAccountData> list) {
         if (!open || list == null) return;
+        accountsLoaded = true;
         accounts.clear();
         UUID me = getThisPlayerUUID();
         for (BankAccountData a : list) {

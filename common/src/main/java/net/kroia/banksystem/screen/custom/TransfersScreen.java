@@ -332,8 +332,13 @@ public class TransfersScreen extends BankSystemGuiScreen {
 
     /** Sends one mutation, shows its result and reloads the lists. */
     private void act(PaymentRequest.Input in, String receiver) {
-        BankSystemNetworking.PAYMENT_REQUEST.sendRequestToServer(in).thenAccept(out -> runLater(() -> {
+        BankSystemNetworking.PAYMENT_REQUEST.sendRequestToServer(in).whenComplete((out, ex) -> runLater(() -> {
             if (!open) return;
+            if (ex != null || out == null) { // timeout or lost link: the payment may still have gone through
+                statusLabel.setText(Component.translatable("gui." + BankSystemMod.MOD_ID + ".request.no_answer").getString());
+                statusLabel.setTextColor(ERROR_COLOR);
+                return;
+            }
             showResult(out.result(), receiver, in.amount(), in.item());
             reload();
         }));
