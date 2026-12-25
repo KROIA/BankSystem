@@ -139,7 +139,14 @@ public class CardStamperGuiTests extends TestSuite {
         Gui.waitForScreen(CardStamperFormScreen.class, 20);
         GuiNode box = byId("card_only_listed");
         boolean checked = Gui.onClient(() -> ((net.kroia.modutilities.gui.elements.CheckBox) box.handle()).isChecked());
+        // BS-364: with an empty list such a card can pay nothing, so the form says it; not once the box is unchecked
+        waitFor(n -> "card_empty_hint".equals(n.name()), "hint for the empty limit list");
+        Gui.click(box);
+        Gui.waitTicks(3);
+        boolean hintLeft = !Gui.findAll(n -> "card_empty_hint".equals(n.name())).isEmpty();
+        Gui.click(byId("card_only_listed"));
         Gui.click(byId("card_done"));
+        if (hintLeft) return fail("the hint for the empty limit list stays after unchecking 'only listed items'");
         return assertTrue("'only listed items' is checked for a new card", checked);
     }
 
