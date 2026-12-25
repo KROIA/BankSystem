@@ -143,7 +143,7 @@ public class PayMissedPopupScreen extends BankSystemGuiScreen {
                             payButton.setEnabled(true);
                         }
                         case AsyncCompanyManager.CODE_ACCOUNT_FROZEN -> {
-                            statusLabel.setText(Component.translatable("gui.banksystem.company_account_frozen").getString());
+                            statusLabel.setText(Component.translatable("gui.banksystem.pay_missed_popup.result_account_frozen").getString());
                             statusLabel.setTextColor(COLOR_ERR);
                         }
                         case AsyncCompanyManager.CODE_SHARES_UNDER_REVIEW -> {

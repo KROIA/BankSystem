@@ -88,6 +88,7 @@ public class CompanyManagerTests extends TestSuite {
         addTest("share_excess_refuses_dividend_schedules", this::testShareExcessRefusesDividendSchedules); // BS-241
         addTest("share_acknowledge_rights_and_suggestions", this::testShareAcknowledgeRights);
         addTest("stamper_needs_company_manage", this::testStamperNeedsCompanyManage); // BS-261
+        addTest("stamper_listed_and_unbound_while_unloaded", this::testStamperInUnloadedChunk); // BS-363
         addTest("uninstall_drops_companies_of_previous_world", this::testUninstallDropsCompanies); // BS-275
         // BS-238 — dividends count every share variant
         addTest("dividend_holdings_sum_all_share_variants", this::testDividendHoldingsSumAllVariants);
@@ -791,6 +792,61 @@ public class CompanyManagerTests extends TestSuite {
         } finally {
             if (added) bm.removeUser(admin);
             else bm.setBanksystemAdminMode(admin, false);
+        }
+    }
+
+    /**
+     * BS-363: a bound stamper whose chunk unloads stays in the company's list, and Unbind from the company screen still
+     * clears the block (its chunk is loaded for it). A second stamper leaves the list when its block is removed.
+     */
+    private TestResult testStamperInUnloadedChunk() {
+        BankSystemModBackend.Instances i = BankSystemModBackend.getInstances_forTesting();
+        IServerBankManager bm = i == null || i.SERVER_BANK_MANAGER == null ? null : i.SERVER_BANK_MANAGER.getSync();
+        CompanyManager cm = CompanyManager.get();
+        if (bm == null || cm == null || getServer() == null) return fail("no master bank, company manager or server");
+        net.minecraft.server.level.ServerLevel level = getServer().overworld();
+        net.minecraft.core.BlockPos pos = new net.minecraft.core.BlockPos(40_008, 100, 40_008); // no player near: unloads
+        net.minecraft.world.level.block.state.BlockState block =
+                net.kroia.banksystem.minecraft.block.BankSystemBlocks.SHARE_STAMPER_BLOCK.get().defaultBlockState();
+        UUID founder = UUID.fromString("00000000-0000-0000-0000-0000AAAA0363");
+        boolean added = !bm.userExists(founder);
+        if (added) bm.addUser(new User(founder, "Bs363Founder"));
+        net.kroia.banksystem.api.bankaccount.IServerBankAccount account = bm.createBankAccount("__bs363_stamper");
+        Company c = null;
+        try {
+            if (account == null) return fail("could not create test account");
+            c = cm.createCompany("Bs363Stamper" + account.getAccountNumber(), account.getAccountNumber(), founder, 100L).company;
+            if (c == null) return fail("test company not created");
+            int cid = c.getCompanyId();
+            level.getChunk(pos);
+            level.setBlock(pos, block, 3);
+            ((net.kroia.banksystem.minecraft.entity.custom.ShareStamperBlockEntity) level.getBlockEntity(pos)).bind(cid, founder);
+            long end = System.currentTimeMillis() + 20_000;
+            while (level.isLoaded(pos) && System.currentTimeMillis() < end) {
+                level.getChunkSource().tick(() -> true, false); // the server doesn't tick while a test runs
+                pump(20);
+            }
+            if (level.isLoaded(pos)) return fail("the chunk did not unload");
+            if (!cm.listStampers(cid).contains(pos)) return fail("unloading the chunk removed the stamper from the company's list");
+
+            AsyncCompanyManager.UnbindStamperOutput out = await(AsyncCompanyManager.unbindStamperAsync(cid, pos, founder), 30_000);
+            if (out == null || out.resultCode() != AsyncCompanyManager.CODE_OK) return fail("unbind while unloaded: " + out);
+            level.getChunk(pos);
+            net.kroia.banksystem.minecraft.entity.custom.ShareStamperBlockEntity stamper =
+                    (net.kroia.banksystem.minecraft.entity.custom.ShareStamperBlockEntity) level.getBlockEntity(pos);
+            if (stamper.getBoundCompanyId() >= 0) return fail("the block is still bound to company " + stamper.getBoundCompanyId());
+            if (cm.listStampers(cid).contains(pos)) return fail("still listed after the unbind");
+
+            stamper.bind(cid, founder);
+            level.setBlock(pos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+            if (cm.listStampers(cid).contains(pos)) return fail("still listed after the block was removed");
+            return pass("listed while unloaded, unbound while unloaded, gone after the block was removed");
+        } finally {
+            level.getChunk(pos);
+            level.setBlock(pos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+            if (c != null) cm.deleteCompany(c.getCompanyId());
+            if (account != null) bm.deleteBankAccount(account.getAccountNumber());
+            if (added) bm.removeUser(founder);
         }
     }
 

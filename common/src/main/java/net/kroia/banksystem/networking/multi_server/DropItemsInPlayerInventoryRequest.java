@@ -114,7 +114,7 @@ public class DropItemsInPlayerInventoryRequest extends BankSystemGenericRequest<
         {
             ItemID itemID = entry.getKey();
             long amount = entry.getValue();
-            ItemStack stack = itemID.getStack().copy();
+            ItemStack stack = itemID.getWithdrawalStack();
             if(stack.isEmpty())
             {
                 notDroppedItems.put(itemID, amount);

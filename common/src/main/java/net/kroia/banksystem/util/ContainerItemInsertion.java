@@ -38,7 +38,7 @@ public final class ContainerItemInsertion {
      * container, merging only into component-equal stacks and using empty slots otherwise.
      * <p>
      * The inserted stacks are copies of the ItemID's registered template
-     * ({@link ItemID#getStack()} returns a defensive copy) — third-party constructor hooks
+     * ({@link ItemID#getWithdrawalStack()} returns a defensive copy) — third-party constructor hooks
      * stamp fresh volatile state (e.g. a fresh {@code tfc:food} creation date) onto the
      * copy, exactly like on any other withdrawal.
      *
@@ -52,7 +52,7 @@ public final class ContainerItemInsertion {
     public static long insertWithdrawnItems(@NotNull Container container, @NotNull ItemID itemID, long amount) {
         if (amount <= 0)
             return 0;
-        return insertWithdrawnItems(container, itemID.getStack(), amount);
+        return insertWithdrawnItems(container, itemID.getWithdrawalStack(), amount);
     }
 
     /**

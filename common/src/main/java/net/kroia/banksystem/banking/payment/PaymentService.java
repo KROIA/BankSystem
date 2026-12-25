@@ -38,8 +38,6 @@ public final class PaymentService {
     private static BankSystemModBackend.Instances BACKEND_INSTANCES;
     /** Last tick seen by {@link #tick}; base for new standing orders. */
     private static long lastTick = 0;
-    /** payoutTickCounter restarts at 0 on every start: the next tick re-bases all standing orders. */
-    private static boolean needsRebase = true;
 
     private PaymentService() {}
 
@@ -47,9 +45,8 @@ public final class PaymentService {
         BACKEND_INSTANCES = backend;
     }
 
-    /** Call when the master (re)starts and its tick counter resets to 0. */
+    /** Call when the master (re)starts and its tick counter resets to 0, before the accounts load. */
     public static void onMasterStart() {
-        needsRebase = true;
         lastTick = 0;
     }
 
@@ -372,6 +369,8 @@ public final class PaymentService {
      * items that stay on the card are kept; the period anchor is kept (the reset grid only re-spaces).
      * BS-355: what is already on the card never blocks an edit: listed users who left the account are dropped (cards
      * saved before that was done on leaving), and a limit whose item is no longer allowed stays (it cannot be charged).
+     * BS-361: {@code adminBypass} false (also for delete and reset): a BankSystem admin needs MANAGE like everyone; the
+     * requests allow the bypass in creative only. The overloads without it allow it.
      */
     public static PaymentResult editCard(UUID actor, int accountNr, int cardId, String name, int tint, boolean enabled,
                                          List<UUID> users, List<CardSpec.ItemLimit> limits, long periodMs) {
@@ -380,9 +379,15 @@ public final class PaymentService {
 
     public static PaymentResult editCard(UUID actor, int accountNr, int cardId, String name, int tint, boolean enabled,
                                          List<UUID> users, List<CardSpec.ItemLimit> limits, long periodMs, boolean onlyListed) {
+        return editCard(actor, accountNr, cardId, name, tint, enabled, users, limits, periodMs, onlyListed, true);
+    }
+
+    public static PaymentResult editCard(UUID actor, int accountNr, int cardId, String name, int tint, boolean enabled,
+                                         List<UUID> users, List<CardSpec.ItemLimit> limits, long periodMs, boolean onlyListed,
+                                         boolean adminBypass) {
         ServerBankAccount acc = account(accountNr);
         if (acc == null) return PaymentResult.NO_SENDER_ACCOUNT;
-        if (!canManageCards(actor, acc)) return PaymentResult.NO_PERMISSION;
+        if (!canManageCards(actor, acc, adminBypass)) return PaymentResult.NO_PERMISSION;
         CardSpec spec = acc.getCard(cardId);
         if (spec == null) return PaymentResult.CARD_NOT_FOUND;
         if (users != null) {
@@ -399,17 +404,25 @@ public final class PaymentService {
 
     /** Deleting kills every physical copy (they share the id). Same rights as {@link #createCard}. */
     public static PaymentResult deleteCard(UUID actor, int accountNr, int cardId) {
+        return deleteCard(actor, accountNr, cardId, true);
+    }
+
+    public static PaymentResult deleteCard(UUID actor, int accountNr, int cardId, boolean adminBypass) {
         ServerBankAccount acc = account(accountNr);
         if (acc == null) return PaymentResult.NO_SENDER_ACCOUNT;
-        if (!canManageCards(actor, acc)) return PaymentResult.NO_PERMISSION;
+        if (!canManageCards(actor, acc, adminBypass)) return PaymentResult.NO_PERMISSION;
         return acc.removeCard(cardId) != null ? PaymentResult.OK : PaymentResult.CARD_NOT_FOUND;
     }
 
     /** Sets every used counter of the card to 0 now (the period grid is unchanged). Same rights as {@link #createCard}. */
     public static PaymentResult resetCardUsed(UUID actor, int accountNr, int cardId) {
+        return resetCardUsed(actor, accountNr, cardId, true);
+    }
+
+    public static PaymentResult resetCardUsed(UUID actor, int accountNr, int cardId, boolean adminBypass) {
         ServerBankAccount acc = account(accountNr);
         if (acc == null) return PaymentResult.NO_SENDER_ACCOUNT;
-        if (!canManageCards(actor, acc)) return PaymentResult.NO_PERMISSION;
+        if (!canManageCards(actor, acc, adminBypass)) return PaymentResult.NO_PERMISSION;
         CardSpec spec = acc.getCard(cardId);
         if (spec == null) return PaymentResult.CARD_NOT_FOUND;
         List<CardSpec.ItemLimit> zero = new ArrayList<>();
@@ -432,8 +445,6 @@ public final class PaymentService {
         if (!canManageCards(actor, acc, adminBypass)) return PaymentResult.NO_PERMISSION;
         return acc.getCard(cardId) == null ? PaymentResult.CARD_NOT_FOUND : PaymentResult.OK;
     }
-
-    private static boolean canManageCards(UUID actor, ServerBankAccount acc) { return canManageCards(actor, acc, true); }
 
     private static boolean canManageCards(UUID actor, ServerBankAccount acc, boolean adminBypass) {
         ISyncServerBankManager m = manager();
@@ -475,12 +486,6 @@ public final class PaymentService {
     /** Called from {@code BankSystemModBackend.onServerTick} next to the payout tick (master only). */
     public static void tick(long nowTick) {
         if (BACKEND_INSTANCES == null || BACKEND_INSTANCES.isSlaveServer || manager() == null) return;
-        if (needsRebase) {
-            needsRebase = false;
-            for (ServerBankAccount acc : allAccounts())
-                for (StandingOrder o : acc.getStandingOrders())
-                    acc.replaceStandingOrder(o.withNextRunTick(nowTick + o.intervalTicks())); // like Company.renormalizeSchedulesAfterLoad
-        }
         lastTick = nowTick;
         runDue(nowTick);
     }

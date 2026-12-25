@@ -123,7 +123,7 @@ public class CardStamperScreen extends BankSystemGuiContainerScreen<CardStamperC
         }
         boolean link = form.cardId() != 0;
         stampButton.setLabel(link ? t("stamp_copy") + " #" + form.cardId() : t("stamp_new"));
-        accountLineLabel.setText(form.accountNr() == 0 ? t("no_account") : form.accountName());
+        accountLineLabel.setText(form.accountNr() == 0 ? t(form.noAccounts() ? "no_accounts_short" : "no_account") : form.accountName());
         summaryLabel.setText(form.accountNr() == 0 ? "" : (link ? "#" + form.cardId() + " " : "") + form.cardName());
     }
 

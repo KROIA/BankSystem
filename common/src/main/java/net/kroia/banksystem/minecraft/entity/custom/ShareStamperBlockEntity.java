@@ -704,12 +704,7 @@ public class ShareStamperBlockEntity extends BaseContainerBlockEntity implements
     @Override
     public void setRemoved() {
         currentViewer = null;
-        // Task #51 (v2.1.0) — drop reverse index entry on BE unload/removal (master-only meaningful).
-        if (level != null && !level.isClientSide() && boundCompanyId >= 0) {
-            CompanyManager cm = CompanyManager.get();
-            if (cm != null) cm.unregisterStamper(boundCompanyId, worldPosition, dimensionKey());
-        }
-        super.setRemoved();
+        super.setRemoved(); // also runs on chunk unload: the company's stamper list keeps the entry (BS-363)
     }
 
     @Override
@@ -767,8 +762,13 @@ public class ShareStamperBlockEntity extends BaseContainerBlockEntity implements
     //@Override // mc>=1.21.5
     //public void preRemoveSideEffects(BlockPos pos, BlockState state) { dropContents(); } // mc>=1.21.5
 
+    /** The block is really gone (not just unloaded): drops the items and leaves the company's stamper list. */
     public void dropContents() {
         if (level == null) return;
+        if (!level.isClientSide() && boundCompanyId >= 0) {
+            CompanyManager cm = CompanyManager.get(); // null on slaves
+            if (cm != null) cm.unregisterStamper(boundCompanyId, worldPosition, dimensionKey());
+        }
         Containers.dropContents(level, worldPosition, items);
         // BS-262: an item held back for a pending slave request drops like the slots; the request is dropped with the block
         if (!reserved.isEmpty())
