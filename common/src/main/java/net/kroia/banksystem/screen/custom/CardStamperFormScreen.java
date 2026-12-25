@@ -283,7 +283,7 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
         if (account == null || cardId == 0 || refuseUntrusted()) return;
         PaymentRequest.CardEdit edit = toEdit();
         if (edit == null) return;
-        BankSystemNetworking.PAYMENT_REQUEST.sendRequestToServer(new PaymentRequest.Input(Op.CARD_EDIT, account.accountNumber,
+        BankSystemNetworking.CARD_MANAGE_REQUEST.sendRequestToServer(new PaymentRequest.Input(Op.CARD_EDIT, account.accountNumber,
                         0, cardId, ItemID.INVALID_ID, 0, 0, 0, false, "", 0, 0, edit))
                 .thenAccept(out -> runLater(() -> {
                     if (!open) return;
