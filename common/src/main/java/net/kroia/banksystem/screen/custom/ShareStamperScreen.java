@@ -311,7 +311,8 @@ public class ShareStamperScreen extends BankSystemGuiContainerScreen<ShareStampe
             String name = company == null ? "..." : company.name();
             settingsMenu.companyLabel.setText(Component.translatable(COMPANY_KEY, name).getString());
             settingsMenu.companyLabel.setHoverTooltipSupplier(() -> Component.translatable(TOOLTIP_COMPANY_KEY, name).getString());
-            settingsMenu.supplyLabel.setText(Component.translatable(SUPPLY_KEY,
+            boolean full = menu.getMaxSupply() > 0 && menu.getTotalIssued() >= menu.getMaxSupply();
+            settingsMenu.supplyLabel.setText(Component.translatable(full ? PREFIX + "cap_reached" : SUPPLY_KEY,
                     menu.getTotalIssued(), menu.getMaxSupply()).getString());
         } else {
             settingsMenu.supplyLabel.setText(BIND_PROMPT.getString());

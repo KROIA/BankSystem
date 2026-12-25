@@ -2,6 +2,7 @@ package net.kroia.banksystem.util;
 
 import net.kroia.banksystem.BankSystemMod;
 import net.kroia.banksystem.BankSystemModBackend;
+import net.kroia.banksystem.integration.vinery.VineryWineStages;
 import net.kroia.banksystem.minecraft.component.BankSystemDataComponents;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponentType;
@@ -414,10 +415,22 @@ public final class VolatileItemComponents {
      * back to their prototype value rather than removal-marked, so a normalized stack always
      * compares equal to a normalized default instance — see {@link #resetComponentToPrototype}.
      *
+     * BS-358: Vinery wine is also rounded down to its effect stage, see {@link VineryWineStages}.
+     *
      * @param stack the stack to normalize (not mutated)
      * @return a normalized copy; {@link ItemStack#EMPTY} for empty inputs
      */
     public static @NotNull ItemStack normalize(@NotNull ItemStack stack) {
+        ItemStack copy = normalizeTemplate(stack);
+        VineryWineStages.roundDown(copy);
+        return copy;
+    }
+
+    /**
+     * {@link #normalize} for a template the master already registered. Keeps the brewing day of wine that was banked
+     * per day before BS-358: rounded down, several of those ItemIDs would become the same item on a client or slave.
+     */
+    public static @NotNull ItemStack normalizeTemplate(@NotNull ItemStack stack) {
         if (stack.isEmpty())
             return ItemStack.EMPTY;
         ItemStack copy = stack.copy();
