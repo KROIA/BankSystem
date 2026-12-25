@@ -673,6 +673,7 @@
   "gui.banksystem.pay_missed_popup.cancel": "取消",
   "gui.banksystem.pay_missed_popup.result_invalid": "金额无效。",
   "gui.banksystem.pay_missed_popup.result_insufficient": "资金不足。",
+  "gui.banksystem.pay_missed_popup.result_account_frozen": "公司账户或收款账户已冻结。",
   "gui.banksystem.pay_missed_popup.result_currency_missing": "公司资金不足，无法执行此付款。",
   "gui.banksystem.pay_missed_popup.result_failed": "补付失败。",
   "gui.banksystem.payment_unconfirmed": "银行服务器无响应。付款可能已经完成；再次付款前请先查看历史记录。",

@@ -692,6 +692,7 @@
   "gui.banksystem.pay_missed_popup.cancel": "Cancel",
   "gui.banksystem.pay_missed_popup.result_invalid": "Invalid amount.",
   "gui.banksystem.pay_missed_popup.result_insufficient": "Insufficient funds.",
+  "gui.banksystem.pay_missed_popup.result_account_frozen": "The company account or the receiver's account is frozen.",
   "gui.banksystem.pay_missed_popup.result_currency_missing": "The company has insufficient funds to execute this payment.",
   "gui.banksystem.pay_missed_popup.result_failed": "Catch-up payment failed.",
   "gui.banksystem.payment_unconfirmed": "No answer from the bank server. The payment may still have gone through; check the history before paying again.",

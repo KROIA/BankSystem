@@ -144,15 +144,15 @@ public final class PayoutExecutor {
                         schedule.getTargetUUID(), schedule.getAmount(), status, nowMs));
             }
             if (!oneTime) {
-                if (outcome.reason != null) {
+                if (outcome.reason != null && !outcome.receiverFrozen) {
                     // Spec B.4 — accumulate the missed execution (not for ONE_TIME).
                     cm.recordMissedExecution(company.getCompanyId(), schedule.getScheduleId(),
                             schedule.getAmount());
                 }
                 cm.advanceSchedule(company.getCompanyId(), schedule.getScheduleId(),
                         nowTick + schedule.getIntervalTicks());
-            } else if (outcome.reason == null) {
-                // Feature C — ONE_TIME success: self-delete (also drops its failure state).
+            } else if (outcome.reason == null || outcome.receiverFrozen) {
+                // Feature C — ONE_TIME success (or skipped, BS-362): self-delete (also drops its failure state).
                 cm.deleteSchedule(company.getCompanyId(), schedule.getScheduleId());
             } else {
                 // BS-293: ONE_TIME failure retries with a growing delay instead of every second.
@@ -186,8 +186,16 @@ public final class PayoutExecutor {
         public final String targetPlayerName;
         public final String targetAccountName;
 
+        /** BS-362: the receiver is frozen. The money stays with the company: not counted as missed, not retried. */
+        public final boolean receiverFrozen;
+
         Outcome(@Nullable PayoutFailureReason reason, String targetPlayerName, String targetAccountName) {
+            this(reason, targetPlayerName, targetAccountName, false);
+        }
+
+        Outcome(@Nullable PayoutFailureReason reason, String targetPlayerName, String targetAccountName, boolean receiverFrozen) {
             this.reason = reason;
+            this.receiverFrozen = receiverFrozen;
             this.targetPlayerName = targetPlayerName == null ? "" : targetPlayerName;
             this.targetAccountName = targetAccountName == null ? "" : targetAccountName;
         }
@@ -272,6 +280,8 @@ public final class PayoutExecutor {
         if (sourceAccount == null) return new Outcome(PayoutFailureReason.UNKNOWN, playerName, accountName);
         if (net.kroia.banksystem.banking.ledger.AccountFreeze.isFrozen(company.getBankAccountNr())) // Task #117
             return new Outcome(PayoutFailureReason.ACCOUNT_FROZEN, playerName, accountName);
+        if (net.kroia.banksystem.banking.ledger.AccountFreeze.isFrozen(targetAccount.getAccountNumber())) // BS-362
+            return new Outcome(PayoutFailureReason.ACCOUNT_FROZEN, playerName, accountName, true);
 
         ItemID currency = resolveCurrency(schedule);
         boolean money = schedule.isMoneyCurrency();
@@ -357,6 +367,7 @@ public final class PayoutExecutor {
         short currencyShort = currency.getShort();
         String runRef = UUID.randomUUID().toString(); // BS-233: one ref for every leg of this run
         int paidHolders = 0;
+        int frozenHolders = 0;
         long paidTotal = 0L;
         for (long[] snap : snapshots) {
             int accountNr = (int) snap[0];
@@ -377,6 +388,10 @@ public final class PayoutExecutor {
             }
             IServerBankAccount targetAccount = bm.getBankAccount(accountNr);
             if (targetAccount == null) continue;
+            if (net.kroia.banksystem.banking.ledger.AccountFreeze.isFrozen(accountNr)) { // BS-362: its share stays with the company
+                frozenHolders++;
+                continue;
+            }
             // BUG 4 fix (v2.1.0) — auto-create the holder's item bank on demand so
             // dividend distribution can always deposit to a valid target.
             ISyncServerBank targetBank = targetAccount.getBank(currency);
@@ -408,6 +423,8 @@ public final class PayoutExecutor {
         // Previously every transfer inside the loop could silently skip (rounding
         // to 0, missing target bank, failed transfer) and the schedule still wrote
         // an OK history row while no balance changed anywhere.
+        if (paidHolders == 0 && frozenHolders > 0)
+            return new Outcome(PayoutFailureReason.ACCOUNT_FROZEN, dividendName, "", true);
         if (paidHolders == 0) {
             logWarn("dividend schedule " + schedule.getScheduleId() + " company "
                     + company.logLabel() + ": no holder received a payment (amount="

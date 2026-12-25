@@ -19,12 +19,14 @@ import net.kroia.banksystem.banking.bankaccount.ServerBankAccount;
 import net.kroia.banksystem.banking.bankmanager.ServerBankManager;
 import net.kroia.banksystem.banking.company.Company;
 import net.kroia.banksystem.banking.company.CompanyManager;
+import net.kroia.banksystem.banking.company.PayoutSchedule;
 import net.kroia.banksystem.banking.ledger.AdminAudit;
 import net.kroia.banksystem.banking.ledger.TransactionLedger;
 import net.kroia.banksystem.data.DatabaseManager;
 import net.kroia.banksystem.data.DriverShim;
 import net.kroia.banksystem.data.TransferJournal;
 import net.kroia.banksystem.data.table.TransactionLogManager;
+import net.kroia.banksystem.data.table.record.PayoutHistoryRecord;
 import net.kroia.banksystem.data.table.record.TransactionLogRecord;
 import net.kroia.banksystem.data.table.record.SuspicionFlagRecord;
 import net.kroia.banksystem.banking.ledger.SuspicionChecks;
@@ -118,6 +120,7 @@ public class TransactionLedgerTests extends TestSuite {
         addTest("user_deletion_splits_payout_and_loss", this::userDeletionSplit); // Task #127
         addTest("user_deletion_keeps_company_account", this::userDeletionKeepsCompanyAccount); // Task #127
         addTest("share_balance_admin_edit", this::shareBalanceAdminEdit); // BS-234
+        addTest("frozen_receiver_skipped_by_payouts", this::frozenReceiverSkipped); // BS-362
         addTest("user_deletion_payout_rows_per_transfer", this::userDeletionPayoutLegs); // Task #136
         addTest("user_deletion_unknown_outcome_loss_ref", () -> threw(this::userDeletionUnknownOutcome)); // Task #136
         addTest("user_deletion_unknown_outcome_item_flag", () -> threw(this::userDeletionUnknownOutcomeItem)); // BS-242
@@ -851,6 +854,83 @@ public class TransactionLedgerTests extends TestSuite {
             if (company != null) cm.deleteCompany(company.getCompanyId());
             if (companyNr != ServerBankAccount.INVALID_ACCOUNT_NUMBER) manager.deleteBankAccount(companyNr);
         }
+    }
+
+    /**
+     * BS-362: a frozen account gets neither payouts nor dividends (scheduled and manual). The other holder gets exactly
+     * its own share, the rest stays with the company, and nothing is counted as missed or retried.
+     */
+    private TestResult frozenReceiverSkipped() {
+        if (!ready()) return fail("live setup missing");
+        CompanyManager cm = CompanyManager.get();
+        if (cm == null) return fail("no CompanyManager");
+        int companyNr = newAccount("LedgerTestFreezeCo", PLAYER), openNr = newAccount("LedgerTestFreezeA", PLAYER),
+                frozenNr = newAccount("LedgerTestFreezeB", PLAYER);
+        Company company = null;
+        try {
+            company = cm.createCompany("LedgerTestFreeze" + companyNr, companyNr, null, 100L).company;
+            if (company == null) return fail("company not created");
+            int id = company.getCompanyId();
+            ItemID share = allow(StampedShareItem.ofCompany(BankSystemItems.STAMPED_SHARE.get(), id)), money = MoneyItem.getItemID();
+            for (int i = 0; i < 4; i++) cm.stampShare(id);
+            manager.getBankAccount(openNr).getOrCreateBank(share).deposit(300L); // 3 shares
+            manager.getBankAccount(frozenNr).getOrCreateBank(share).deposit(100L); // 1 share
+            IServerBank own = manager.getBankAccount(companyNr).getOrCreateBank(money), open = manager.getBankAccount(openNr).getOrCreateBank(money),
+                    frozen = manager.getBankAccount(frozenNr).getOrCreateBank(money);
+            own.deposit(10_000L);
+            manager.setAccountFrozen(frozenNr, true, LedgerActor.system());
+
+            long dividend = schedule(cm, id, null, 400L, PayoutSchedule.NO_TARGET_ACCOUNT, PayoutSchedule.Mode.DIVIDEND);
+            List<PayoutHistoryRecord> history = runDue(cm, company);
+            if (open.getBalance() != 300L || frozen.getBalance() != 0L || own.getBalance() != 9_700L)
+                return fail("scheduled dividend: open " + open.getBalance() + ", frozen " + frozen.getBalance() + ", company " + own.getBalance());
+            if (history.size() != 1 || history.get(0).status() != PayoutHistoryRecord.Status.OK) return fail("scheduled dividend history " + history);
+
+            var manual = new net.kroia.banksystem.banking.share.DividendPayer(BankSystemModBackend.getInstances_forTesting())
+                    .payDividend(id, 50L, false, null, PayoutSchedule.MONEY_CURRENCY);
+            if (manual.totalPaid() != 150L || manual.holderCount() != 1 || open.getBalance() != 450L || frozen.getBalance() != 0L)
+                return fail("manual dividend: " + manual + ", open " + open.getBalance() + ", frozen " + frozen.getBalance());
+
+            manager.setAccountFrozen(openNr, true, LedgerActor.system());
+            history = runDue(cm, company);
+            if (own.getBalance() != 9_550L || company.findSchedule(dividend).getMissedCount() != 0
+                    || history.size() != 1 || history.get(0).status() != PayoutHistoryRecord.Status.ACCOUNT_FROZEN)
+                return fail("dividend with only frozen holders: company " + own.getBalance() + ", missed "
+                        + company.findSchedule(dividend).getMissedCount() + ", " + history);
+            cm.deleteSchedule(id, dividend);
+
+            long fixed = schedule(cm, id, PLAYER, 100L, frozenNr, PayoutSchedule.Mode.FIXED_PAYOUT);
+            long once = schedule(cm, id, PLAYER, 100L, frozenNr, PayoutSchedule.Mode.ONE_TIME);
+            history = runDue(cm, company);
+            if (frozen.getBalance() != 0L || own.getBalance() != 9_550L) return fail("payout reached the frozen account");
+            if (history.size() != 2 || history.stream().anyMatch(h -> h.status() != PayoutHistoryRecord.Status.ACCOUNT_FROZEN))
+                return fail("payout history " + history);
+            if (company.findSchedule(fixed) == null || company.findSchedule(fixed).getMissedCount() != 0)
+                return fail("the skipped payout counts as missed");
+            if (company.findSchedule(once) != null) return fail("the skipped one-time payout is retried");
+
+            manager.setAccountFrozen(frozenNr, false, LedgerActor.system());
+            runDue(cm, company);
+            if (frozen.getBalance() != 100L) return fail("after unfreezing: " + frozen.getBalance() + ", expected one payout of 100");
+            return pass("frozen receiver skipped by payouts and dividends, others unchanged, nothing paid later");
+        } finally {
+            if (company != null) cm.deleteCompany(company.getCompanyId());
+            for (int nr : new int[]{companyNr, openNr, frozenNr})
+                if (nr != ServerBankAccount.INVALID_ACCOUNT_NUMBER) manager.deleteBankAccount(nr);
+        }
+    }
+
+    private static long schedule(CompanyManager cm, int company, UUID target, long amount, int account, PayoutSchedule.Mode mode) {
+        return cm.createSchedule(company, target, amount, 1_000_000L, 0L, ADMIN, account, "", "", mode,
+                PayoutSchedule.MONEY_CURRENCY).schedule.getScheduleId();
+    }
+
+    /** Makes every schedule of the company due and runs it; returns the history rows. */
+    private List<PayoutHistoryRecord> runDue(CompanyManager cm, Company company) {
+        company.getPayoutSchedules().forEach(s -> cm.advanceSchedule(company.getCompanyId(), s.getScheduleId(), 0L));
+        List<PayoutHistoryRecord> history = new ArrayList<>();
+        net.kroia.banksystem.banking.company.PayoutExecutor.runDue(cm, company, manager, 0L, 1L, history, new ArrayList<>(), new ArrayList<>());
+        return history;
     }
 
     private void editShare(int account, ItemID share, long balance, int choice) {

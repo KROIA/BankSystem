@@ -673,6 +673,7 @@
   "gui.banksystem.pay_missed_popup.cancel": "Abbrechen",
   "gui.banksystem.pay_missed_popup.result_invalid": "Ungültiger Betrag.",
   "gui.banksystem.pay_missed_popup.result_insufficient": "Unzureichende Deckung.",
+  "gui.banksystem.pay_missed_popup.result_account_frozen": "S Firmekonto oder s Konto vom Empfänger isch gsperrt.",
   "gui.banksystem.pay_missed_popup.result_currency_missing": "De Firma het nöd gnug Mittel, um die Zahlig uuszfüehre.",
   "gui.banksystem.pay_missed_popup.result_failed": "Nachzahlung fehlgeschlagen.",
   "gui.banksystem.payment_unconfirmed": "Kei Antwort vom Bankserver. D Zahlig isch villicht glich dure; lueg zersch in Verlauf, bevor du nomal zahlsch.",
