@@ -47,11 +47,13 @@ import java.util.concurrent.CompletableFuture;
  *   <li>RESOLVE, RESOLVE_PLAYER, LIST_COMPANIES, SEARCH_ACCOUNTS (BS-340): refused from an untrusted slave (they would let it scan the
  *       account space); otherwise open to every player. They return only account number + name.</li>
  *   <li>BS-330 card ops. CARD_CREATE, CARD_EDIT, CARD_DELETE, CARD_RESET: mutations as above (untrusted slave refused;
- *       MANAGE on the account or BankSystem admin, checked in {@link PaymentService}). CARD_CHARGE and CARD_STAMP: only from a trusted
+ *       MANAGE on the account, checked in {@link PaymentService}). No admin bypass here (BS-361): on a slave a client's
+ *       packet reaches the master unread, so the player's game mode is unknown. Admins in creative edit, delete and reset
+ *       through {@link CardManageRequest}. CARD_CHARGE and CARD_STAMP: only from a trusted
  *       slave (the counter's server code forwards it; payer = the requesting player); a direct client packet is refused,
  *       so a client cannot charge without a counter. A counter on the master calls {@link PaymentService#chargeCard}
- *       directly. CARD_LIST: members of the account or admin (like LIST). CARD_INFO: members, admin, or a player listed
- *       on the card (also through an untrusted slave, reads only).</li>
+ *       directly. CARD_LIST: members of the account or admin (like LIST). CARD_INFO: members of the account or admin;
+ *       being listed on the card is not enough (BS-341). Also through an untrusted slave (reads only).</li>
  * </ul>
  * Field use of {@link Input} per op is documented on {@link Op}.
  */
@@ -101,13 +103,13 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
         CARD_INFO,
         /** BS-330. accountNr. Fills cards with every card of the account. */
         CARD_LIST,
-        /** BS-330. accountNr, card = settings (cardId ignored). Output.id = new card id. */
+        /** BS-330. accountNr, card = settings (cardId ignored). Output.id = new card id. Needs MANAGE. */
         CARD_CREATE,
-        /** BS-330. accountNr, id = card id, card = new settings (used counters of kept items stay). */
+        /** BS-330. accountNr, id = card id, card = new settings (used counters of kept items stay). Needs MANAGE. */
         CARD_EDIT,
-        /** BS-330. accountNr, id = card id. Kills every copy. */
+        /** BS-330. accountNr, id = card id. Kills every copy. Needs MANAGE. */
         CARD_DELETE,
-        /** BS-330. accountNr, id = card id. Used counters to 0. */
+        /** BS-330. accountNr, id = card id. Used counters to 0. Needs MANAGE. */
         CARD_RESET,
         /** BS-330. accountNr = card's account, id = card id, targetNr = receiver, item, amount, text = ledger detail. Trusted slave only. */
         CARD_CHARGE,
@@ -453,19 +455,11 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
                 CardEdit c = in.card();
                 if (c == null) return Output.of(PaymentResult.CARD_INVALID);
                 PaymentService.CardCreated r = PaymentService.createCard(actor, from, c.name(), c.tint(), c.users(),
-                        c.limits(), c.periodMs(), c.onlyListed());
+                        c.limits(), c.periodMs(), c.onlyListed(), false);
                 return new Output(r.result(), r.cardId(), false, List.of(), List.of(), List.of(), List.of(), List.of(), false);
             }
-            case CARD_EDIT: {
-                CardEdit c = in.card();
-                if (c == null) return Output.of(PaymentResult.CARD_INVALID);
-                return Output.of(PaymentService.editCard(actor, from, (int) in.id(), c.name(), c.tint(), c.enabled(),
-                        c.users(), c.limits(), c.periodMs(), c.onlyListed()));
-            }
-            case CARD_DELETE:
-                return Output.of(PaymentService.deleteCard(actor, from, (int) in.id()));
-            case CARD_RESET:
-                return Output.of(PaymentService.resetCardUsed(actor, from, (int) in.id()));
+            case CARD_EDIT, CARD_DELETE, CARD_RESET:
+                return cardOp(in, actor, false);
             case CARD_STAMP: {
                 int cardId = (int) in.id();
                 if (cardId != 0) {
@@ -483,6 +477,25 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
                         item, in.amount(), in.text() == null ? null : in.text().substring(0, Math.min(in.text().length(), 64))));
             default:
                 return Output.of(PaymentResult.FAILED);
+        }
+    }
+
+    /** CARD_EDIT / CARD_DELETE / CARD_RESET, shared with {@link CardManageRequest}. */
+    static Output cardOp(Input in, UUID actor, boolean adminBypass) {
+        int from = in.accountNr(), cardId = (int) in.id();
+        switch (in.op()) {
+            case CARD_EDIT: {
+                CardEdit c = in.card();
+                if (c == null) return Output.of(PaymentResult.CARD_INVALID);
+                return Output.of(PaymentService.editCard(actor, from, cardId, c.name(), c.tint(), c.enabled(),
+                        c.users(), c.limits(), c.periodMs(), c.onlyListed(), adminBypass));
+            }
+            case CARD_DELETE:
+                return Output.of(PaymentService.deleteCard(actor, from, cardId, adminBypass));
+            case CARD_RESET:
+                return Output.of(PaymentService.resetCardUsed(actor, from, cardId, adminBypass));
+            default:
+                return Output.of(PaymentResult.NO_PERMISSION);
         }
     }
 

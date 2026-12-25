@@ -1758,7 +1758,7 @@ public class ItemIDManager implements ServerSaveable {
             // Re-normalize after network decode: stack construction during decode can
             // re-attach volatile components (e.g. TFC stamps a fresh creation date onto
             // any food stack built from the network stream).
-            ItemStack cpy = VolatileItemComponents.normalize(itemStack);
+            ItemStack cpy = VolatileItemComponents.normalizeTemplate(itemStack);
             cpy.setCount(1);
             String name = ItemUtilities.getItemIDStr(cpy.getItem());
             entry.getKey().setNameCache_internal(name);
