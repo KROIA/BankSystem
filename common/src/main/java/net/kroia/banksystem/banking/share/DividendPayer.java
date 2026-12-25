@@ -171,6 +171,7 @@ public final class DividendPayer implements IDividendPayer {
             }
             IServerBankAccount targetAccount = bm.getBankAccount(snap.accountNr);
             if (targetAccount == null) continue;
+            if (net.kroia.banksystem.banking.ledger.AccountFreeze.isFrozen(snap.accountNr)) continue; // BS-362: its share stays with the company
             ISyncServerBank targetBank = targetAccount.getBank(payoutId);
             if (targetBank == null) {
                 targetBank = targetAccount.getOrCreateBank(payoutId);

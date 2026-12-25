@@ -549,46 +549,48 @@ public class ShopCounterBlockEntity extends BlockEntity {
                         ? CompletableFuture.completedFuture("") : a.getAccountNameAsync())
                     .exceptionally(e -> "");
         boolean cust = screen == Screen.CUSTOMER && ref != null;
-        CompletableFuture<long[]> info = cust ? customerInfo(viewer, ref, pay) : CompletableFuture.completedFuture(new long[]{-1, -1, -1});
-        CompletableFuture<String> card = cust ? cardName(viewer, ref) : CompletableFuture.completedFuture("");
-        return name.thenCombine(info, (n, c) -> new Object[]{n, c}).thenCombine(card, (nc, cn) -> {
-            long[] c = (long[]) nc[1];
-            return new ShopCounterViewPacket.View(pos, screen, ownerView, cfg, st, amt, pay, isDefault, target, (String) nc[0], ws,
-                    result, c[0], c[1], c[2], cn);
-        });
-    }
-
-    /** {balance of the card's account, card limit, used} for {@code pay}; -1 where unknown. */
-    private CompletableFuture<long[]> customerInfo(UUID viewer, CardRef ref, ItemID pay) {
-        CompletableFuture<Long> balance = asyncManager().getBankAccountAsync(ref.accountNr()).thenCompose(a -> a == null
-                ? CompletableFuture.completedFuture(-1L)
-                : a.getBankAsync(pay).thenCompose(b -> b == null ? CompletableFuture.completedFuture(0L) : b.getBalanceAsync()))
-                .exceptionally(e -> -1L);
-        return balance.thenCombine(cardLimit(viewer, ref, pay), (b, l) -> new long[]{b, l[0], l[1]});
+        CompletableFuture<CustomerInfo> info = cust ? customerInfo(viewer, ref, pay) : CompletableFuture.completedFuture(CustomerInfo.HIDDEN);
+        return name.thenCombine(info, (n, c) -> new ShopCounterViewPacket.View(pos, screen, ownerView, cfg, st, amt, pay,
+                isDefault, target, n, ws, result, c.balance(), c.limit(), c.used(), c.cardName()));
     }
 
     /** cardLimit of the view: the card pays this item without a limit (not {@code onlyListed}). */
     public static final long LIMIT_NONE = -2;
 
-    private CompletableFuture<long[]> cardLimit(UUID viewer, CardRef ref, ItemID pay) {
+    /** What the customer sees of his card and its account for the payment item; -1 / "" = not shown. */
+    private record CustomerInfo(long balance, long limit, long used, String cardName) {
+        static final CustomerInfo HIDDEN = new CustomerInfo(-1, -1, -1, "");
+    }
+
+    /**
+     * BS-359: only a player who may use the card sees its data: listed on it and still a member of the account. Anyone
+     * else (a found or stolen card) gets {@link CustomerInfo#HIDDEN}.
+     */
+    private CompletableFuture<CustomerInfo> customerInfo(UUID viewer, CardRef ref, ItemID pay) {
         if (BACKEND_INSTANCES == null || !BACKEND_INSTANCES.isSlaveServer) {
-            CardSpec spec = localCard(ref);
-            CardSpec.ItemLimit l = spec == null ? null : spec.resetIfDue(PaymentService.now()).getLimit(pay);
-            return CompletableFuture.completedFuture(l != null ? new long[]{l.limit(), l.used()}
-                    : spec != null && !spec.onlyListed() ? new long[]{LIMIT_NONE, LIMIT_NONE} : new long[]{-1, -1});
+            ServerBankAccount acc = localAccount(ref);
+            CardSpec spec = acc == null ? null : acc.getCard(ref.cardId());
+            if (spec == null || !spec.users().contains(viewer) || !acc.hasUser(viewer))
+                return CompletableFuture.completedFuture(CustomerInfo.HIDDEN);
+            CardSpec.ItemLimit l = spec.resetIfDue(PaymentService.now()).getLimit(pay);
+            long none = spec.onlyListed() ? -1 : LIMIT_NONE;
+            return balance(ref, pay).thenApply(b -> new CustomerInfo(b, l == null ? none : l.limit(), l == null ? none : l.used(), spec.name()));
         }
-        return cardView(viewer, ref).thenApply(v -> {
-            if (v != null) for (PaymentRequest.CardLimitView l : v.limits()) if (l.item().equals(pay)) return new long[]{l.limit(), l.used()};
-            return v != null && !v.onlyListed() ? new long[]{LIMIT_NONE, LIMIT_NONE} : new long[]{-1, -1};
+        return cardView(viewer, ref).thenCompose(v -> { // the master checks the membership
+            if (v == null || v.users().stream().noneMatch(u -> viewer.equals(u.uuid())))
+                return CompletableFuture.completedFuture(CustomerInfo.HIDDEN);
+            PaymentRequest.CardLimitView l = v.limits().stream().filter(x -> x.item().equals(pay)).findFirst().orElse(null);
+            long none = v.onlyListed() ? -1 : LIMIT_NONE;
+            return balance(ref, pay).thenApply(b -> new CustomerInfo(b, l == null ? none : l.limit(), l == null ? none : l.used(), v.name()));
         });
     }
 
-    private CompletableFuture<String> cardName(UUID viewer, CardRef ref) {
-        if (BACKEND_INSTANCES == null || !BACKEND_INSTANCES.isSlaveServer) {
-            CardSpec spec = localCard(ref);
-            return CompletableFuture.completedFuture(spec == null ? "" : spec.name());
-        }
-        return cardView(viewer, ref).thenApply(v -> v == null ? "" : v.name());
+    /** Balance of the card's account; -1 if it can't be read. */
+    private CompletableFuture<Long> balance(CardRef ref, ItemID pay) {
+        return asyncManager().getBankAccountAsync(ref.accountNr()).thenCompose(a -> a == null
+                ? CompletableFuture.completedFuture(-1L)
+                : a.getBankAsync(pay).thenCompose(b -> b == null ? CompletableFuture.completedFuture(0L) : b.getBalanceAsync()))
+                .exceptionally(e -> -1L);
     }
 
     /** Slave: the card as the master shows it to this player (he is listed on it); null on any failure. */
@@ -603,10 +605,10 @@ public class ShopCounterBlockEntity extends BlockEntity {
         }
     }
 
-    private static @Nullable CardSpec localCard(CardRef ref) {
+    private static @Nullable ServerBankAccount localAccount(CardRef ref) {
         IBankManager bm = BankSystemMod.getAPI().getServerBankManager();
         var sync = bm == null ? null : bm.getSync();
-        return sync != null && sync.getBankAccount(ref.accountNr()) instanceof ServerBankAccount acc ? acc.getCard(ref.cardId()) : null;
+        return sync != null && sync.getBankAccount(ref.accountNr()) instanceof ServerBankAccount acc ? acc : null;
     }
 
     // ------------------------------------------------------------------ helpers

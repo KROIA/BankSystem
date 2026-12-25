@@ -24,13 +24,13 @@ public interface IAsyncBankSystemCommandHandler {
     CompletableFuture<Boolean> banksystem_serverNetworkInfo_async(@NotNull UUID executor);
 
     CompletableFuture<Boolean> money_async(@NotNull UUID executor);
-    CompletableFuture<Boolean> money_add_async(@NotNull UUID executor, float amount);
-    CompletableFuture<Boolean> money_add_user_async(@NotNull UUID executor, String userName, float amount);
-    CompletableFuture<Boolean> money_set_async(@NotNull UUID executor, float amount);
-    CompletableFuture<Boolean> money_set_user_async(@NotNull UUID executor, String userName, float amount);
-    CompletableFuture<Boolean> money_remove_async(@NotNull UUID executor, float amount);
-    CompletableFuture<Boolean> money_remove_user_async(@NotNull UUID executor, String userName, float amount);
-    CompletableFuture<Boolean> money_send_user_async(@NotNull UUID executor, String toUserName, float amount);
+    CompletableFuture<Boolean> money_add_async(@NotNull UUID executor, double amount);
+    CompletableFuture<Boolean> money_add_user_async(@NotNull UUID executor, String userName, double amount);
+    CompletableFuture<Boolean> money_set_async(@NotNull UUID executor, double amount);
+    CompletableFuture<Boolean> money_set_user_async(@NotNull UUID executor, String userName, double amount);
+    CompletableFuture<Boolean> money_remove_async(@NotNull UUID executor, double amount);
+    CompletableFuture<Boolean> money_remove_user_async(@NotNull UUID executor, String userName, double amount);
+    CompletableFuture<Boolean> money_send_user_async(@NotNull UUID executor, String toUserName, double amount);
     CompletableFuture<Boolean> money_circulation_async(@NotNull UUID executor);
 
 

@@ -194,6 +194,8 @@ public final class PayoutSchedule {
         tag.putLong("amount", amount);
         tag.putLong("intervalTicks", intervalTicks);
         tag.putLong("nextRunTick", nextRunTick);
+        // BS-360: the tick clock restarts with the server, so load() continues with the ticks left
+        tag.putLong("remainingTicks", Math.max(0L, nextRunTick - PayoutExecutor.getLastObservedTick()));
         tag.putBoolean("paused", paused);
         tag.putLong("createdAt", createdAt);
         if (createdBy != null) NbtCompat.putUUID(tag, "createdBy", createdBy);
@@ -214,12 +216,14 @@ public final class PayoutSchedule {
             try { mode = Mode.valueOf(NbtCompat.getString(tag, "mode")); }
             catch (IllegalArgumentException ignored) { /* keep default */ }
         }
+        long interval = NbtCompat.getLong(tag, "intervalTicks");
         return new PayoutSchedule(
                 NbtCompat.getLong(tag, "scheduleId"),
                 NbtCompat.hasUUID(tag, "targetUUID") ? NbtCompat.getUUID(tag, "targetUUID") : null,
                 NbtCompat.getLong(tag, "amount"),
-                NbtCompat.getLong(tag, "intervalTicks"),
-                NbtCompat.getLong(tag, "nextRunTick"),
+                interval,
+                // saves of 2.3 and older have no remaining ticks: one full interval
+                PayoutExecutor.getLastObservedTick() + (tag.contains("remainingTicks") ? NbtCompat.getLong(tag, "remainingTicks") : interval),
                 NbtCompat.getBoolean(tag, "paused"),
                 NbtCompat.getLong(tag, "createdAt"),
                 NbtCompat.hasUUID(tag, "createdBy") ? NbtCompat.getUUID(tag, "createdBy") : null,

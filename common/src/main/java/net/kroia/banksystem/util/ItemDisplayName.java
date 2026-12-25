@@ -1,5 +1,6 @@
 package net.kroia.banksystem.util;
 
+import net.kroia.banksystem.integration.vinery.VineryWineStages;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffectUtil;
@@ -36,11 +37,14 @@ public final class ItemDisplayName {
         if (effects != null)
             return effects;
         String name = stack.getHoverName().getString();
+        String wineStage = wineStage(stack);
+        if (wineStage != null)
+            return name + " (" + wineStage + ")";
         ItemEnchantments enchants = stack.get(DataComponents.ENCHANTMENTS);
         return enchants != null && !enchants.isEmpty() ? name + " (" + formatEnchantments(enchants) + ")" : name;
     }
 
-    /** Enchantments or potion effects only, or {@code null} when the item has none. */
+    /** Enchantments, potion effects or the wine stage only, or {@code null} when the item has none. */
     public static @Nullable String details(ItemStack stack) {
         if (stack == null || stack.isEmpty())
             return null;
@@ -50,7 +54,14 @@ public final class ItemDisplayName {
         ItemEnchantments enchants = stack.get(DataComponents.ENCHANTMENTS);
         if (enchants != null && !enchants.isEmpty())
             return formatEnchantments(enchants);
-        return potionEffects(stack);
+        String effects = potionEffects(stack);
+        return effects != null ? effects : wineStage(stack);
+    }
+
+    /** BS-358: the stage of banked Vinery wine, {@code null} for anything else. */
+    private static @Nullable String wineStage(ItemStack stack) {
+        int stage = VineryWineStages.stage(stack);
+        return stage == 0 ? null : Component.translatable("item_name.banksystem.wine_stage", stage).getString();
     }
 
     private static @Nullable String potionEffects(ItemStack stack) {

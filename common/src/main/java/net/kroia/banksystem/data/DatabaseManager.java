@@ -345,7 +345,7 @@ public class DatabaseManager {
             if (c != null && !c.isClosed()) {
                 c.commit();
                 c.close();
-                getLogger().debug("Database connection closed");
+                if (BACKEND_INSTANCES != null) getLogger().debug("Database connection closed"); // unset: offline JUnit
             }
         } catch (SQLException e) {
             logError("Failed to close database connection: " + e.getMessage());
