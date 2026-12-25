@@ -1,6 +1,7 @@
 package net.kroia.banksystem.util;
 
 import net.kroia.modutilities.NbtCompat;
+import net.kroia.banksystem.integration.vinery.VineryWineStages;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.kroia.banksystem.BankSystemModBackend;
@@ -218,6 +219,14 @@ public class ItemID implements ServerSaveable {
      */
     public @NotNull ItemStack getStack() {
         return ItemIDManager.getItemStack(this);
+    }
+
+    /**
+     * The stack to hand out when an item of this ItemID leaves the bank: {@link #getStack()}, with banked Vinery wine
+     * turned back into a bottle that ages (BS-358). Use this wherever items become physical.
+     */
+    public @NotNull ItemStack getWithdrawalStack() {
+        return VineryWineStages.forWithdrawal(getStack());
     }
 
     /**

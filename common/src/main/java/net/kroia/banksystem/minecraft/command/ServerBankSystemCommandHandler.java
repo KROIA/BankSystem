@@ -369,12 +369,12 @@ public class ServerBankSystemCommandHandler implements IServerBankSystemCommandH
 
 
     @Override
-    public boolean money_add(@NotNull UUID executor, float amount) {
+    public boolean money_add(@NotNull UUID executor, double amount) {
         String userName = tryGetPlayerName(executor);
         return money_add_user(executor, userName, amount);
     }
     @Override
-    public CompletableFuture<Boolean> money_add_async(@NotNull UUID executor, float amount) {
+    public CompletableFuture<Boolean> money_add_async(@NotNull UUID executor, double amount) {
         return ServerThread.call(() -> {
             return CompletableFuture.completedFuture(money_add(executor, amount));
         });
@@ -385,7 +385,7 @@ public class ServerBankSystemCommandHandler implements IServerBankSystemCommandH
 
 
     @Override
-    public boolean money_add_user(@NotNull UUID executor, String userName, float amount) {
+    public boolean money_add_user(@NotNull UUID executor, String userName, double amount) {
         if(!isPlayerAdmin(executor))
             return false;
         ISyncServerBankManager bankManager = BACKEND_INSTANCES.SERVER_BANK_MANAGER.getSync();
@@ -412,7 +412,7 @@ public class ServerBankSystemCommandHandler implements IServerBankSystemCommandH
         return true;
     }
     @Override
-    public CompletableFuture<Boolean> money_add_user_async(@NotNull UUID executor, String userName, float amount) {
+    public CompletableFuture<Boolean> money_add_user_async(@NotNull UUID executor, String userName, double amount) {
         return ServerThread.call(() -> {
             return CompletableFuture.completedFuture(money_add_user(executor, userName, amount));
         });
@@ -423,11 +423,11 @@ public class ServerBankSystemCommandHandler implements IServerBankSystemCommandH
 
 
     @Override
-    public boolean money_set(@NotNull UUID executor, float amount) {
+    public boolean money_set(@NotNull UUID executor, double amount) {
         return money_set_user(executor, tryGetPlayerName(executor), amount);
     }
     @Override
-    public CompletableFuture<Boolean> money_set_async(@NotNull UUID executor, float amount) {
+    public CompletableFuture<Boolean> money_set_async(@NotNull UUID executor, double amount) {
         return ServerThread.call(() -> {
             return CompletableFuture.completedFuture(money_set(executor, amount));
         });
@@ -438,7 +438,7 @@ public class ServerBankSystemCommandHandler implements IServerBankSystemCommandH
 
 
     @Override
-    public boolean money_set_user(@NotNull UUID executor, String userName, float amount) {
+    public boolean money_set_user(@NotNull UUID executor, String userName, double amount) {
         if(!isPlayerAdmin(executor))
             return false;
         ISyncServerBankManager bankManager = BACKEND_INSTANCES.SERVER_BANK_MANAGER.getSync();
@@ -465,7 +465,7 @@ public class ServerBankSystemCommandHandler implements IServerBankSystemCommandH
         return true;
     }
     @Override
-    public CompletableFuture<Boolean> money_set_user_async(@NotNull UUID executor, String userName, float amount) {
+    public CompletableFuture<Boolean> money_set_user_async(@NotNull UUID executor, String userName, double amount) {
         return ServerThread.call(() -> {
             return CompletableFuture.completedFuture(money_set_user(executor, userName, amount));
         });
@@ -475,11 +475,11 @@ public class ServerBankSystemCommandHandler implements IServerBankSystemCommandH
 
 
     @Override
-    public boolean money_remove(@NotNull UUID executor, float amount) {
+    public boolean money_remove(@NotNull UUID executor, double amount) {
         return money_remove_user(executor, tryGetPlayerName(executor), amount);
     }
     @Override
-    public CompletableFuture<Boolean> money_remove_async(@NotNull UUID executor, float amount) {
+    public CompletableFuture<Boolean> money_remove_async(@NotNull UUID executor, double amount) {
         return ServerThread.call(() -> {
             return CompletableFuture.completedFuture(money_remove(executor, amount));
         });
@@ -490,7 +490,7 @@ public class ServerBankSystemCommandHandler implements IServerBankSystemCommandH
 
 
     @Override
-    public boolean money_remove_user(@NotNull UUID executor, String userName, float amount) {
+    public boolean money_remove_user(@NotNull UUID executor, String userName, double amount) {
         if(!isPlayerAdmin(executor))
             return false;
         ISyncServerBankManager bankManager = BACKEND_INSTANCES.SERVER_BANK_MANAGER.getSync();
@@ -512,7 +512,7 @@ public class ServerBankSystemCommandHandler implements IServerBankSystemCommandH
         return true;
     }
     @Override
-    public CompletableFuture<Boolean> money_remove_user_async(@NotNull UUID executor, String userName, float amount) {
+    public CompletableFuture<Boolean> money_remove_user_async(@NotNull UUID executor, String userName, double amount) {
         return ServerThread.call(() -> {
             return CompletableFuture.completedFuture(money_remove_user(executor, userName, amount));
         });
@@ -523,7 +523,7 @@ public class ServerBankSystemCommandHandler implements IServerBankSystemCommandH
 
 
     @Override
-    public boolean money_send_user(@NotNull UUID executor, String toUserName, float amount) {
+    public boolean money_send_user(@NotNull UUID executor, String toUserName, double amount) {
         String fromUserName = tryGetPlayerName(executor);
         ISyncServerBankManager bankManager = BACKEND_INSTANCES.SERVER_BANK_MANAGER.getSync();
         ISyncServerBank fromBank = bankManager.getOrCreatePersonalBank(fromUserName, MoneyItem.getItemID());
@@ -569,7 +569,7 @@ public class ServerBankSystemCommandHandler implements IServerBankSystemCommandH
         }
     }
     @Override
-    public CompletableFuture<Boolean> money_send_user_async(@NotNull UUID executor, String toUserName, float amount) {
+    public CompletableFuture<Boolean> money_send_user_async(@NotNull UUID executor, String toUserName, double amount) {
         return ServerThread.call(() -> {
             return CompletableFuture.completedFuture(money_send_user(executor, toUserName, amount));
         });

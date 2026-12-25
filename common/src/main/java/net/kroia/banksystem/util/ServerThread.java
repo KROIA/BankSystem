@@ -19,7 +19,7 @@ public final class ServerThread {
      * scope along, so the rows it writes keep who did it and where.
      */
     public static <T> CompletableFuture<T> call(Supplier<CompletableFuture<T>> work) {
-        MinecraftServer server = UtilitiesPlatform.getServer();
+        MinecraftServer server = UtilitiesPlatform.isPlatformSet() ? UtilitiesPlatform.getServer() : null; // unset: offline JUnit
         if (server == null || server.isSameThread())
             return work.get();
         LedgerActor actor = TransactionLedger.currentActor();
