@@ -78,6 +78,7 @@ public class ShopCounterTests extends TestSuite {
     public void registerTests() {
         addTest("state_machine_cancel_keeps_amount", this::stateMachine);
         addTest("card_charge_happy_path", this::happyPath);
+        addTest("card_data_only_for_card_users", this::cardDataOnlyForUsers); // BS-359
         addTest("config_mode_blocks_customer_and_payments", this::configMode);
         addTest("session_locks", this::sessionLocks);
         addTest("charge_refusals_limit_frozen_wrong_card_not_user", this::refusals);
@@ -275,6 +276,33 @@ public class ShopCounterTests extends TestSuite {
                 ? ShopCounterBlockEntity.Screen.CUSTOMER : ShopCounterBlockEntity.Screen.CHECKOUT;
         for (int i = views.size() - 1; i >= 0; i--) if (views.get(i).screen() == want) return views.get(i);
         return null;
+    }
+
+    /** BS-359: the card's user sees balance, name and limit; a holder who is not listed sees none. */
+    private TestResult cardDataOnlyForUsers() {
+        if (manager == null) return skip("needs the master");
+        if (!ready()) return fail("fixture");
+        TestResult r = ok("CAROL opens", be.openCustomer(CAROL, ref()));
+        if (!r.passed()) return r;
+        ShopCounterViewPacket.View v = last(CAROL);
+        if (v == null) return fail("no view for CAROL");
+        r = assertEquals("user: balance, name, limit", "10000 shopper 1000", v.balance() + " " + v.cardName() + " " + v.cardLimit());
+        if (!r.passed()) return r;
+        be.close(CAROL);
+        r = holderSeesNothing("not listed, not a member");
+        if (!r.passed()) return r;
+        cust.addUser(manager.getUserByUUID(DAVE), BankPermission.getAllPermissions());
+        return holderSeesNothing("a member who is not listed on the card");
+    }
+
+    private TestResult holderSeesNothing(String what) {
+        views.clear();
+        TestResult r = ok("DAVE opens", be.openCustomer(DAVE, ref()));
+        if (!r.passed()) return r;
+        ShopCounterViewPacket.View v = last(DAVE);
+        be.close(DAVE);
+        if (v == null) return fail("no view for DAVE");
+        return assertEquals(what, "-1 '' -1 -1", v.balance() + " '" + v.cardName() + "' " + v.cardLimit() + " " + v.cardUsed());
     }
 
     private TestResult configMode() {

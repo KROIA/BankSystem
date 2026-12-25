@@ -239,6 +239,7 @@ public class BankSystemModBackend implements BankSystemAPI {
         INSTANCES.BANK_ACCOUNT_BINDINGS = new BankAccountBindings();
         BankAccountBindings.setBackend(INSTANCES);
         VolatileItemComponents.setBackend(INSTANCES);
+        net.kroia.banksystem.integration.vinery.VineryWineStages.setBackend(INSTANCES); // BS-358
         AdminFlagSync.setBackend(INSTANCES);
         MultiServerUtils.setBackend(INSTANCES);
         BankSystemDataHandler.setBackend(INSTANCES);
@@ -504,7 +505,8 @@ public class BankSystemModBackend implements BankSystemAPI {
             snapshotTickCounter = 0;
             retentionSweepTickCounter = 0;
             payoutTickCounter = 0;
-            net.kroia.banksystem.banking.payment.PaymentService.onMasterStart(); // BS-329: standing orders re-base to the restarted counter
+            net.kroia.banksystem.banking.payment.PaymentService.onMasterStart(); // BS-329, BS-360: before the load, which continues the countdowns from 0
+            net.kroia.banksystem.banking.company.PayoutExecutor.onMasterStart();
             foreignBindingCheckPending = true;
             DatabaseManager.setBackend(INSTANCES);
             INSTANCES.DATABASE_MANAGER = new DatabaseManager();

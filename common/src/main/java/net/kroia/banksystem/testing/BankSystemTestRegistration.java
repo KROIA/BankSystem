@@ -87,6 +87,7 @@ public class BankSystemTestRegistration {
         TestRegistry.register(new net.kroia.banksystem.testing.tests.ShopCounterTests()); // BS-330 C5
         TestRegistry.register(new ExternalCurrencyBindingTests());
         TestRegistry.register(new NumismaticsAdapterTests());
+        TestRegistry.register(new net.kroia.banksystem.testing.tests.VineryWineStageTests()); // BS-358
         TestRegistry.register(new LightmansCurrencyAdapterTests());
         TestRegistry.register(new BankChangeStreamPublishTests());
         // Task #39 (v2.0.7) — ATM Money Converter tab

@@ -2,7 +2,7 @@ package net.kroia.banksystem.minecraft.command;
 
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.FloatArgumentType;
+import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -414,25 +414,25 @@ public class BankSystemCommandsRegistration {
                             return Command.SINGLE_SUCCESS;
                         })
                         .then(Commands.literal("add")
-                                .then(Commands.argument("amount", FloatArgumentType.floatArg(0, Long.MAX_VALUE))
+                                .then(Commands.argument("amount", DoubleArgumentType.doubleArg(0, Long.MAX_VALUE))
                                         .executes(context -> {
                                             CommandSourceStack source = context.getSource();
                                             ServerPlayer player = source.getPlayerOrException();
 
                                             // Get arguments
-                                            float amount = FloatArgumentType.getFloat(context, "amount");
+                                            double amount = DoubleArgumentType.getDouble(context, "amount");
                                             runAsAdmin(context.getSource(), () -> handler().money_add_async(player.getUUID(), amount));
                                             return Command.SINGLE_SUCCESS;
                                         })) // Add to self
                                 .then(Commands.argument("username", StringArgumentType.string()).suggests((context, builder) -> getPlayerNamesSuggestion(builder))
-                                                .then(Commands.argument("amount", FloatArgumentType.floatArg(0, Long.MAX_VALUE))
+                                                .then(Commands.argument("amount", DoubleArgumentType.doubleArg(0, Long.MAX_VALUE))
                                                         .executes(context -> {
                                                             CommandSourceStack source = context.getSource();
                                                             ServerPlayer player = source.getPlayerOrException();
 
                                                             // Get arguments
                                                             String username = StringArgumentType.getString(context, "username");
-                                                            float amount = FloatArgumentType.getFloat(context, "amount");
+                                                            double amount = DoubleArgumentType.getDouble(context, "amount");
                                                             runAsAdmin(context.getSource(), () -> handler().money_add_user_async(player.getUUID(), username, amount));
                                                             return Command.SINGLE_SUCCESS;
                                                         })
@@ -440,23 +440,23 @@ public class BankSystemCommandsRegistration {
                                 )
                         )
                         .then(Commands.literal("set")
-                                .then(Commands.argument("amount", FloatArgumentType.floatArg(0, Long.MAX_VALUE))
+                                .then(Commands.argument("amount", DoubleArgumentType.doubleArg(0, Long.MAX_VALUE))
                                         .executes(context -> {
                                             ServerPlayer player = context.getSource().getPlayerOrException();
 
                                             // Get arguments
-                                            float amount = FloatArgumentType.getFloat(context, "amount");
+                                            double amount = DoubleArgumentType.getDouble(context, "amount");
                                             runAsAdmin(context.getSource(), () -> handler().money_set_async(player.getUUID(), amount));
                                             return Command.SINGLE_SUCCESS;
                                         })) // Add to self
                                 .then(Commands.argument("username", StringArgumentType.string()).suggests((context, builder) -> getPlayerNamesSuggestion(builder))
-                                                .then(Commands.argument("amount", FloatArgumentType.floatArg(0, Long.MAX_VALUE))
+                                                .then(Commands.argument("amount", DoubleArgumentType.doubleArg(0, Long.MAX_VALUE))
                                                         .executes(context -> {
                                                             ServerPlayer player = context.getSource().getPlayerOrException();
 
                                                             // Get arguments
                                                             String username = StringArgumentType.getString(context, "username");
-                                                            float amount = FloatArgumentType.getFloat(context, "amount");
+                                                            double amount = DoubleArgumentType.getDouble(context, "amount");
 
                                                             runAsAdmin(context.getSource(), () -> handler().money_set_user_async(player.getUUID(), username, amount));
                                                             return Command.SINGLE_SUCCESS;
@@ -465,26 +465,26 @@ public class BankSystemCommandsRegistration {
                                 )
                         )
                         .then(Commands.literal("remove")
-                                .then(Commands.argument("amount", FloatArgumentType.floatArg(0, Long.MAX_VALUE))
+                                .then(Commands.argument("amount", DoubleArgumentType.doubleArg(0, Long.MAX_VALUE))
                                         .executes(context -> {
                                             ServerPlayer player = context.getSource().getPlayerOrException();
 
                                             // Get arguments
-                                            float amount = FloatArgumentType.getFloat(context, "amount");
+                                            double amount = DoubleArgumentType.getDouble(context, "amount");
 
                                             // Execute the command on the server_sender
                                             runAsAdmin(context.getSource(), () -> handler().money_remove_async(player.getUUID(), amount));
                                             return Command.SINGLE_SUCCESS;
                                         })) // Add to self
                                 .then(Commands.argument("username", StringArgumentType.string()).suggests((context, builder) -> getPlayerNamesSuggestion(builder))
-                                                .then(Commands.argument("amount", FloatArgumentType.floatArg(0, Long.MAX_VALUE))
+                                                .then(Commands.argument("amount", DoubleArgumentType.doubleArg(0, Long.MAX_VALUE))
                                                         .executes(context -> {
                                                             CommandSourceStack source = context.getSource();
                                                             ServerPlayer player = source.getPlayerOrException();
 
                                                             // Get arguments
                                                             String username = StringArgumentType.getString(context, "username");
-                                                            float amount = FloatArgumentType.getFloat(context, "amount");
+                                                            double amount = DoubleArgumentType.getDouble(context, "amount");
 
                                                             // Execute the command on the server_sender
                                                             runAsAdmin(context.getSource(), () -> handler().money_remove_user_async(player.getUUID(), username, amount));
@@ -495,14 +495,14 @@ public class BankSystemCommandsRegistration {
                         )
                         .then(Commands.literal("send")
                                 .then(Commands.argument("username", StringArgumentType.string()).suggests((context, builder) -> getPlayerNamesSuggestion(builder))
-                                                .then(Commands.argument("amount", FloatArgumentType.floatArg(0, Long.MAX_VALUE))
+                                                .then(Commands.argument("amount", DoubleArgumentType.doubleArg(0, Long.MAX_VALUE))
                                                         .executes(context -> {
                                                             CommandSourceStack source = context.getSource();
                                                             ServerPlayer player = source.getPlayerOrException();
 
                                                             // Get arguments
                                                             String toPlayer = StringArgumentType.getString(context, "username");
-                                                            float amount = FloatArgumentType.getFloat(context, "amount");
+                                                            double amount = DoubleArgumentType.getDouble(context, "amount");
 
                                                             // Execute the command on the server_sender
                                                             handler().money_send_user_async(player.getUUID(), toPlayer, amount);
