@@ -211,6 +211,7 @@ public class TransfersGuiTests extends TestSuite {
         if (created.srcOrders() != 1) return fail("no standing order created: " + created);
         Gui.click(byText(tr(TRANSFERS + "orders_tab"))); // BS-329: standing orders have their own tab
         waitFor(n -> n.text().contains("(#" + fx.dst() + ")"), "order row"); // listed in the screen
+        if (showsRawItemId()) return fail("the order row shows a raw item ID");
         for (int scale : new int[]{2, 3}) {
             for (net.kroia.testkit.gui.Layout.Problem p : Gui.layoutProblems(1280, 720, scale)) {
                 if (isTransfersNode(p.node()) || isTransfersNode(p.other())) return fail("GUI scale " + scale + ": " + p);
@@ -219,6 +220,11 @@ public class TransfersGuiTests extends TestSuite {
         Gui.click(byText(tr(TRANSFERS + "delete")));
         Output deleted = waitState(o -> o.srcOrders() == 0);
         return assertEquals(0, deleted.srcOrders());
+    }
+
+    /** BS-367: rows name the item ("Dollar"), not its registry ID. */
+    private static boolean showsRawItemId() {
+        return !Gui.findAll(n -> n.visible() && n.text().contains(BankSystemMod.MOD_ID + ":")).isEmpty();
     }
 
     private static boolean isTransfersNode(GuiNode n) {
@@ -271,6 +277,8 @@ public class TransfersGuiTests extends TestSuite {
         // the receiving account accepts it in the Queue tab
         openTransfers(fx.dst());
         Gui.click(byText(tr(TRANSFERS + "tab_queue")));
+        waitFor(n -> n.text().contains("(#" + fx.src() + ")"), "queue row");
+        if (showsRawItemId()) return fail("the queue row shows a raw item ID");
         Gui.click(byText(tr(TRANSFERS + "accept")));
         Output paid = waitState(o -> o.dstQueued() == 0);
         if (paid.dstQueued() != 0 || paid.dstMoney() != 200 || paid.srcLocked() != 0

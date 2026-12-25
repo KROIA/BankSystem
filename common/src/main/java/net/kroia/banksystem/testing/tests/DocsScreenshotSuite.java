@@ -1,5 +1,7 @@
 package net.kroia.banksystem.testing.tests;
 
+import dev.architectury.event.EventResult;
+import dev.architectury.event.events.common.EntityEvent;
 import dev.architectury.platform.Platform;
 import net.kroia.banksystem.BankSystemMod;
 import net.kroia.banksystem.BankSystemModBackend;
@@ -10,6 +12,27 @@ import net.kroia.banksystem.api.ledger.LedgerActor;
 import net.kroia.banksystem.api.ledger.LedgerType;
 import net.kroia.banksystem.banking.BankPermission;
 import net.kroia.banksystem.banking.User;
+import net.kroia.banksystem.banking.bankaccount.ServerBankAccount;
+import net.kroia.banksystem.banking.card.CardSpec;
+import net.kroia.banksystem.banking.company.ShareVisuals;
+import net.kroia.banksystem.banking.payment.PaymentResult;
+import net.kroia.banksystem.banking.payment.PaymentService;
+import net.kroia.banksystem.client.cache.CompanyInfoCache;
+import net.kroia.banksystem.minecraft.block.BankSystemBlocks;
+import net.kroia.banksystem.minecraft.component.CardRef;
+import net.kroia.banksystem.minecraft.entity.custom.CardStamperBlockEntity;
+import net.kroia.banksystem.minecraft.entity.custom.ShopCounterBlockEntity;
+import net.kroia.banksystem.minecraft.item.custom.card.StampedCardItem;
+import net.kroia.banksystem.screen.custom.CardInfoScreen;
+import net.kroia.banksystem.screen.custom.CardSettingsScreen;
+import net.kroia.banksystem.screen.custom.CardStamperFormScreen;
+import net.kroia.banksystem.screen.custom.CardStamperScreen;
+import net.kroia.banksystem.screen.custom.ShopCounterScreen;
+import net.kroia.banksystem.screen.custom.TransfersScreen;
+import net.kroia.modutilities.gui.client.RecipeImageExporter;
+import net.kroia.modutilities.layered.ItemLayer;
+import net.kroia.modutilities.layered.LayeredLook;
+import net.minecraft.network.chat.Component;
 import net.kroia.banksystem.banking.company.AsyncCompanyManager;
 import net.kroia.banksystem.banking.company.Company;
 import net.kroia.banksystem.banking.company.CompanyManager;
@@ -71,6 +94,7 @@ import net.kroia.testkit.gui.Layout;
 import net.kroia.testkit.gui.Screenshots;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
+import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.core.BlockPos;
@@ -78,6 +102,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -95,6 +120,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -109,6 +135,8 @@ import java.util.function.Supplier;
  * (two workers, a daily wage, shares) and "Brindle Timber", a week of balance history, ledger rows, payouts and two
  * suspicion flags, written straight into the databases. The block screens use blocks at a work spot next to the
  * player. The other tests each open one screen and take its picture; a failed shot does not stop the others.
+ * The credit cards, standing orders and queued payments of the BS-365 shots sit on "Farm Co-op" and are made by the
+ * tests that show them, after the older shots; their blocks are placed for one test and removed again.
  * <p>
  * On demand: the shots take minutes and resize the window, so the suite runs only when named with
  * {@code --only banksystem/bs_docs_shots}. Start the client with {@code --client-name Tavrik}: the player name shows
@@ -134,7 +162,8 @@ public class DocsScreenshotSuite extends TestSuite {
     /** Work spot of the block screens: the player stands at (40.5, -60, 40.5) facing east, the blocks two blocks ahead. */
     static final String SPOT = "tp @s 40.5 -60 40.5 -90 0";
     static final BlockPos UPLOAD = new BlockPos(42, -60, 39), DOWNLOAD = new BlockPos(42, -60, 40),
-            TERMINAL = new BlockPos(42, -60, 41), STAMPER = new BlockPos(42, -60, 42);
+            TERMINAL = new BlockPos(42, -60, 41), STAMPER = new BlockPos(42, -60, 42),
+            CARD_STAMPER = new BlockPos(42, -60, 43), COUNTER = new BlockPos(42, -60, 38);
 
     /** Items with a bank in the docs world. */
     private static final List<Item> ITEMS = List.of(Items.IRON_INGOT, Items.DIAMOND, Items.GOLD_INGOT, Items.EMERALD,
@@ -171,6 +200,7 @@ public class DocsScreenshotSuite extends TestSuite {
     @Override
     public void registerTests() {
         addTest("fixture", this::test_fixture);
+        addTest("no_dropped_items_in_pictures", this::test_noDroppedItems);
         addTest("account_management", () -> shot("banksystem/account-management.png", this::accountManagement));
         addTest("account_permissions", () -> shot("banksystem/account-permissions.png", SCENE, this::accountPermissions,
                 DocsScreenshotSuite::visibleControls));
@@ -198,9 +228,17 @@ public class DocsScreenshotSuite extends TestSuite {
             return null;
         }));
         addTest("account_admin_mode", () -> shot("banksystem/account-admin-mode.png", () -> {
+            if (Platform.isModLoaded("stockmarket")) { // its Investments button needs a StockMarket admin
+                Gui.sendCommand("stockmarket op");
+                Gui.waitTicks(20);
+                clearChat();
+            }
             Gui.onClient(() -> BankAccountManagementScreen.openScreen(fixture.savings(), true));
             Gui.waitForScreen(BankAccountManagementScreen.class, 100);
             Gui.waitTicks(DATA_TICKS);
+            // only there with StockMarket loaded and its investments on
+            if (Platform.isModLoaded("stockmarket"))
+                waitText(tr("gui.banksystem.bank_account_management_screen.investments_button"));
             return null;
         }));
         addTest("bank_settings", () -> shot("banksystem/bank-settings.png", this::bankSettings));
@@ -214,6 +252,27 @@ public class DocsScreenshotSuite extends TestSuite {
         addTest("share_items", this::test_shareItems);
         addTest("bank_terminal_deposit", this::test_terminalGif);
         addTest("recipe_images", this::test_recipeImages);
+        // BS-365: cards, shop counter and transfers
+        addTest("card_stamper", this::test_cardStamper);
+        addTest("card_list", () -> shot("banksystem/card-list.png", this::cardList));
+        addTest("card_settings", () -> shot("banksystem/card-settings.png", this::cardSettings));
+        addTest("card_info", () -> shot("banksystem/card-info.png", this::cardInfo));
+        addTest("shop_counter_config", () -> counterShot("banksystem/shop-counter-config.png", this::counterConfig));
+        addTest("shop_counter_checkout", () -> counterShot("banksystem/shop-counter-checkout.png", this::counterCheckout));
+        addTest("shop_counter_customer", () -> counterShot("banksystem/shop-counter-customer.png", this::counterCustomer));
+        addTest("transfers_new", () -> shot("banksystem/transfers-new.png", this::transfersNew));
+        addTest("transfers_orders", () -> shot("banksystem/transfers-orders.png", this::transfersOrders));
+        addTest("transfers_queue", () -> shot("banksystem/transfers-queue.png", this::transfersQueue));
+        // vertical and shapeless recipes drawn like the export does: centred column, one row
+        addTest("recipe_card_stamper", () -> recipeImage("banksystem/recipe-card-stamper.png", new String[]{" P ", " C ", " M "},
+                Map.of('P', "minecraft:piston", 'C', "banksystem:circuit_board", 'M', "banksystem:metal_case_block"),
+                "banksystem:card_stamper", 1));
+        addTest("recipe_shop_counter", () -> recipeImage("banksystem/recipe-shop-counter.png", new String[]{" D ", " C ", " M "},
+                Map.of('D', "banksystem:display", 'C', "banksystem:circuit_board", 'M', "banksystem:metal_case_block"),
+                "banksystem:shop_counter", 1));
+        addTest("recipe_blank_card", () -> recipeImage("banksystem/recipe-blank-card.png", new String[]{"PNC"},
+                Map.of('P', "minecraft:paper", 'N', "minecraft:gold_nugget", 'C', "banksystem:circuit_board"),
+                "banksystem:blank_card", 2));
     }
 
     // ---------------------------------------------------------------- fixture
@@ -628,12 +687,14 @@ public class DocsScreenshotSuite extends TestSuite {
         try {
             String problem = prepare.get();
             if (problem != null) return fail(problem);
+            if (chatOpen()) closeAll(); // a key press in the game window opened it
             // in the world (no screen) the mouse turns the camera: it is left alone there
             boolean screen = Gui.onClient(() -> ClientCompat.screen() != null);
             if (screen) parkMouse();
             List<Layout.Problem> layout = screen ? Gui.layoutProblems() : List.of();
             Rectangle area = crop == null ? null : crop.get();
-            Path path = Screenshots.take(file, scene, area);
+            Path path = withoutDroppedItems(() -> Screenshots.take(file, scene, area));
+            if (chatOpen()) return fail("the chat was opened during the shot (key press in the game window?): " + path);
             if (!Files.isRegularFile(path)) return fail("no screenshot at " + path);
             // layout problems are reported, not failed: the picture is checked by eye (overlapping decorations are normal)
             return pass(path + (area == null ? "" : " cropped to " + area) + "; layout problems " + layout.size()
@@ -643,6 +704,71 @@ public class DocsScreenshotSuite extends TestSuite {
         } finally {
             closeAll();
         }
+    }
+
+    private static boolean chatOpen() {
+        return Gui.onClient(() -> ClientCompat.screen() instanceof ChatScreen);
+    }
+
+    /** While true, no dropped item enters the world (server thread reads it). */
+    private static volatile boolean blockDrops;
+    private static boolean dropsListener;
+
+    /** Runs {@code capture} with no dropped item in the world: removes those lying around, keeps new ones out. */
+    <T> T withoutDroppedItems(Supplier<T> capture) {
+        if (!dropsListener) {
+            dropsListener = true;
+            EntityEvent.ADD.register((entity, level) ->
+                    blockDrops && entity instanceof ItemEntity ? EventResult.interruptFalse() : EventResult.pass());
+        }
+        blockDrops = true;
+        try {
+            clearDroppedItems();
+            return capture.get();
+        } finally {
+            blockDrops = false;
+        }
+    }
+
+    /** One item lies there before a picture, one drops during it: neither may be in the world. Afterwards drops work again. */
+    private TestResult test_noDroppedItems() {
+        if (fixture == null) return skip(String.valueOf(fixtureProblem));
+        if (!dropItem()) return fail("no item to clear: the test drop did not enter the world");
+        long during = withoutDroppedItems(() -> {
+            dropItem();
+            return droppedItems();
+        });
+        boolean after = dropItem();
+        clearDroppedItems();
+        return during == 0 && after && droppedItems() == 0 ? pass("none during the capture")
+                : fail("during the capture: " + during + ", drops work afterwards: " + after + ", left: " + droppedItems());
+    }
+
+    private boolean dropItem() {
+        return onServer(() -> {
+            var level = server().overworld();
+            return level.addFreshEntity(new ItemEntity(level, 44.5, -59, 44.5, new ItemStack(Items.STICK)));
+        });
+    }
+
+    private long droppedItems() {
+        return onServer(() -> {
+            long n = 0;
+            for (var entity : server().overworld().getAllEntities()) if (entity instanceof ItemEntity) n++;
+            return n;
+        });
+    }
+
+    /** Not {@code /kill @e[type=item]}: with nothing to kill it writes an error into the chat. */
+    void clearDroppedItems() {
+        onServer(() -> {
+            List<ItemEntity> items = new ArrayList<>();
+            for (var entity : server().overworld().getAllEntities())
+                if (entity instanceof ItemEntity item) items.add(item);
+            items.forEach(ItemEntity::discard);
+            return null;
+        });
+        Gui.waitTicks(2); // the client removes them
     }
 
     /** Closes the open screen and the parents it returns to. */
@@ -886,16 +1012,34 @@ public class DocsScreenshotSuite extends TestSuite {
     }
 
     private @Nullable String shareStamper() {
+        // the company line shows "..." until the client has the company's info
+        Gui.onClient(() -> CompanyInfoCache.tryLookup(fixture.companyId()));
+        if (!Gui.waitUntil(() -> CompanyInfoCache.has(fixture.companyId()), 200)) return "no company info on the client";
         useBlock(STAMPER, ShareStamperScreen.class);
         return null;
     }
 
+    /** The editor on three layers: set in the client's cache only, so the company's shares keep their look elsewhere. */
     private @Nullable String shareVisuals() {
-        if (!lookUpVisuals(fixture.companyId())) return "no share visuals of " + COMPANY + " on the client";
-        Gui.onClient(() -> ShareLookEditor.open(null, fixture.companyId(), fixture.self()));
-        Gui.waitForScreen(net.kroia.modutilities.layered.client.LayeredLookEditorScreen.class, 100);
-        Gui.waitTicks(DATA_TICKS);
-        return null;
+        int company = fixture.companyId();
+        if (!lookUpVisuals(company)) return "no share visuals of " + COMPANY + " on the client";
+        ShareVisuals saved = Gui.onClient(() -> ShareVisualCache.getVisualsOrPlaceholder(company));
+        LayeredLook look = new LayeredLook(List.of(new ItemLayer("banksystem:mountain", 0xFF5B6770),
+                new ItemLayer("banksystem:pickaxe", 0xFFE8B84A, true, ItemLayer.SLOT_CENTER),
+                new ItemLayer("banksystem:star", 0xFFFFD24A, true, 2)), 0xFFF3E9D2);
+        try {
+            putVisuals(company, new ShareVisuals(look, saved.getDisplayName(), saved.getDescription()));
+            Gui.onClient(() -> ShareLookEditor.open(null, company, fixture.self()));
+            Gui.waitForScreen(net.kroia.modutilities.layered.client.LayeredLookEditorScreen.class, 100);
+            Gui.waitTicks(DATA_TICKS);
+            return null;
+        } finally {
+            putVisuals(company, saved); // the open editor keeps its own copy
+        }
+    }
+
+    private static void putVisuals(int company, ShareVisuals v) {
+        Gui.onClient(() -> ShareVisualCache.put(company, v, ShareVisualCache.getIssued(company), ShareVisualCache.getMax(company)));
     }
 
     /** Asks the master for a company's share visuals; true once the client has them. */
@@ -942,7 +1086,7 @@ public class DocsScreenshotSuite extends TestSuite {
             int scale = 2, margin = 8;
             Rectangle area = new Rectangle((origin[0] - margin) * scale, (origin[1] - margin) * scale,
                     (176 + 2 * margin) * scale, (166 + 2 * margin) * scale);
-            Path path = Screenshots.take("banksystem/share-items.png", SCENE, area);
+            Path path = withoutDroppedItems(() -> Screenshots.take("banksystem/share-items.png", SCENE, area));
             if (!Files.isRegularFile(path)) return fail("no screenshot at " + path);
             return pass(path + " cropped to " + area);
         } catch (RuntimeException e) {
@@ -972,7 +1116,7 @@ public class DocsScreenshotSuite extends TestSuite {
             if (problem != null) return fail(problem);
             useBlock(TERMINAL, BankTerminalScreen.class);
             parkMouse();
-            Path gif = Screenshots.record("banksystem/bank-terminal-deposit.gif", SCENE, () -> {
+            Path gif = withoutDroppedItems(() -> Screenshots.record("banksystem/bank-terminal-deposit.gif", SCENE, () -> {
                 Gui.waitTicks(12);
                 Gui.click("Send items to bank");
                 Gui.waitTicks(45);
@@ -980,7 +1124,7 @@ public class DocsScreenshotSuite extends TestSuite {
                 Gui.waitTicks(15);
                 Gui.click("Receive items from bank");
                 Gui.waitTicks(45);
-            });
+            }));
             if (!Files.isRegularFile(gif)) return fail("no GIF at " + gif);
             return pass(gif + " (" + gif.toFile().length() / 1024 + " KB)");
         } catch (RuntimeException e) {
@@ -990,11 +1134,281 @@ public class DocsScreenshotSuite extends TestSuite {
         }
     }
 
+    // ---------------------------------------------------------------- credit cards (BS-365)
+
+    /** The fixture the cards of {@link #cardIds} were made for. */
+    private static @Nullable Fixture cardFixture;
+    private static int[] cardIds;
+    private static final String CARD_NAME = "Farm supplies";
+    private static final int CARD_TINT = 0x80C71F;
+
+    /** Server thread. */
+    private static ServerBankAccount serverAccount(int number) {
+        return (ServerBankAccount) BankSystemMod.getAPI().getServerBankManager().getSync().getBankAccount(number);
+    }
+
+    /**
+     * Two cards of Farm Co-op, made once: "Farm supplies" (Tavrik and Quenby, limits on money and wheat, 1 day, the
+     * money limit half used) and "Harvest helpers" (Tavrik, one limit, 1 week).
+     */
+    private int[] cards() {
+        if (cardFixture == fixture) return cardIds;
+        Fixture f = fixture;
+        cardIds = onServer(() -> {
+            int first = card(f, CARD_NAME, CARD_TINT, List.of(f.self(), f.quenby()), List.of(
+                    new CardSpec.ItemLimit(f.money(), 500 * scale(), 0L),
+                    new CardSpec.ItemLimit(f.item(Items.WHEAT), 64 * scale(), 0L)), CardSpec.PERIOD_DAY);
+            int second = card(f, "Harvest helpers", 0x3AB3DA, List.of(f.self()),
+                    List.of(new CardSpec.ItemLimit(f.money(), 100 * scale(), 0L)), CardSpec.PERIOD_WEEK);
+            ServerBankAccount farm = serverAccount(f.farm());
+            farm.replaceCard(farm.getCard(first).withUsed(f.money(), 250 * scale()).withUsed(f.item(Items.WHEAT), 16 * scale()));
+            return new int[]{first, second};
+        });
+        cardFixture = f;
+        return cardIds;
+    }
+
+    /** Server thread. */
+    private static int card(Fixture f, String name, int tint, List<UUID> users, List<CardSpec.ItemLimit> limits, long period) {
+        PaymentService.CardCreated out = PaymentService.createCard(f.self(), f.farm(), name, tint, users, limits, period);
+        if (out.result() != PaymentResult.OK) throw new IllegalStateException("card " + name + ": " + out.result());
+        return out.cardId();
+    }
+
+    /** The card stamper with blank cards in its slot, Farm Co-op chosen and the card named. */
+    private TestResult test_cardStamper() {
+        if (fixture == null) return skip(String.valueOf(fixtureProblem));
+        try {
+            return shot("banksystem/card-stamper.png", () -> {
+                String problem = onServer(() -> {
+                    var level = server().overworld();
+                    level.setBlockAndUpdate(CARD_STAMPER, BankSystemBlocks.CARD_STAMPER_BLOCK.get().defaultBlockState());
+                    if (!(level.getBlockEntity(CARD_STAMPER) instanceof CardStamperBlockEntity stamper)) return "no card stamper";
+                    stamper.setItem(CardStamperBlockEntity.SLOT_BLANK, new ItemStack(BankSystemItems.BLANK_CARD.get(), 16));
+                    return null;
+                });
+                if (problem != null) return problem;
+                useBlock(CARD_STAMPER, CardStamperScreen.class);
+                Gui.click(node("card_configure"));
+                Gui.waitForScreen(CardStamperFormScreen.class, 40);
+                Gui.click(node("card_account_" + fixture.farm()));
+                Gui.waitTicks(10);
+                setText(node("card_name"), CARD_NAME);
+                Gui.click(node("card_done"));
+                Gui.waitForScreen(CardStamperScreen.class, 40);
+                Gui.waitTicks(10);
+                return null;
+            });
+        } finally {
+            onServer(() -> server().overworld().removeBlock(CARD_STAMPER, false));
+            kit(); // anything the block dropped
+        }
+    }
+
+    /** Farm Co-op in the management screen, the first card expanded. */
+    private @Nullable String cardList() {
+        int id = cards()[0];
+        accountManagement();
+        Gui.click(node("card_expand_" + id));
+        Gui.waitTicks(20);
+        return null;
+    }
+
+    private @Nullable String cardSettings() {
+        int id = cards()[0];
+        accountManagement();
+        Gui.click(node("card_settings_" + id));
+        Gui.waitForScreen(CardSettingsScreen.class, 40);
+        Gui.waitTicks(20);
+        return null;
+    }
+
+    private @Nullable String cardInfo() {
+        CardRef ref = new CardRef(fixture.farm(), cards()[0], CARD_TINT);
+        open(() -> new CardInfoScreen(ref), CardInfoScreen.class);
+        node("card_info_bar_0");
+        return null;
+    }
+
+    // ---------------------------------------------------------------- shop counter (BS-365)
+
+    /** A new counter at the work spot for one shot; Tavrik owns it and holds its staff session. */
+    private TestResult counterShot(String file, Supplier<String> prepare) {
+        if (fixture == null) return skip(String.valueOf(fixtureProblem));
+        try {
+            return shot(file, () -> {
+                Gui.sendCommand(SPOT);
+                Gui.waitTicks(5);
+                String problem = onServer(() -> {
+                    var level = server().overworld();
+                    level.setBlockAndUpdate(COUNTER, BankSystemBlocks.SHOP_COUNTER_BLOCK.get().defaultBlockState());
+                    ShopCounterBlockEntity counter = counter();
+                    counter.setOwner(fixture.self(), SELF);
+                    return refusal(counter.openStaff(fixture.self()));
+                });
+                if (problem != null) return problem;
+                Gui.waitForScreen(ShopCounterScreen.class, 100);
+                CompletableFuture<Component> target = onServer(() -> counter().setTarget(fixture.self(), fixture.savings()));
+                problem = refusal(await(target, WAIT_MS));
+                return problem != null ? problem : prepare.get();
+            });
+        } finally {
+            onServer(() -> server().overworld().removeBlock(COUNTER, false));
+            kit(); // the customer's card
+        }
+    }
+
+    /** Server thread. */
+    private static ShopCounterBlockEntity counter() {
+        if (server().overworld().getBlockEntity(COUNTER) instanceof ShopCounterBlockEntity counter) return counter;
+        throw new IllegalStateException("no shop counter at " + COUNTER);
+    }
+
+    private static @Nullable String refusal(@Nullable Component c) {
+        return c == null ? null : c.getString();
+    }
+
+    /** Config mode: receiving account Savings, default item, Quenby and Brindle as workers. */
+    private @Nullable String counterConfig() {
+        for (UUID worker : List.of(fixture.quenby(), fixture.brindle())) {
+            CompletableFuture<Component> added = onServer(() -> counter().addWorker(fixture.self(), worker));
+            String problem = refusal(await(added, WAIT_MS));
+            if (problem != null) return problem;
+        }
+        Gui.waitTicks(DATA_TICKS);
+        return null;
+    }
+
+    /** Checkout with 12.50 typed on the keypad. */
+    private @Nullable String counterCheckout() {
+        String problem = onServer(() -> refusal(counter().setConfigMode(fixture.self(), false)));
+        if (problem != null) return problem;
+        for (String key : new String[]{"1", "2", "dot", "5", "0"}) Gui.click(node("sc_key_" + key));
+        Gui.waitTicks(20);
+        return null;
+    }
+
+    /** The customer side of an open offer of 12.50, paying with the half used "Farm supplies" card. */
+    private @Nullable String counterCustomer() {
+        int id = cards()[0];
+        String problem = onServer(() -> {
+            ServerPlayer player = server().getPlayerList().getPlayer(fixture.self());
+            player.setItemInHand(InteractionHand.MAIN_HAND, StampedCardItem.ofCard(fixture.farm(), id, CARD_TINT));
+            ShopCounterBlockEntity counter = counter();
+            UUID self = fixture.self();
+            String r = refusal(counter.setConfigMode(self, false));
+            if (r == null) r = refusal(counter.setAmount(self, 1_250L));
+            if (r == null) r = refusal(counter.sendOffer(self));
+            if (r != null) return r;
+            counter.close(self); // one player: the worker leaves, the offer stays
+            return refusal(counter.openCustomer(self, new CardRef(fixture.farm(), id, CARD_TINT)));
+        });
+        if (problem != null) return problem;
+        node("sc_accept");
+        Gui.waitTicks(DATA_TICKS);
+        return null;
+    }
+
+    // ---------------------------------------------------------------- transfers (BS-365)
+
+    private void openTransfers() {
+        clearChat(); // payment notices
+        open(() -> new TransfersScreen(null, fixture.farm()), TransfersScreen.class);
+    }
+
+    /** 25.00 to Savings every day, not sent. */
+    private @Nullable String transfersNew() {
+        openTransfers();
+        setText(node("transfers_lookup"), SAVINGS);
+        click(n -> tr("gui.banksystem.transfers_screen.lookup").equals(n.text()), "Look up", true);
+        Gui.waitTicks(20);
+        click(n -> tr("gui.banksystem.transfers_screen.repeat").equals(n.text()), "Repeat", true);
+        click(n -> tr("gui.banksystem.payout_edit_screen.interval_1d").equals(n.text()), "1 day", true);
+        setText(node("transfers_amount"), "25.00");
+        Gui.waitTicks(10);
+        return null;
+    }
+
+    /** Three orders of Farm Co-op: running, paused, and one that missed two runs. */
+    private @Nullable String transfersOrders() {
+        String problem = onServer(() -> {
+            ServerBankAccount farm = serverAccount(fixture.farm());
+            if (!farm.getStandingOrders().isEmpty()) return null;
+            long running = order(fixture.quenbyAccount(), 150), paused = order(fixture.brindleAccount(), 40),
+                    missed = order(fixture.companyAccount(), 25);
+            if (running == 0 || paused == 0 || missed == 0) return "standing order refused";
+            PaymentService.setOrderPaused(fixture.self(), fixture.farm(), paused, true);
+            farm.replaceStandingOrder(farm.getStandingOrder(missed).withMissedCount(2));
+            return null;
+        });
+        if (problem != null) return problem;
+        openTransfers();
+        click(n -> tr("gui.banksystem.transfers_screen.orders_tab").equals(n.text()), "standing orders tab", true);
+        Gui.waitTicks(20);
+        return null;
+    }
+
+    /** Server thread: a daily order of Farm Co-op; 0 when refused. */
+    private static long order(int target, long dollars) {
+        return PaymentService.createOrder(fixture.self(), fixture.farm(), target, fixture.money(), dollars * scale(),
+                24_000L, -1).id();
+    }
+
+    /** One payment of Brindle waiting for Farm Co-op, one of Farm Co-op waiting for Quenby. */
+    private @Nullable String transfersQueue() {
+        String problem = onServer(() -> {
+            ServerBankAccount farm = serverAccount(fixture.farm()), quenby = serverAccount(fixture.quenbyAccount());
+            if (!farm.getQueuedPayments().isEmpty()) return null;
+            boolean farmAuto = farm.isAutoAccept(), quenbyAuto = quenby.isAutoAccept();
+            farm.setAutoAccept(false);
+            quenby.setAutoAccept(false);
+            PaymentResult in = PaymentService.send(fixture.brindle(), fixture.brindleAccount(), fixture.farm(),
+                    fixture.money(), 250 * scale());
+            PaymentResult out = PaymentService.send(fixture.self(), fixture.farm(), fixture.quenbyAccount(),
+                    fixture.money(), 120 * scale());
+            farm.setAutoAccept(farmAuto);
+            quenby.setAutoAccept(quenbyAuto);
+            return in == PaymentResult.QUEUED && out == PaymentResult.QUEUED ? null : "not queued: " + in + ", " + out;
+        });
+        if (problem != null) return problem;
+        openTransfers();
+        click(n -> tr("gui.banksystem.transfers_screen.tab_queue").equals(n.text()), "queue tab", true);
+        Gui.waitTicks(20);
+        return null;
+    }
+
     // ---------------------------------------------------------------- helpers
 
+    /** The visible element with this id, waiting for it. */
+    private static GuiNode node(String id) {
+        Predicate<GuiNode> filter = n -> n.visible() && id.equals(n.name());
+        for (int i = 0; i < 200 && Gui.findAll(filter).isEmpty(); i++) Gui.waitTicks(1);
+        return Gui.find(filter, "#" + id);
+    }
+
+    private static void waitText(String text) {
+        Predicate<GuiNode> filter = n -> n.visible() && text.equals(n.text());
+        for (int i = 0; i < 200 && Gui.findAll(filter).isEmpty(); i++) Gui.waitTicks(1);
+        Gui.find(filter, "'" + text + "'");
+    }
+
+    private static String tr(String key) {
+        return Gui.onClient(() -> Component.translatable(key).getString());
+    }
+
+    private static void setText(GuiNode box, String text) {
+        Gui.onClient(() -> ((TextBox) box.handle()).setText(text));
+    }
+
+    private static void clearChat() {
+        Gui.onClient(() -> Minecraft.getInstance().gui.getChat().clearMessages(false)); // mc<=26.2
+        //Gui.onClient(() -> Minecraft.getInstance().gui.hud.getChat().clearMessages(false)); // mc>=26.3
+    }
+
     /** The player's inventory in every container shot: a few everyday items, nothing from the bank. */
-    static void kit() {
-        for (String command : List.of("kill @e[type=minecraft:item]", "clear @s",
+    void kit() {
+        clearDroppedItems();
+        for (String command : List.of("clear @s",
                 "item replace entity @s hotbar.1 with minecraft:torch 32",
                 "item replace entity @s hotbar.2 with minecraft:bread 12",
                 "item replace entity @s hotbar.3 with minecraft:iron_pickaxe",
@@ -1043,6 +1457,24 @@ public class DocsScreenshotSuite extends TestSuite {
             return pass(target.toString());
         } catch (java.io.IOException e) {
             return fail("recipe image: " + e);
+        }
+    }
+
+    /** BS-365: a recipe picture drawn by the exporter the recipe export uses, straight to its docs name. */
+    TestResult recipeImage(String file, String[] pattern, Map<Character, String> keys, String result, int count) {
+        if (fixture == null) return skip(String.valueOf(fixtureProblem));
+        try {
+            String root = System.getProperty(Screenshots.ROOT_PROPERTY);
+            Path target = (root != null ? Path.of(root)
+                    : Gui.onClient(() -> Minecraft.getInstance().gameDirectory.toPath().toAbsolutePath()).resolve("screenshots/testkit"))
+                    .resolve(file);
+            Files.createDirectories(target.getParent());
+            Files.deleteIfExists(target);
+            boolean ok = Gui.onClient(() -> RecipeImageExporter.exportShapedRecipe(pattern, keys, result, count, target));
+            for (int i = 0; i < 60 && ok && !Files.isRegularFile(target); i++) Gui.waitTicks(10);
+            return ok && Files.isRegularFile(target) ? pass(target.toString()) : fail("no recipe image " + target);
+        } catch (java.io.IOException | RuntimeException e) {
+            return fail(file + ": " + e);
         }
     }
 

@@ -16,7 +16,8 @@ import java.util.UUID;
  * <p>
  * Every money/item movement is described by a {@link LedgerType} (Task #109). Player-initiated
  * types are refused on a frozen account; admin types (ADMIN_*), payout bookkeeping and raw API
- * calls (no type / {@link TransactionLedger#NO_LOG}) pass. A refused call changes nothing and
+ * calls (no type / {@link TransactionLedger#NO_LOG}) pass. Company payouts and dividends check the receiver
+ * themselves and skip a frozen one (BS-362). A refused call changes nothing and
  * the player gets a chat message (also on slaves).
  */
 public final class AccountFreeze {

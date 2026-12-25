@@ -18,8 +18,9 @@ import java.util.function.Consumer;
 /**
  * BS-344: settings of one existing card, opened from its row in /bank manage. The card is already chosen, so there is
  * no account or card list: only the shared {@link CardSettingsElement}. Save hands the edit to the
- * management screen as a pending change (BS-350); its "Save changes" sends {@code CARD_EDIT}, and the server applies the
- * same rights as for stamping (MANAGE on the account, admin bypass in creative only). The tint only
+ * management screen as a pending change (BS-350); its "Save changes" sends {@code CARD_EDIT} as a
+ * {@code CardManageRequest}, and the server applies the same rights as for stamping (MANAGE on the account, admin bypass
+ * in creative only). The tint only
  * changes the card's spec: physical copies keep their colour until they are stamped again.
  */
 public class CardSettingsScreen extends BankSystemGuiScreen {
