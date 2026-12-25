@@ -13,9 +13,8 @@ import java.util.UUID;
  * The order belongs to the account, not to the player who created it.
  * <p>
  * {@code nextRunTick} is relative to the master's {@code payoutTickCounter}, which restarts at 0 on
- * every server start. After load the payment service must re-base it like
- * {@code Company.renormalizeSchedulesAfterLoad}: {@code nextRunTick = baseTick + intervalTicks}
- * (use {@link #withNextRunTick}); the persisted value is only meaningful within one run.
+ * every server start. So the save holds the ticks left until the next run, and {@link #load} continues
+ * from there (BS-360).
  *
  * @param id             unique per sending account (see {@code ServerBankAccount#allocatePaymentId})
  * @param targetAccountNr receiving account
@@ -56,7 +55,7 @@ public record StandingOrder(long id, int targetAccountNr, ItemID itemID, long am
         tag.putLong("amount", amount);
         tag.putLong("interval", intervalTicks);
         tag.putInt("runs", remainingRuns);
-        tag.putLong("next", nextRunTick);
+        tag.putLong("remaining", Math.max(0L, nextRunTick - PaymentService.getLastTick()));
         if (paused)
             tag.putBoolean("paused", true);
         NbtCompat.putUUID(tag, "creator", creator);
@@ -73,14 +72,15 @@ public record StandingOrder(long id, int targetAccountNr, ItemID itemID, long am
         ItemID item = ItemIDManager.resolveAlias(ItemID.createFromTag(NbtCompat.getCompound(tag, "item")));
         if (!item.isValid())
             return null;
+        long interval = NbtCompat.getLong(tag, "interval");
         return new StandingOrder(
                 NbtCompat.getLong(tag, "id"),
                 NbtCompat.getInt(tag, "target"),
                 item,
                 NbtCompat.getLong(tag, "amount"),
-                NbtCompat.getLong(tag, "interval"),
+                interval,
                 tag.contains("runs") ? NbtCompat.getInt(tag, "runs") : FOREVER,
-                tag.contains("next") ? NbtCompat.getLong(tag, "next") : 0L,
+                PaymentService.getLastTick() + (tag.contains("remaining") ? NbtCompat.getLong(tag, "remaining") : interval),
                 tag.contains("paused") && NbtCompat.getBoolean(tag, "paused"),
                 NbtCompat.getUUID(tag, "creator"),
                 tag.contains("missed") ? NbtCompat.getInt(tag, "missed") : 0);

@@ -55,6 +55,9 @@ public final class PayoutExecutor {
 
     public static long getLastObservedTick() { return lastObservedTick; }
 
+    /** The master (re)starts and its tick counter resets to 0: call before the companies load. */
+    public static void onMasterStart() { lastObservedTick = 0L; }
+
     /** Backend snapshot for logging (BankSystemLogger via Instances). Set on every tick. */
     private static volatile BankSystemModBackend.Instances backend;
 

@@ -38,8 +38,6 @@ public final class PaymentService {
     private static BankSystemModBackend.Instances BACKEND_INSTANCES;
     /** Last tick seen by {@link #tick}; base for new standing orders. */
     private static long lastTick = 0;
-    /** payoutTickCounter restarts at 0 on every start: the next tick re-bases all standing orders. */
-    private static boolean needsRebase = true;
 
     private PaymentService() {}
 
@@ -47,9 +45,8 @@ public final class PaymentService {
         BACKEND_INSTANCES = backend;
     }
 
-    /** Call when the master (re)starts and its tick counter resets to 0. */
+    /** Call when the master (re)starts and its tick counter resets to 0, before the accounts load. */
     public static void onMasterStart() {
-        needsRebase = true;
         lastTick = 0;
     }
 
@@ -489,12 +486,6 @@ public final class PaymentService {
     /** Called from {@code BankSystemModBackend.onServerTick} next to the payout tick (master only). */
     public static void tick(long nowTick) {
         if (BACKEND_INSTANCES == null || BACKEND_INSTANCES.isSlaveServer || manager() == null) return;
-        if (needsRebase) {
-            needsRebase = false;
-            for (ServerBankAccount acc : allAccounts())
-                for (StandingOrder o : acc.getStandingOrders())
-                    acc.replaceStandingOrder(o.withNextRunTick(nowTick + o.intervalTicks())); // like Company.renormalizeSchedulesAfterLoad
-        }
         lastTick = nowTick;
         runDue(nowTick);
     }

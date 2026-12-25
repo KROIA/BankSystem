@@ -961,13 +961,6 @@ public final class CompanyManager implements ServerSaveableChunked {
                             + " is already bound to another company.");
                     continue;
                 }
-                // BUG batch 4 (v2.1.0) — renormalize schedule nextRunTick against the
-                // fresh per-session payoutTickCounter (which resets to 0 on every server
-                // start). Without this, a persisted schedule from a previous session
-                // would show a stale countdown (e.g. "5m" for a 1m schedule) after
-                // world reload until the counter catches up to the stale value.
-                company.renormalizeSchedulesAfterLoad(
-                        net.kroia.banksystem.banking.company.PayoutExecutor.getLastObservedTick());
                 byId.put(company.getCompanyId(), company);
                 byBankAccount.put(company.getBankAccountNr(), company);
                 byNameLower.put(key, company);
