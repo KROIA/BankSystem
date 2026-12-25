@@ -122,7 +122,7 @@ public final class CompanyManager implements ServerSaveableChunked {
      * reload even when the stamper chunks are not currently loaded. At runtime
      * the index is also maintained by {@link net.kroia.banksystem.minecraft.entity.custom.ShareStamperBlockEntity}
      * load/setLevel/unbind hooks (register on chunk load, unregister on unbind
-     * / BE removal). Entries carry dimension so cross-dimension stampers with
+     * or when the block is removed, not on chunk unload: BS-363). Entries carry dimension so cross-dimension stampers with
      * colliding {@link BlockPos} do not collapse into one.
      */
     public record StamperBinding(BlockPos pos, String dim) {
@@ -858,6 +858,12 @@ public final class CompanyManager implements ServerSaveableChunked {
         Set<StamperBinding> rt = stamperBindings.get(companyId);
         if (rt != null) for (StamperBinding b : rt) result.add(b.pos());
         return new ArrayList<>(result);
+    }
+
+    /** BS-363: whether the list knows a stamper of the company there; an entry without a dimension matches any. */
+    public boolean hasStamper(int companyId, BlockPos pos, String dim) {
+        Set<StamperBinding> set = stamperBindings.get(companyId);
+        return set != null && set.stream().anyMatch(b -> b.pos().equals(pos) && (b.dim().isEmpty() || b.dim().equals(dim)));
     }
 
     /** Test hook — clears the runtime stamper-binding index. */
