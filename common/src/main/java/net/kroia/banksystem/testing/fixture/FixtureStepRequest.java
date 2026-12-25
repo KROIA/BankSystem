@@ -257,7 +257,7 @@ public class FixtureStepRequest extends BankSystemGenericRequest<FixtureStepRequ
             case "money" -> onServer(server, () -> {
                 UUID admin = fixtureAdmin();
                 String user = a.get("user").getAsString();
-                float amount = a.get("amount").getAsFloat();
+                double amount = a.get("amount").getAsDouble();
                 ServerBankSystemCommandHandler h = new ServerBankSystemCommandHandler();
                 boolean done = switch (a.get("action").getAsString()) {
                     case "add" -> h.money_add_user(admin, user, amount);

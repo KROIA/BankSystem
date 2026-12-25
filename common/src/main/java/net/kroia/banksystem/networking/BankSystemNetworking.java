@@ -67,6 +67,7 @@ public class BankSystemNetworking extends NetworkPacketManager {
     public static net.kroia.banksystem.networking.general.AuditPageRequest AUDIT_PAGE_REQUEST = (net.kroia.banksystem.networking.general.AuditPageRequest) AsynchronousRequestResponseSystem.register(new net.kroia.banksystem.networking.general.AuditPageRequest()); // Task #110
 
     public static net.kroia.banksystem.networking.general.PaymentRequest PAYMENT_REQUEST = (net.kroia.banksystem.networking.general.PaymentRequest) AsynchronousRequestResponseSystem.register(new net.kroia.banksystem.networking.general.PaymentRequest()); // BS-329
+    public static CardManageRequest CARD_MANAGE_REQUEST = (CardManageRequest) AsynchronousRequestResponseSystem.register(new CardManageRequest()); // BS-361
 
     public static BankAccountChangeStream BANKSYSTEM_ACCOUNT_CHANGE_STREAM = (BankAccountChangeStream) StreamSystem.register(new BankAccountChangeStream());
 

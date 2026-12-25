@@ -28,6 +28,11 @@ public class BankSystemClientHooks {
         return net.kroia.modutilities.gui.client.InputCompat.hasShiftDown();
     }
 
+    /** The client's current level, {@code null} outside a world. */
+    public static @org.jetbrains.annotations.Nullable net.minecraft.world.level.Level clientLevel() {
+        return Minecraft.getInstance().level;
+    }
+
     /** Opens the config screen of the display controller at {@code pos} with its current settings. */
     public static void openDisplayConfigScreen(net.minecraft.core.BlockPos pos) {
         Minecraft.getInstance().execute(() -> {
