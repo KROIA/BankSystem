@@ -69,6 +69,7 @@ public class ItemIDCounterTests extends TestSuite {
         addTest("counter_seeded_on_migration", this::testCounterSeededOnMigration);
         addTest("counter_survives_save_load", this::testCounterSurvivesSaveLoad);
         addTest("new_allocation_uses_counter", this::testNewAllocationUsesCounter);
+        addTest("new_number_on_disk_after_next_tick", this::testNewNumberOnDisk); // BS-368
         addTest("dropped_short_not_reused", this::testDroppedShortNotReused);
         addTest("overflow_returns_invalid", this::testOverflowReturnsInvalid);
         addTest("overflow_caller_handling", this::testOverflowCallerHandling);
@@ -337,6 +338,24 @@ public class ItemIDCounterTests extends TestSuite {
             // production registration events always leave the counter monotonically increased,
             // and this test asserts exactly that.
         }
+    }
+
+    /** BS-368: after a crash the counter must not start below a number that other saved data already uses. */
+    private TestResult testNewNumberOnDisk() {
+        var inst = BankSystemModBackend.getInstances_forTesting();
+        if (inst.isSlaveServer || inst.SERVER_DATA_HANDLER == null)
+            return skip("ItemIDs.nbt is written on the master only");
+        // a number no earlier test used, so the save of that test cannot be mistaken for this one
+        ItemIDManager.setNextShortCounter_forTesting(ItemIDManager.getNextShortCounter_forTesting() + 500);
+        int number = registerScratch(paperWithCustomData("on_disk_after_tick")).getShort() & 0xFFFF;
+        inst.SERVER_DATA_HANDLER.tickUpdate();
+        CompoundTag file = inst.SERVER_DATA_HANDLER.readDataCompound(
+                inst.SERVER_DATA_HANDLER.getMetaDataFilePath().resolveSibling("ItemIDs.nbt"));
+        if (file == null) return fail("ItemIDs.nbt does not read");
+        int saved = NbtCompat.getInt(file, "nextShortCounter");
+        TestResult r = assertTrue("saved counter " + saved + " is above the new number " + number, saved > number);
+        if (!r.passed()) return r;
+        return assertTrue("ItemIDs.nbt has the new item", file.toString().contains("on_disk_after_tick"));
     }
 
     /**

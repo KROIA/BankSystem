@@ -3890,6 +3890,9 @@ public class ItemIDManager implements ServerSaveable {
                 + "are unaffected. Contact the mod maintainer.");
     }
 
+    /** The number the next new item gets. */
+    static int nextShortCounter() { return nextShortCounter; }
+
     /** Read-only accessor to {@link #nextShortCounter} for the in-game test suite. */
     public static int getNextShortCounter_forTesting() {
         return nextShortCounter;

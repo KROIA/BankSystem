@@ -39,6 +39,8 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
     public static final Path BASE_PATH = Path.of("data", "BankSystem");
     private long tickCounter = 0;
     private int lastPlayerCount = 0;
+    /** The ItemID counter at the last {@link #saveNewItemNumbers()}. */
+    private int savedShortCounter = -1;
     private static boolean globalSettingsLoaded = false;
     private static boolean bankDataLoaded = false;
 
@@ -138,6 +140,7 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
 
     public void tickUpdate()
     {
+        saveNewItemNumbers();
         tickCounter++;
         if(tickCounter >= BACKEND_INSTANCES.SERVER_SETTINGS.UTILITIES.SAVE_INTERVAL_SECONDS.get() * 20) // 1 second = 20 ticks
         {
@@ -152,6 +155,21 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
                 saveAll(false);
             }
         }
+    }
+
+    /**
+     * BS-368: writes ItemIDs.nbt in the tick after new numbers were handed out. Other data (StockMarket's markets, our own
+     * bank data, block settings) can reach the disk with a new number at any time; after a crash before the next timed
+     * save, the counter would hand the same number to another item.
+     * ponytail: rewrites the whole file, once per tick with new numbers; append-only log if big registries make that slow.
+     */
+    private void saveNewItemNumbers() {
+        int next = ItemIDManager.nextShortCounter();
+        if (next == savedShortCounter || BACKEND_INSTANCES.isSlaveServer)
+            return;
+        savedShortCounter = next; // also after a failed write: the timed save retries it (still dirty)
+        save_metadata(false); // first, as in saveAll: the ItemID dirty flag also makes it renew its number -> name digest
+        save_itemIDs(false);
     }
 
     /**
