@@ -1117,6 +1117,7 @@ public class ServerBankAccount implements ServerSaveable, IServerBankAccount {
         }
         itemID = ItemIDManager.resolveAlias(itemID); // alias safety net (see getAccountData)
         ServerBank closing = banks.get(itemID);
+        cancelReservedPayments(closing);
         if (closing != null) logRawSlot(closing, -closing.getTotalBalance(), "bank removed"); // BS-254
         boolean removed = banks.remove(itemID) != null;
         hasChanges |= removed;
@@ -1130,6 +1131,11 @@ public class ServerBankAccount implements ServerSaveable, IServerBankAccount {
                 bindings.unbind(this.accountNumber, itemID);
             }
         }
+    }
+    /** BS-371: a bank that goes away takes its waiting payments along, else a later reserve would pay for them. */
+    private void cancelReservedPayments(@Nullable ServerBank closing) {
+        if (closing != null && closing.getLockedBalance() > 0)
+            net.kroia.banksystem.banking.payment.PaymentService.cancelOutgoing(accountNumber, closing.getItemID());
     }
     /**
      * BS-254: RAW_CHANGE row for a slot created with a start balance or removed with a balance, unless the caller
@@ -1185,6 +1191,7 @@ public class ServerBankAccount implements ServerSaveable, IServerBankAccount {
     @Override
     public void removeAllBanks() {
         hasChanges |= !banks.isEmpty();
+        banks.values().forEach(this::cancelReservedPayments);
         for (ServerBank bank : banks.values()) logRawSlot(bank, -bank.getTotalBalance(), "bank removed"); // BS-254
         // Task #33 (v2.0.5): every slot the account owned is going away — cascade-drop
         // the whole account's bindings in one pass.
