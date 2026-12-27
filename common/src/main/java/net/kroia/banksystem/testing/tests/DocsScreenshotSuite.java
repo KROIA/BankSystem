@@ -1401,8 +1401,8 @@ public class DocsScreenshotSuite extends TestSuite {
     }
 
     private static void clearChat() {
-        Gui.onClient(() -> Minecraft.getInstance().gui.getChat().clearMessages(false)); // mc<=26.2
-        //Gui.onClient(() -> Minecraft.getInstance().gui.hud.getChat().clearMessages(false)); // mc>=26.3
+        //Gui.onClient(() -> Minecraft.getInstance().gui.getChat().clearMessages(false)); // mc<=26.1
+        Gui.onClient(() -> Minecraft.getInstance().gui.hud.getChat().clearMessages(false)); // mc>=26.2
     }
 
     /** The player's inventory in every container shot: a few everyday items, nothing from the bank. */
