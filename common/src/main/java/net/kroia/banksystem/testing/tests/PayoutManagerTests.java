@@ -241,6 +241,12 @@ public class PayoutManagerTests extends TestSuite {
         if (tooFast.result != CompanyManager.PayoutMutation.INVALID_INPUT) {
             return fail("intervalTicks=19 must be rejected (got " + tooFast.result + ")");
         }
+        // BS-373: tick + interval would overflow and make the payout due every second
+        CompanyManager.ScheduleCreateOutcome endless =
+                cm.createSchedule(c.getCompanyId(), WORKER1, 100L, Long.MAX_VALUE, 0L, CALLER);
+        if (endless.result != CompanyManager.PayoutMutation.INVALID_INPUT) {
+            return fail("intervalTicks=Long.MAX_VALUE must be rejected (got " + endless.result + ")");
+        }
         CompanyManager.ScheduleCreateOutcome floor =
                 cm.createSchedule(c.getCompanyId(), WORKER1, 100L, 20L, 0L, CALLER);
         return assertTrue("intervalTicks=20 (hard-floor) must be accepted (got " + floor.result + ")",
