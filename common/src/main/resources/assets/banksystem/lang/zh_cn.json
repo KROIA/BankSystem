@@ -1002,6 +1002,7 @@
   "gui.banksystem.shop_counter.no_session": "此收银台已不再为你开放。",
   "gui.banksystem.shop_counter.config_mode": "收银台处于配置模式。",
   "gui.banksystem.shop_counter.bad_state": "目前无法执行此操作。",
+  "gui.banksystem.shop_counter.offer_changed": "报价已更改，请重新确认。",
   "gui.banksystem.shop_counter.bad_amount": "金额无效。",
   "gui.banksystem.shop_counter.not_configured": "请先设置目标账户。",
   "gui.banksystem.shop_counter.not_owner": "只有所有者可以这样做。",

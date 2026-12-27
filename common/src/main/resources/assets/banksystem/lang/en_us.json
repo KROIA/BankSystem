@@ -1002,6 +1002,7 @@
   "gui.banksystem.shop_counter.no_session": "This counter is not open for you any more.",
   "gui.banksystem.shop_counter.config_mode": "The counter is in configuration mode.",
   "gui.banksystem.shop_counter.bad_state": "That is not possible right now.",
+  "gui.banksystem.shop_counter.offer_changed": "The offer has changed. Please check it again.",
   "gui.banksystem.shop_counter.bad_amount": "Invalid amount.",
   "gui.banksystem.shop_counter.not_configured": "Set a target account first.",
   "gui.banksystem.shop_counter.not_owner": "Only the owner can do that.",

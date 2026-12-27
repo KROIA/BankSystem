@@ -1002,6 +1002,7 @@
   "gui.banksystem.shop_counter.no_session": "Dieser Ladentisch ist für dich nicht mehr geöffnet.",
   "gui.banksystem.shop_counter.config_mode": "Der Ladentisch ist im Konfigurationsmodus.",
   "gui.banksystem.shop_counter.bad_state": "Das ist gerade nicht möglich.",
+  "gui.banksystem.shop_counter.offer_changed": "Das Angebot hat sich geändert. Bitte noch einmal prüfen.",
   "gui.banksystem.shop_counter.bad_amount": "Ungültiger Betrag.",
   "gui.banksystem.shop_counter.not_configured": "Lege zuerst ein Zielkonto fest.",
   "gui.banksystem.shop_counter.not_owner": "Das kann nur der Besitzer.",
