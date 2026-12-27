@@ -357,6 +357,10 @@ public class ItemIDCounterTests extends TestSuite {
 
         TestResult r = assertTrue("the book got a number", isRegistered(book));
         if (!r.passed()) return r;
+        // the client's own copy (its registry in singleplayer): not found means the client asks the server and waits forever
+        ItemStack clientBook = ItemStackNbt.parseStrict(UtilitiesPlatform.getRegistryAccess(), wire).orElse(ItemStack.EMPTY);
+        r = assertTrue("the client finds the number of the known book", isRegistered(clientBook));
+        if (!r.passed()) return r;
         CompoundTag saved = new CompoundTag();
         inst.ITEM_ID_MANAGER.save(saved);
         return assertTrue("the saved data has the book", saved.toString().contains("client_book"));

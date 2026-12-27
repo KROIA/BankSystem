@@ -1474,7 +1474,7 @@ public class ItemIDManager implements ServerSaveable {
                     if (!query.is(entry.getValue().getItem()))
                         continue;
                     if (searchTag == null)
-                        searchTag = ItemStackNbt.save(query, access);
+                        searchTag = saveQuery(query, access);
                     try {
                         lookupTemplateSaves.incrementAndGet();
                         Tag existingTag = ItemStackNbt.save(entry.getValue(), access);
@@ -1486,6 +1486,19 @@ public class ItemIDManager implements ServerSaveable {
             } catch (Exception ignored) {}
         }
         return ItemID.INVALID_ID;
+    }
+
+    /**
+     * BS-369: in singleplayer the client looks up its own stacks in the shared map. Their enchantments belong to the
+     * client's registry, which the server's registry refuses to save; the templates stay on the server's registry.
+     */
+    private static Tag saveQuery(ItemStack query, RegistryAccess serverAccess)
+    {
+        try {
+            return ItemStackNbt.save(query, serverAccess);
+        } catch (Exception e) {
+            return ItemStackNbt.save(query, UtilitiesPlatform.getRegistryAccess());
+        }
     }
 
     /** BS-286: registered templates NBT-saved by lookups, for the test that keeps lookups from going quadratic. */
