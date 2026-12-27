@@ -820,6 +820,7 @@ public class BankSystemModBackend implements BankSystemAPI {
         INSTANCES.CLIENT_SETTINGS.setMasterServer(false);
         // Task #54 (v2.1.0) — purge in-flight symbol sync state on disconnect.
         net.kroia.banksystem.client.company.ClientSymbolRegistry.clear();
+        ItemIDManager.cancelPendingRequests();
     }
     // Called from the client side
     private static void onPlayerJoinClientSide(@Nullable LocalPlayer localPlayer)
