@@ -57,6 +57,7 @@ public class ShopCounterGuiTests extends TestSuite {
     public void registerTests() {
         addTest("config_flow_target_worker_open", this::configFlow);
         addTest("checkout_keypad_send_cancel_keeps_amount", this::checkoutFlow);
+        addTest("customer_not_on_the_card_sees_no_card_data", this::strangerFlow); // BS-359
         addTest("customer_accept_then_worker_sees_result", this::customerFlow);
     }
 
@@ -253,6 +254,37 @@ public class ShopCounterGuiTests extends TestSuite {
         openStaff();
         waitFor(n -> "sc_cancel".equals(n.name()), "pending offer after reopening");
         return pass("keypad, typing, send, cancel (amount kept), send again, reopen shows the pending offer");
+    }
+
+    /** BS-359: the holder of a card they are not a user of sees the price, but nothing about the card or its account. */
+    private TestResult strangerFlow() {
+        if (skipsHere()) return skip("untrusted slave or master down");
+        int shop = readyCheckout();
+        if (shop == 0) return fail("fixture not prepared");
+        try {
+            CardScreensGuiFixtureRequest.INSTANCE.sendRequestToServer(new CardScreensGuiFixtureRequest.Input(
+                    CardScreensGuiFixtureRequest.Op.OFF_CARD, 0, 0, 0)).get(60, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            return fail("card fixture failed: " + e);
+        }
+        fixture(Op.SET_OFFER, 0, OFFER);
+        waitState(s -> s.state() == ShopCounterBlockEntity.State.PENDING.ordinal());
+        Gui.close();
+        Gui.waitTicks(2);
+        fixture(Op.OPEN_CUSTOMER, 0, 0);
+        Gui.waitForScreen(ShopCounterScreen.class, 40);
+        waitFor(n -> "sc_pay".equals(n.name()) && n.text().contains(MoneyFormat.format(OFFER)), "amount line");
+        Gui.waitTicks(20); // the card data would arrive a moment later
+        TestResult s = shot("shop_counter_customer_not_on_card");
+        if (s != null) return s;
+        for (String id : new String[]{"sc_limit", "sc_bar", "sc_used"})
+            if (has(id)) return fail("shown to a stranger: " + byId(id));
+        for (String secret : new String[]{CardScreensGuiFixtureRequest.CARD_NAME, MoneyFormat.format(ShopCounterGuiFixtureRequest.CARD_FUNDS),
+                MoneyFormat.format(CardScreensGuiFixtureRequest.LIMIT)})
+            if (!Gui.findAll(n -> n.visible() && n.text() != null && n.text().contains(secret)).isEmpty())
+                return fail("the screen shows '" + secret + "'");
+        TestResult layout = noProblems("customer not on the card");
+        return layout != null ? layout : pass("price only, no card name, balance or limit");
     }
 
     private TestResult customerFlow() {
