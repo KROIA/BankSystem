@@ -70,6 +70,7 @@ public class ItemIDCounterTests extends TestSuite {
         addTest("counter_survives_save_load", this::testCounterSurvivesSaveLoad);
         addTest("new_allocation_uses_counter", this::testNewAllocationUsesCounter);
         addTest("new_number_on_disk_after_next_tick", this::testNewNumberOnDisk); // BS-368
+        addTest("client_registered_book_is_saved", this::testClientRegisteredBookIsSaved); // BS-369
         addTest("dropped_short_not_reused", this::testDroppedShortNotReused);
         addTest("overflow_returns_invalid", this::testOverflowReturnsInvalid);
         addTest("overflow_caller_handling", this::testOverflowCallerHandling);
@@ -338,6 +339,27 @@ public class ItemIDCounterTests extends TestSuite {
             // production registration events always leave the counter monotonically increased,
             // and this test asserts exactly that.
         }
+    }
+
+    /** BS-369: an item with registry data (an enchantment) that a client registers must reach ItemIDs.nbt, in singleplayer too. */
+    private TestResult testClientRegisteredBookIsSaved() {
+        var inst = BankSystemModBackend.getInstances_forTesting();
+        RegistryAccess access = UtilitiesPlatform.getRegistryAccessServerSide();
+        if (inst.isSlaveServer || access == null)
+            return skip("ItemIDs.nbt is written on the master only");
+        ItemStack book = paperWithCustomData("client_book").transmuteCopy(Items.ENCHANTED_BOOK);
+        var stored = new net.minecraft.world.item.enchantment.ItemEnchantments.Mutable(net.minecraft.world.item.enchantment.ItemEnchantments.EMPTY);
+        stored.set(access.lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(net.minecraft.world.item.enchantment.Enchantments.SHARPNESS), 3);
+        book.set(DataComponents.STORED_ENCHANTMENTS, stored.toImmutable());
+        CompoundTag wire = (CompoundTag) ItemStackNbt.save(book, access, new CompoundTag());
+
+        ItemIDManager.receiveRegisterItemIDPacket(new RegisterItemIDPacket(List.of(wire)), "", null);
+
+        TestResult r = assertTrue("the book got a number", isRegistered(book));
+        if (!r.passed()) return r;
+        CompoundTag saved = new CompoundTag();
+        inst.ITEM_ID_MANAGER.save(saved);
+        return assertTrue("the saved data has the book", saved.toString().contains("client_book"));
     }
 
     /** BS-368: after a crash the counter must not start below a number that other saved data already uses. */

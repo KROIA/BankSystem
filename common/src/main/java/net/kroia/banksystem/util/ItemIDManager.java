@@ -1875,7 +1875,8 @@ public class ItemIDManager implements ServerSaveable {
         // re-attach volatile components (mod constructor hooks), but
         // registerItemStackServerSide_direct normalizes both the identity lookup and the
         // stored template.
-        RegistryAccess access = UtilitiesPlatform.getRegistryAccess();
+        // BS-369: server side by name. getRegistryAccess() is the client's registry in singleplayer, and save() drops such items.
+        RegistryAccess access = UtilitiesPlatform.getRegistryAccessServerSide();
         List<CompoundTag> tags = packet.getItems();
         if(access == null || tags.isEmpty())
             return;
