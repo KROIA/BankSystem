@@ -18,6 +18,7 @@ import net.kroia.testkit.autotest.AutoTest;
 import net.kroia.testkit.autotest.ServerRole;
 import net.kroia.testkit.gui.Gui;
 import net.kroia.testkit.gui.GuiNode;
+import net.kroia.testkit.gui.Screenshots;
 import net.minecraft.network.chat.Component;
 
 import java.util.concurrent.TimeUnit;
@@ -52,6 +53,8 @@ public class TransfersGuiTests extends TestSuite {
     public void registerTests() {
         addTest("open_from_management_screen", this::openFromManagement);
         addTest("one_time_transfer", this::oneTimeTransfer);
+        addTest("refusal_names_the_item", this::refusalNamesItem); // BS-367
+        addTest("close_bank_popup_names_the_item", this::closeBankPopup); // BS-364
         addTest("account_browser_picks_target", this::browserPicks);
         addTest("browse_dialogs_esc_returns_to_transfers", this::dialogsEscBack);
         addTest("standing_order_create_and_delete", this::standingOrder);
@@ -161,6 +164,41 @@ public class TransfersGuiTests extends TestSuite {
         return assertTrue("src " + after.srcMoney() + ", dst " + after.dstMoney() + " (expected "
                         + (TransfersGuiFixtureRequest.START_BALANCE - 500) + " / 500)",
                 after.srcMoney() == TransfersGuiFixtureRequest.START_BALANCE - 500 && after.dstMoney() == 500);
+    }
+
+    private static String moneyName() {
+        return Gui.onClient(() -> net.kroia.banksystem.util.ItemDisplayName.of(MoneyItem.getItemID()));
+    }
+
+    private TestResult refusalNamesItem() {
+        String skip = skipReason();
+        if (skip != null) return skip(skip);
+        Output fx = fixture(TransfersGuiFixtureRequest.Op.PREPARE);
+        if (fx.src() == 0) return fail("fixture not prepared");
+        openTransfers(fx.src());
+        pickTarget(fx.dst());
+        setText(byId("transfers_amount"), "500.00"); // more than START_BALANCE
+        Gui.click(byId("transfers_submit"));
+        String item = moneyName();
+        GuiNode status = waitFor(n -> "transfers_status".equals(n.name()) && n.text().contains(item), "refusal with '" + item + "'");
+        if (showsRawItemId()) return fail("raw item ID in: " + status.text());
+        Output o = fixture(TransfersGuiFixtureRequest.Op.STATE);
+        return assertTrue("nothing paid, '" + status.text() + "'", o.srcMoney() == TransfersGuiFixtureRequest.START_BALANCE && o.dstMoney() == 0);
+    }
+
+    private TestResult closeBankPopup() {
+        String skip = skipReason();
+        if (skip != null) return skip(skip);
+        Output fx = fixture(TransfersGuiFixtureRequest.Op.PREPARE);
+        if (fx.src() == 0) return fail("fixture not prepared");
+        openManagement(fx.src());
+        Gui.click(byText(tr("gui."+ BankSystemMod.MOD_ID+".bank_account_management_item." + "close_bank_button")));
+        Gui.waitForScreen(net.kroia.banksystem.screen.uiElements.AskPopupScreen.class, 20);
+        String item = moneyName();
+        waitFor(n -> n.text() != null && n.text().contains(item), "popup text with '" + item + "'");
+        if (showsRawItemId()) return fail("raw item ID in the Close Bank popup");
+        Screenshots.take("banksystem/close_bank_popup.png");
+        return pass("the popup names '" + item + "'");
     }
 
     /** BS-340: the browse dialog finds the receiver by part of its name; clicking the row selects it. */

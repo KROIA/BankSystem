@@ -30,6 +30,7 @@ import java.util.concurrent.CompletableFuture;
  * Refusals reach the player as a screen notice, results come back as {@link ShopCounterViewPacket}.
  * <p>
  * Field use per op: {@code number} = amount (SET_AMOUNT, x100), account number (SET_TARGET), 0/1 (SET_CONFIG_MODE);
+ * ACCEPT: {@code number} + {@code item} = the offer the customer saw (BS-372);
  * {@code item} = SET_ITEM (INVALID_ID = default); {@code uuid} = ADD_WORKER / REMOVE_WORKER.
  * <ul>
  *   <li>staff session: SET_AMOUNT, SEND, CANCEL, BACK (any worker), SET_CONFIG_MODE (owner/admin), SET_TARGET, SET_ITEM,
@@ -83,6 +84,7 @@ public class ShopCounterRequest extends BankSystemNetworkPacket {
 
     public static void send(BlockPos pos, Op op) { send(pos, op, 0, ItemID.INVALID_ID, NONE, ""); }
     public static void send(BlockPos pos, Op op, long number) { send(pos, op, number, ItemID.INVALID_ID, NONE, ""); }
+    public static void sendAccept(BlockPos pos, long amount, ItemID item) { send(pos, Op.ACCEPT, amount, item, NONE, ""); }
     public static void send(BlockPos pos, ItemID item) { send(pos, Op.SET_ITEM, 0, item, NONE, ""); }
     public static void send(BlockPos pos, Op op, UUID worker) { send(pos, op, 0, ItemID.INVALID_ID, worker, ""); }
     /** ADD_WORKER by exact player name; the server resolves it (works for non-admins). */
@@ -115,7 +117,7 @@ public class ShopCounterRequest extends BankSystemNetworkPacket {
             case ADD_WORKER -> async = text.isEmpty() ? be.addWorker(u, uuid) : be.addWorkerByName(u, text);
             case REMOVE_WORKER -> refusal = be.removeWorker(u, uuid);
             case DECLINE -> refusal = be.decline(u);
-            case ACCEPT -> refusal = be.accept(u, heldCard(player));
+            case ACCEPT -> refusal = be.accept(u, heldCard(player), number, item);
         }
         notice(player, refusal);
         if (async != null) async.thenAccept(c -> notice(player, c));
