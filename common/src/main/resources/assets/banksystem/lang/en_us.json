@@ -561,7 +561,7 @@
   "gui.banksystem.share_stamper.hopper_redeem": "Hopper Redeem",
   "gui.banksystem.share_stamper.bind_prompt": "Not bound — right-click to choose a company",
   "gui.banksystem.share_stamper.no_permission": "Bound to %s — no permission",
-  "gui.banksystem.share_stamper.cap_reached": "Max supply reached (%d/%d)",
+  "gui.banksystem.share_stamper.cap_reached": "Full: %d/%d",
   "gui.banksystem.share_stamper.company": "Company: %s",
   "gui.banksystem.share_stamper.supply": "%d / %d",
   "gui.banksystem.stamper_bind.title": "Bind Share Stamper",

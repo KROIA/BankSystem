@@ -164,6 +164,7 @@ public class TransfersScreen extends BankSystemGuiScreen {
 
         // ids for the GUI test (TransfersGuiTests)
         targetLabel.setId("transfers_target");
+        statusLabel.setId("transfers_status");
         lookupBox.setId("transfers_lookup");
         browseButton.setId("transfers_browse");
         pickPlayerButton.setId("transfers_pick_player");

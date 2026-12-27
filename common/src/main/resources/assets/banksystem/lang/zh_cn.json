@@ -543,7 +543,7 @@
   "gui.banksystem.share_stamper.hopper_redeem": "漏斗兑回",
   "gui.banksystem.share_stamper.bind_prompt": "未绑定 — 右键点击选择一家公司",
   "gui.banksystem.share_stamper.no_permission": "已绑定至 %s — 无权限",
-  "gui.banksystem.share_stamper.cap_reached": "已达最大发行量 (%d/%d)",
+  "gui.banksystem.share_stamper.cap_reached": "已满: %d/%d",
   "gui.banksystem.share_stamper.company": "公司：%s",
   "gui.banksystem.share_stamper.supply": "%d / %d",
   "gui.banksystem.stamper_bind.title": "绑定股票印章机",

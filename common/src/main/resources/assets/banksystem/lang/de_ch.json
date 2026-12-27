@@ -543,7 +543,7 @@
   "gui.banksystem.share_stamper.hopper_redeem": "Trichter-Iilösig",
   "gui.banksystem.share_stamper.bind_prompt": "Nöd gebunde — Rächtsklick zum e Firma uswähle",
   "gui.banksystem.share_stamper.no_permission": "Gebunde an %s — kei Berächtigung",
-  "gui.banksystem.share_stamper.cap_reached": "Maximaler Bestand erreicht (%d/%d)",
+  "gui.banksystem.share_stamper.cap_reached": "Voll: %d/%d",
   "gui.banksystem.share_stamper.company": "Firma: %s",
   "gui.banksystem.share_stamper.supply": "%d / %d",
   "gui.banksystem.stamper_bind.title": "Aktie-Prägistation binde",
