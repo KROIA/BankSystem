@@ -87,6 +87,12 @@ public class RegisterItemIDPacket extends BankSystemNetworkPacket
         packet.sendToServer();
     }
 
+    /** @return {@code false} if the stack would be left out of the packet (empty or not writable here). */
+    public static boolean canSend(ItemStack stack)
+    {
+        return !toItemTagList(List.of(stack)).isEmpty();
+    }
+
     /**
      * Serializes a list of live {@link ItemStack}s into their NBT wire representation
      * using this side's {@link RegistryAccess}. Empty / unserializable entries are

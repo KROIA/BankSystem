@@ -2,7 +2,14 @@ package net.kroia.banksystem.testing.tests;
 
 import net.kroia.banksystem.BankSystemModBackend;
 import net.kroia.banksystem.api.bankmanager.IServerBankManager;
+import net.kroia.banksystem.api.bankaccount.IServerBankAccount;
 import net.kroia.banksystem.banking.User;
+import net.kroia.banksystem.banking.bankaccount.ServerBankAccount;
+import net.kroia.banksystem.banking.company.CompanyManager;
+import net.kroia.banksystem.banking.company.PayoutExecutor;
+import net.kroia.banksystem.banking.payment.PaymentService;
+import net.kroia.banksystem.banking.payment.StandingOrder;
+import net.kroia.banksystem.minecraft.item.custom.money.MoneyItem;
 import net.kroia.banksystem.minecraft.command.ServerBankSystemCommandHandler;
 import net.kroia.banksystem.testing.BankSystemTestCategories;
 import net.kroia.banksystem.util.AdminFlagSync;
@@ -56,6 +63,7 @@ public class BankSystemLuckPermsRemovedTests extends TestSuite {
         addTest("lprm_clean_start", phase2(this::testCleanStart));
         addTest("lprm_setting_and_marker_kept", phase2(this::testSettingAndMarkerKept));
         addTest("lprm_admin_flag_kept", phase2(this::testAdminFlagKept));
+        addTest("lprm_payment_countdowns_kept", phase2(this::testCountdownsKept)); // BS-360
         addTest("lprm_op_deop_toggle_flag", phase2(this::testOpDeop));
         addTest("lprm_admin_checks_fall_back", phase2(this::testFallback));
         addTest("lprm_admin_flag_sync_noop", phase2(this::testSyncNoop));
@@ -91,6 +99,9 @@ public class BankSystemLuckPermsRemovedTests extends TestSuite {
         AdminFlagSync.migrateIfNeeded();
         if (!pumpUntil(() -> Files.exists(marker), 10_000))
             return fail("migration wrote no marker");
+        TestResult payments = recordCountdowns(s);
+        if (payments != null)
+            return payments;
         if (!inst.SERVER_DATA_HANDLER.saveAll())
             return fail("saveAll failed");
         LuckPermsPhase.record(s, MOD, "syncSetting", "on");
@@ -138,6 +149,50 @@ public class BankSystemLuckPermsRemovedTests extends TestSuite {
             n++;
         }
         return n == 0 ? fail("phase 1 recorded no admin") : pass(n + " admin flag(s) kept");
+    }
+
+    /** Interval far above a test run, most of it already waited: a countdown that starts again is easy to tell. */
+    private static final long INTERVAL_TICKS = 20L * 60 * 60 * 24, REMAINING_TICKS = 20L * 60 * 60 * 3;
+
+    /** BS-360, phase 1: one standing order and one company payout. @return the problem, or null */
+    private TestResult recordCountdowns(MinecraftServer s) {
+        IServerBankAccount from = manager().createBankAccount("LpRemovedPayer"), to = manager().createBankAccount("LpRemovedReceiver");
+        CompanyManager companies = CompanyManager.get();
+        if (!(from instanceof ServerBankAccount payer) || to == null || companies == null)
+            return fail("payment accounts not created");
+        long order = payer.allocatePaymentId();
+        payer.addStandingOrder(new StandingOrder(order, to.getAccountNumber(), MoneyItem.getItemID(), 100L, INTERVAL_TICKS,
+                StandingOrder.FOREVER, PaymentService.getLastTick() + REMAINING_TICKS, false, EXECUTOR, 0));
+        var company = companies.createCompany("LpRemovedCompany", payer.getAccountNumber(), null, 100L).company;
+        if (company == null)
+            return fail("company not created");
+        var schedule = companies.createSchedule(company.getCompanyId(), EXECUTOR, 100L, INTERVAL_TICKS,
+                PayoutExecutor.getLastObservedTick() + REMAINING_TICKS - INTERVAL_TICKS, EXECUTOR).schedule;
+        if (schedule == null)
+            return fail("payout not created");
+        LuckPermsPhase.record(s, MOD, "order", payer.getAccountNumber() + ":" + order);
+        LuckPermsPhase.record(s, MOD, "payout", company.getCompanyId() + ":" + schedule.getScheduleId());
+        return null;
+    }
+
+    /** BS-360: after a real server restart both countdowns go on where they were; before, they started at the full interval. */
+    private TestResult testCountdownsKept() {
+        String[] o = LuckPermsPhase.expected(getServer(), MOD, "order").split(":");
+        String[] p = LuckPermsPhase.expected(getServer(), MOD, "payout").split(":");
+        StandingOrder order = manager().getBankAccount(Integer.parseInt(o[0])) instanceof ServerBankAccount a
+                ? a.getStandingOrder(Long.parseLong(o[1])) : null;
+        var company = CompanyManager.get().getById(Integer.parseInt(p[0]));
+        var payout = company == null ? null : company.findSchedule(Long.parseLong(p[1]));
+        if (order == null || payout == null)
+            return fail("not loaded: order " + order + ", payout " + payout);
+        long orderLeft = order.nextRunTick() - PaymentService.getLastTick();
+        long payoutLeft = payout.getNextRunTick() - PayoutExecutor.getLastObservedTick();
+        TestResult r = assertTrue("standing order: " + orderLeft + " ticks left, at most " + REMAINING_TICKS,
+                orderLeft > 0 && orderLeft <= REMAINING_TICKS);
+        if (!r.passed())
+            return r;
+        return assertTrue("company payout: " + payoutLeft + " ticks left, at most " + REMAINING_TICKS,
+                payoutLeft > 0 && payoutLeft <= REMAINING_TICKS);
     }
 
     private TestResult testOpDeop() {

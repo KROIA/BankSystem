@@ -413,6 +413,12 @@ public class ShopCounterBlockEntity extends BlockEntity {
         return null;
     }
 
+    /** BS-372: like {@link #accept(UUID, CardRef)}, but only for the offer the customer saw; the worker may have sent another since. */
+    public @Nullable Component accept(UUID u, @Nullable CardRef held, long seenAmount, ItemID seenItem) {
+        if (state == State.PENDING && (seenAmount != amount || !shownItem().equals(seenItem))) return msg("offer_changed");
+        return accept(u, held);
+    }
+
     /**
      * The customer accepts: charges the card on the master. {@code held} is the card the player holds right now; it must
      * be the one he opened with. Config mode is checked here; the owner's DEPOSIT on the target is checked
@@ -426,6 +432,7 @@ public class ShopCounterBlockEntity extends BlockEntity {
             return msg("need_card");
         if (targetAccount == 0 || owner == null) return msg("not_configured");
         chargeInFlight = true;
+        setChanged(); // saved, see readState
         final CardRef ref = customerRef;
         final int target = targetAccount;
         final ItemID pay = shownItem();
@@ -665,6 +672,7 @@ public class ShopCounterBlockEntity extends BlockEntity {
         tag.put("OfferItem", oi);
         tag.putBoolean("ConfigMode", configMode);
         tag.putString("State", state.name());
+        tag.putBoolean("ChargeInFlight", chargeInFlight);
         tag.putLong("Amount", amount);
         tag.putString("ResultCustomer", resultCustomer);
         tag.putString("ResultWorker", resultWorker);
@@ -686,6 +694,11 @@ public class ShopCounterBlockEntity extends BlockEntity {
         offerItem = NbtCompat.contains(tag, "OfferItem", 10) && offer.load(NbtCompat.getCompound(tag, "OfferItem")) ? offer : ItemID.INVALID_ID;
         configMode = !NbtCompat.contains(tag, "ConfigMode", 1) || NbtCompat.getBoolean(tag, "ConfigMode");
         try { state = State.valueOf(NbtCompat.getString(tag, "State")); } catch (IllegalArgumentException e) { state = State.ENTRY; }
+        // BS-372: unloaded while the master was charging the card. The payment may have gone through, so the offer must not be open again.
+        if (state == State.PENDING && NbtCompat.getBoolean(tag, "ChargeInFlight")) {
+            state = State.ENTRY;
+            offerItem = ItemID.INVALID_ID;
+        }
         amount = NbtCompat.getLong(tag, "Amount");
         resultCustomer = NbtCompat.getString(tag, "ResultCustomer");
         resultWorker = NbtCompat.getString(tag, "ResultWorker");
