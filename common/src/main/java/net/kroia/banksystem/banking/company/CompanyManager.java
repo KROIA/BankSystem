@@ -445,6 +445,9 @@ public final class CompanyManager implements ServerSaveableChunked {
 
     /** Hard-floor per spec Open Items — no schedule may run more frequently than once per second. */
     public static final long MIN_INTERVAL_TICKS = 20L;
+    /** BS-373: 100 years; far longer and {@code tick + interval} overflows, so the payout would always be due. */
+    public static final long MAX_INTERVAL_TICKS = 100L * 365 * 24 * 60 * 60 * 20;
+    private static boolean badInterval(long ticks) { return ticks < MIN_INTERVAL_TICKS || ticks > MAX_INTERVAL_TICKS; }
 
     public enum PayoutMutation { OK, COMPANY_MISSING, SCHEDULE_MISSING, INVALID_INPUT }
 
@@ -483,7 +486,7 @@ public final class CompanyManager implements ServerSaveableChunked {
         if (company == null) return new ScheduleCreateOutcome(PayoutMutation.COMPANY_MISSING, null);
         if (mode == null) mode = PayoutSchedule.Mode.FIXED_PAYOUT;
         boolean needsTarget = mode != PayoutSchedule.Mode.DIVIDEND; // BS-293: ONE_TIME pays one target too
-        if ((needsTarget && target == null) || amount <= 0 || intervalTicks < MIN_INTERVAL_TICKS) {
+        if ((needsTarget && target == null) || amount <= 0 || badInterval(intervalTicks)) {
             return new ScheduleCreateOutcome(PayoutMutation.INVALID_INPUT, null);
         }
         long id = company.allocateScheduleId();
@@ -500,7 +503,7 @@ public final class CompanyManager implements ServerSaveableChunked {
                                           long newIntervalTicks) {
         Company company = byId.get(companyId);
         if (company == null) return PayoutMutation.COMPANY_MISSING;
-        if (newAmount <= 0 || newIntervalTicks < MIN_INTERVAL_TICKS) return PayoutMutation.INVALID_INPUT;
+        if (newAmount <= 0 || badInterval(newIntervalTicks)) return PayoutMutation.INVALID_INPUT;
         PayoutSchedule existing = company.findSchedule(scheduleId);
         if (existing == null) return PayoutMutation.SCHEDULE_MISSING;
         boolean ok = company.replaceSchedule(scheduleId, existing.withAmountAndInterval(newAmount, newIntervalTicks));
@@ -521,7 +524,7 @@ public final class CompanyManager implements ServerSaveableChunked {
         if (company == null) return PayoutMutation.COMPANY_MISSING;
         if (newMode == null) newMode = PayoutSchedule.Mode.FIXED_PAYOUT;
         boolean needsTarget = newMode != PayoutSchedule.Mode.DIVIDEND; // BS-293: ONE_TIME pays one target too
-        if ((needsTarget && newTarget == null) || newAmount <= 0 || newIntervalTicks < MIN_INTERVAL_TICKS) {
+        if ((needsTarget && newTarget == null) || newAmount <= 0 || badInterval(newIntervalTicks)) {
             return PayoutMutation.INVALID_INPUT;
         }
         PayoutSchedule existing = company.findSchedule(scheduleId);
