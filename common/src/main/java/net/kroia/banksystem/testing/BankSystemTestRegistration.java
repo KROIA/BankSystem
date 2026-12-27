@@ -74,6 +74,7 @@ public class BankSystemTestRegistration {
         TestRegistry.register(new net.kroia.banksystem.testing.tests.ItemDisplayNameTests());
         TestRegistry.register(new net.kroia.banksystem.testing.tests.ItemIDMissingNamespaceTests()); // BS-195, offline
         TestRegistry.register(new ItemIDCounterTests());
+        TestRegistry.register(new net.kroia.banksystem.testing.tests.ItemIDRequestTests()); // BS-370
         TestRegistry.register(new ItemIDFormatAndRepairTests());
         TestRegistry.register(new DepositGateTests());
         TestRegistry.register(new WithdrawMergeTests());

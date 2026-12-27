@@ -90,6 +90,8 @@ public class ShopCounterTests extends TestSuite {
         addTest("owner_item_overrides_default", this::ownerItem);
         addTest("offer_freezes_the_payment_item", this::offerFreezesItem);
         addTest("state_survives_save_load", this::saveLoad);
+        addTest("unload_during_charge_closes_the_offer", this::unloadDuringCharge); // BS-372
+        addTest("changed_offer_is_not_charged", this::changedOffer); // BS-372
         addTest("default_item_follows_bridge_each_call", this::defaultItemNoCache);
         addTest("trading_currency_real_bridge", this::realBridge);
         addTest("slave_untrusted_refuses_card_charge", this::slaveUntrusted);
@@ -598,6 +600,48 @@ public class ShopCounterTests extends TestSuite {
         r = assertEquals("results", "k1|k2", copy.getResultCustomer() + "|" + copy.getResultWorker());
         if (!r.passed()) return r;
         return assertTrue("item still the default", copy.isItemDefault());
+    }
+
+    /** The counter is unloaded while the master charges the card: the reloaded offer cannot be paid a second time. */
+    private TestResult unloadDuringCharge() {
+        if (level == null) return skip("no server");
+        if (!place(false)) return fail("fixture");
+        CompoundTag tag = new CompoundTag();
+        be.writeState(tag);
+        tag.putString("State", "PENDING");
+        tag.putLong("Amount", 700L);
+        tag.putBoolean("ChargeInFlight", true);
+        be.readState(tag);
+        TestResult r = assertEquals("state", State.ENTRY, be.getState());
+        if (!r.passed()) return r;
+        return assertEquals("the amount stays for the worker", 700L, be.getAmount());
+    }
+
+    /** The worker sends a higher amount just before the customer's click arrives: nothing is charged. */
+    private TestResult changedOffer() {
+        if (manager == null) return skip("needs the master");
+        if (!ready()) return fail("fixture");
+        StockMarketBridge.setTradingCurrencyTestHook(() -> money); // an earlier test may have left another item
+        be.openStaff(ALICE);
+        be.setAmount(ALICE, 500);
+        be.sendOffer(ALICE);
+        be.openCustomer(CAROL, ref());
+        be.cancelOffer(ALICE);
+        be.setAmount(ALICE, 900); // the card's limit is 1000
+        be.sendOffer(ALICE);
+        TestResult r = assertEquals("the offer is in money", money, be.shownItem());
+        if (!r.passed()) return r;
+        r = refused("click on the old amount", be.accept(CAROL, ref(), 500L, money));
+        if (!r.passed()) return r;
+        r = refused("another item than shown", be.accept(CAROL, ref(), 900L, ItemID.INVALID_ID));
+        if (!r.passed()) return r;
+        r = assertEquals("nothing charged", 10_000L, balance(cust));
+        if (!r.passed()) return r;
+        r = ok("click on the new amount", be.accept(CAROL, ref(), 900L, be.shownItem()));
+        if (!r.passed()) return r;
+        r = assertEquals("result", ShopCounterBlockEntity.KEY_PAID, be.getResultCustomer());
+        if (!r.passed()) return r;
+        return assertEquals("the new amount is charged", 9_100L, balance(cust));
     }
 
     private TestResult defaultItemNoCache() {
