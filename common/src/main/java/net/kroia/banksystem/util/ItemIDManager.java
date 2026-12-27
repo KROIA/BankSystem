@@ -1678,6 +1678,30 @@ public class ItemIDManager implements ServerSaveable {
         return dropped;
     }
 
+    /**
+     * BS-376: the alias counterpart of {@link #dropShortsMissingFromFullSync}. An alias the master no longer has
+     * (it was restored from an older backup) would hide the item that gets this number next: the number would keep
+     * pointing at the old target and the master's answer for the new item would be ignored.
+     * Call it before the packet's items are applied. Never call on the master or in singleplayer (shared maps).
+     *
+     * @return the number of dropped aliases
+     */
+    public static int dropAliasesMissingFromFullSync(SyncItemIDsPacket packet)
+    {
+        if (!packet.isFullSync())
+            return 0;
+        int dropped;
+        synchronized (itemIDMap) {
+            int before = itemIDAliasMap.size();
+            itemIDAliasMap.keySet().retainAll(packet.getAliases().keySet());
+            dropped = before - itemIDAliasMap.size();
+        }
+        if (dropped > 0 && BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null)
+            BACKEND_INSTANCES.LOGGER.info("Full sync: dropped " + dropped
+                    + " outdated item ID alias(es) the master no longer has");
+        return dropped;
+    }
+
     public static void receiveSyncPacket(SyncItemIDsPacket packet)
     {
         receiveSyncPacket(packet, true);
@@ -1727,7 +1751,10 @@ public class ItemIDManager implements ServerSaveable {
         // swapped in its fixture state). The server is the only writer of the shared maps.
         boolean ownsRegistryMaps = adoptComponentLists;
         if(ownsRegistryMaps)
+        {
+            dropAliasesMissingFromFullSync(packet);
             applyAliasesFromMaster(packet.getAliases());
+        }
         // Task #25: the wire format is now Map<ItemID, CompoundTag> — inflate each entry
         // via ItemStack.parseOptional against THIS side's RegistryAccess. Encoding by
         // resource key means entries whose host mod is missing on this side surface
