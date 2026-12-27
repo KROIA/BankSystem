@@ -68,6 +68,7 @@ public class CardScreensGuiTests extends TestSuite {
         addTest("management_disable_enable_reset_delete", this::manage);
         addTest("management_remove_member_and_disable_card_in_one_save", this::removeMemberAndDisable);
         addTest("management_card_settings_edit_limit", this::settingsEditLimit);
+        addTest("management_admin_edits_foreign_card_in_creative_only", this::foreignCardCreativeOnly); // BS-361
         addTest("management_layout_scale_2_and_3", this::managementLayout);
     }
 
@@ -343,6 +344,34 @@ public class CardScreensGuiTests extends TestSuite {
         String want = MoneyFormat.format(newLimit);
         GuiNode label = waitFor(n -> ("card_item_limit_" + id + "_0").equals(n.name()) && n.text().contains(want), "limit label with " + want);
         return pass("row shows the new limit: " + label.text());
+    }
+
+    /** BS-361: an admin sees another player's card, but gets its buttons only in creative. */
+    private TestResult foreignCardCreativeOnly() {
+        if (skipsHere()) return skip("untrusted slave or master down");
+        Output fx = fixture(Op.PREPARE, 0, 0, 0);
+        if (fx.account() == 0) return fail("fixture not prepared");
+        fixture(Op.FOREIGN_ADMIN, fx.account(), fx.card(), 0);
+        try {
+            for (boolean creative : new boolean[]{false, true}) {
+                fixture(Op.GAME_MODE, 0, 0, creative ? 1 : 0);
+                if (!Gui.waitUntil(() -> Minecraft.getInstance().player.isCreative() == creative, WAIT_TICKS))
+                    return fail("game mode did not reach the client");
+                Gui.onClient(() -> BankAccountManagementScreen.openScreen(fx.account(), null, true));
+                Gui.waitForScreen(BankAccountManagementScreen.class, 20);
+                byId("card_row_" + fx.card());
+                Gui.waitTicks(10);
+                boolean buttons = !Gui.findAll(n -> n.visible() && ("card_toggle_" + fx.card()).equals(n.name())).isEmpty();
+                Screenshots.take("banksystem/card_foreign_" + (creative ? "creative" : "survival") + ".png");
+                if (buttons != creative) return fail((creative ? "creative" : "survival") + ": card buttons shown = " + buttons);
+            }
+            Gui.click(byId("card_toggle_" + fx.card()));
+            Gui.click(byId("account_save"));
+            Output o = waitState(s -> !s.enabled());
+            return assertTrue("no buttons in survival; Disable + Save works in creative: " + o, o.exists() && !o.enabled());
+        } finally {
+            fixture(Op.CLEANUP, 0, 0, 0); // game mode and admin flag back
+        }
     }
 
     private TestResult managementLayout() {

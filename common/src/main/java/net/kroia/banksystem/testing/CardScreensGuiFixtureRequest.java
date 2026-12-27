@@ -17,6 +17,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -27,7 +28,9 @@ import java.util.concurrent.CompletableFuture;
  * BS-330 C4, test only: fixture of {@code CardScreensGuiTests}. PREPARE gives the requesting player an account (all
  * rights) with one card (one money limit of {@link #LIMIT}, 1 day period, nothing used); GIVE puts that card into the
  * player's main hand on the server the player is on (a slave too); SET_USED sets the used amount to a percent of the
- * limit; ADD_MEMBER puts {@link #MEMBER} on the account and on its card; STATE reads the card; CLEANUP removes the account. The account part runs on the master (a slave asks it with
+ * limit; OFF_CARD takes every user off the card; FOREIGN_ADMIN hands account and card to {@link #MEMBER} and makes the
+ * player a BankSystem admin; GAME_MODE sets the player's game mode ({@code percent} 1 = creative, 0 = survival) until
+ * CLEANUP; ADD_MEMBER puts {@link #MEMBER} on the account and on its card; STATE reads the card; CLEANUP removes the account. The account part runs on the master (a slave asks it with
  * the player's UUID), answered for the requesting player only, never for an untrusted slave. Registered by
  * {@link DevBootstrap}.
  */
@@ -42,7 +45,7 @@ public class CardScreensGuiFixtureRequest extends BankSystemGenericRequest<CardS
     /** Limit of the test card, fixed-point (x100): 1000.00. */
     public static final long LIMIT = 100_000L;
 
-    public enum Op { PREPARE, GIVE, SET_USED, STATE, CLEANUP, ADD_MEMBER }
+    public enum Op { PREPARE, GIVE, SET_USED, STATE, CLEANUP, ADD_MEMBER, OFF_CARD, FOREIGN_ADMIN, GAME_MODE }
 
     /** {@code account} / {@code card}: the card (GIVE, SET_USED, STATE; 0 = the account's first card); {@code percent}: SET_USED. */
     public record Input(Op op, int account, int card, int percent) {
@@ -94,6 +97,15 @@ public class CardScreensGuiFixtureRequest extends BankSystemGenericRequest<CardS
             sender.setItemInHand(InteractionHand.MAIN_HAND, StampedCardItem.ofCard(in.account(), in.card(), TINT));
             return CompletableFuture.completedFuture(new Output(in.account(), in.card(), true, true, 0, 0, 0));
         }
+        if (in.op() == Op.GAME_MODE) {
+            if (savedMode == null) savedMode = sender.gameMode.getGameModeForPlayer();
+            sender.setGameMode(in.percent() == 1 ? GameType.CREATIVE : GameType.SURVIVAL);
+            return CompletableFuture.completedFuture(new Output(in.account(), in.card(), true, true, 0, 0, 0));
+        }
+        if (in.op() == Op.CLEANUP && savedMode != null) {
+            sender.setGameMode(savedMode);
+            savedMode = null;
+        }
         UUID uuid = sender.getUUID();
         if (!BACKEND_INSTANCES.isSlaveServer)
             return CompletableFuture.supplyAsync(() -> accountPart(in, uuid), server);
@@ -144,11 +156,26 @@ public class CardScreensGuiFixtureRequest extends BankSystemGenericRequest<CardS
             spec = spec.withUsers(List.of(playerUuid, MEMBER));
             acc.replaceCard(spec);
         }
+        if (spec != null && in.op() == Op.OFF_CARD) {
+            spec = spec.withUsers(List.of());
+            acc.replaceCard(spec);
+        }
+        if (spec != null && in.op() == Op.FOREIGN_ADMIN) {
+            if (!m.userExists(MEMBER)) m.addUser(new User(MEMBER, "B355Member"));
+            acc.addUser(m.getUserByUUID(MEMBER), BankPermission.getAllPermissions());
+            spec = spec.withUsers(List.of(MEMBER));
+            acc.replaceCard(spec);
+            acc.removeUser(playerUuid);
+            m.setBanksystemAdminMode(playerUuid, true);
+        }
         if (spec == null) return new Output(acc.getAccountNumber(), 0, false, false, 0, cards.size(), 0);
         CardSpec.ItemLimit limit = spec.getLimit(money);
         int pct = limit == null || limit.limit() <= 0 ? 0 : (int) (limit.used() * 100 / limit.limit());
         return new Output(acc.getAccountNumber(), spec.cardId(), true, spec.enabled(), pct, acc.getCards().size(), spec.users().size());
     }
+
+    /** The player's game mode before GAME_MODE (null = nothing to restore), on the server the player is on. */
+    private static volatile GameType savedMode;
 
     /** The test player's admin flag before PREPARE (null = nothing to restore); master only. */
     private static volatile Boolean savedAdmin;

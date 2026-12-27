@@ -15,6 +15,8 @@ import net.kroia.banksystem.banking.ledger.TransactionLedger;
 import net.kroia.banksystem.minecraft.component.CardRef;
 import net.kroia.banksystem.util.BankSystemTextMessages;
 import net.kroia.banksystem.util.ItemID;
+import net.kroia.banksystem.util.ItemIDManager;
+import net.kroia.banksystem.banking.company.CompanyManager;
 import net.kroia.banksystem.util.MoneyFormat;
 import org.jetbrains.annotations.Nullable;
 
@@ -179,16 +181,17 @@ public final class PaymentService {
     }
 
     /**
-     * Admin reset of a locked balance (UpdateBankAccountRequest): cancels every queued payment this account
-     * sent of {@code item}, so unlockAll leaves no orphan entry behind.
+     * Admin reset of a locked balance (UpdateBankAccountRequest) or a bank being closed (BS-371): cancels every
+     * queued payment this account sent of {@code item}, so no orphan entry stays behind.
      *
      * @return number cancelled
      */
     public static int cancelOutgoing(int senderAccount, ItemID item) {
         int n = 0;
+        ItemID bankItem = ItemIDManager.resolveAlias(item);
         for (ServerBankAccount receiver : allAccounts())
             for (QueuedPayment p : receiver.getQueuedPayments())
-                if (p.senderAccountNr() == senderAccount && p.itemID().equals(item) && release(receiver, p.id())) n++;
+                if (p.senderAccountNr() == senderAccount && ItemIDManager.resolveAlias(p.itemID()).equals(bankItem) && release(receiver, p.id())) n++;
         return n;
     }
 
@@ -210,7 +213,7 @@ public final class PaymentService {
     /** @param id the new order's id, 0 if {@code result} is not OK */
     public record OrderCreated(PaymentResult result, long id) {}
 
-    /** WITHDRAW on {@code fromAccount}. {@code runs}: -1 = forever, else >= 1. Interval at least 20 ticks. */
+    /** WITHDRAW on {@code fromAccount}. {@code runs}: -1 = forever, else >= 1. Interval 20 ticks to {@link CompanyManager#MAX_INTERVAL_TICKS}. */
     public static OrderCreated createOrder(UUID actor, int fromAccount, int toAccount, ItemID item, long amount,
                                            long intervalTicks, int runs) {
         PaymentResult check = checkOrder(actor, fromAccount, toAccount, item, amount, intervalTicks, runs);
@@ -261,7 +264,7 @@ public final class PaymentService {
         if (fromAccount == toAccount) return PaymentResult.SAME_ACCOUNT;
         if (!from.hasPermission(actor, BankPermission.WITHDRAW)) return PaymentResult.NO_PERMISSION;
         if (amount <= 0) return PaymentResult.INVALID_AMOUNT;
-        if (intervalTicks < 20 || (runs != StandingOrder.FOREVER && runs < 1)) return PaymentResult.INVALID_ORDER;
+        if (intervalTicks < 20 || intervalTicks > CompanyManager.MAX_INTERVAL_TICKS || (runs != StandingOrder.FOREVER && runs < 1)) return PaymentResult.INVALID_ORDER;
         if (!manager.isItemIDAllowed(item)) return PaymentResult.ITEM_NOT_ALLOWED;
         return PaymentResult.OK;
     }
