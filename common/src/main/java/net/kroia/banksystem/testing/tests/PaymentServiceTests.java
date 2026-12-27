@@ -80,6 +80,10 @@ public class PaymentServiceTests extends TestSuite {
         addTest("delete_recipient_cancels_payments_and_orders", this::deleteRecipient);
         addTest("delete_sender_cancels_payments", this::deleteSender);
         addTest("money_send_command_path", this::moneySend);
+        addTest("resolved_payment_cannot_be_resolved_again", this::resolveTwice);
+        addTest("closed_bank_never_pays_from_another_reserve", this::closedBankReserve);
+        addTest("closing_a_bank_cancels_only_its_own_payments", this::closedBankOnlyOwn);
+        addTest("overdue_standing_order_pays_once", this::overdueOrder);
     }
 
     @Override
@@ -375,6 +379,8 @@ public class PaymentServiceTests extends TestSuite {
         if (!r.passed()) return r;
         r = assertEquals("bad interval", PaymentResult.INVALID_ORDER, PaymentService.createOrder(ALICE, a.getAccountNumber(), b.getAccountNumber(), money, 1L, 1L, 1).result());
         if (!r.passed()) return r;
+        r = assertEquals("endless interval would overflow (BS-373)", PaymentResult.INVALID_ORDER, PaymentService.createOrder(ALICE, a.getAccountNumber(), b.getAccountNumber(), money, 1L, Long.MAX_VALUE, 1).result());
+        if (!r.passed()) return r;
         r = assertEquals("delete", PaymentResult.OK, PaymentService.deleteOrder(ALICE, a.getAccountNumber(), c.id()));
         if (!r.passed()) return r;
         r = assertEquals("delete again", PaymentResult.NOT_FOUND, PaymentService.deleteOrder(ALICE, a.getAccountNumber(), c.id()));
@@ -462,6 +468,109 @@ public class PaymentServiceTests extends TestSuite {
                 bank.setBalance(0L);
             }
         }
+    }
+
+    // ------------------------------------------------------------------ double pay / foreign reserve
+
+    /** A second click or a late packet on a finished entry moves nothing, and leaves the other entry's reserve alone. */
+    private TestResult resolveTwice() {
+        if (!fixture()) return fail("fixture");
+        b.setAutoAccept(false);
+        send(300L);
+        send(500L);
+        int nr = b.getAccountNumber();
+        long id = b.getQueuedPayments().get(0).id();
+        TestResult r = assertEquals("accept", PaymentResult.OK, PaymentService.accept(BOB, nr, id));
+        if (!r.passed()) return r;
+        r = assertEquals("accept again", PaymentResult.NOT_FOUND, PaymentService.accept(BOB, nr, id));
+        if (!r.passed()) return r;
+        r = assertEquals("deny after accept", PaymentResult.NOT_FOUND, PaymentService.deny(BOB, nr, id));
+        if (!r.passed()) return r;
+        r = assertEquals("cancel after accept", PaymentResult.NOT_FOUND, PaymentService.cancel(ALICE, nr, id));
+        if (!r.passed()) return r;
+        r = assertTrue("paid once, the second reserve untouched",
+                free(b) == 300L && locked(a) == 500L && free(a) == 9_200L && b.getQueuedPayments().size() == 1);
+        if (!r.passed()) return r;
+        return pass("a finished payment stays finished");
+    }
+
+    /**
+     * The sender's money bank is closed (terminal "close bank", or the item is disallowed) with a payment queued, then
+     * reopened and a second payment queued: the old entry must not be paid out of the new payment's reserve.
+     */
+    private TestResult closedBankReserve() {
+        if (!fixture()) return fail("fixture");
+        ServerBankAccount c = newAccount("B329C", BOB);
+        if (c == null || c.getOrCreateBank(money) == null) return fail("third account");
+        b.setAutoAccept(false);
+        c.setAutoAccept(false);
+        send(300L);
+        long first = b.getQueuedPayments().get(0).id();
+        a.removeBank(money);
+        if (a.getOrCreateBank(money) == null || a.getBank(money).deposit(1_000L) != net.kroia.banksystem.api.bank.BankStatus.SUCCESS)
+            return fail("reopen the sender bank");
+        TestResult r = assertEquals("second payment", PaymentResult.QUEUED,
+                PaymentService.send(ALICE, a.getAccountNumber(), c.getAccountNumber(), money, 300L));
+        if (!r.passed()) return r;
+        PaymentResult old = PaymentService.accept(BOB, b.getAccountNumber(), first);
+        r = assertTrue("old entry paid from the new reserve: " + old + ", receiver got " + free(b) + ", locked " + locked(a),
+                old != PaymentResult.OK && free(b) == 0L && locked(a) == 300L);
+        if (!r.passed()) return r;
+        r = assertEquals("the second payment still pays", PaymentResult.OK,
+                PaymentService.accept(BOB, c.getAccountNumber(), c.getQueuedPayments().get(0).id()));
+        if (!r.passed()) return r;
+        return pass("a closed bank's queued payment is dead");
+    }
+
+    /** BS-371: other senders' payments and those of the sender's other banks stay queued, and nobody else's money changes. */
+    private TestResult closedBankOnlyOwn() {
+        if (!fixture()) return fail("fixture");
+        ServerBankAccount c = newAccount("B329C", EVE);
+        ItemID other = manager.getAllowedItems().stream().filter(id -> !id.equals(money)).findFirst().orElse(null);
+        if (c == null || c.getOrCreateBank(money) == null || other == null || a.getOrCreateBank(other) == null)
+            return fail("third account or second item");
+        c.getBank(money).deposit(1_000L);
+        a.getBank(other).deposit(1_000L);
+        b.setAutoAccept(false);
+        int bNr = b.getAccountNumber();
+        send(300L);
+        PaymentService.send(EVE, c.getAccountNumber(), bNr, money, 400L);
+        PaymentService.send(ALICE, a.getAccountNumber(), bNr, other, 500L);
+        TestResult r = assertEquals("three payments wait", 3, b.getQueuedPayments().size());
+        if (!r.passed()) return r;
+
+        a.removeBank(money);
+        r = assertEquals("only the closed bank's payment is gone", "400,500", b.getQueuedPayments().stream()
+                .map(p -> String.valueOf(p.amount())).sorted().collect(java.util.stream.Collectors.joining(",")));
+        if (!r.passed()) return r;
+        r = assertTrue("receiver, other sender and other bank unchanged", total(b) == 0L && total(c) == 1_000L && locked(c) == 400L
+                && a.getBank(other).getTotalBalance() == 1_000L && a.getBank(other).getLockedBalance() == 500L);
+        if (!r.passed()) return r;
+        for (var p : b.getQueuedPayments()) {
+            r = assertEquals("still payable", PaymentResult.OK, PaymentService.accept(BOB, bNr, p.id()));
+            if (!r.passed()) return r;
+        }
+        return assertTrue("both paid in full", total(b) == 400L && b.getBank(other).getTotalBalance() == 500L);
+    }
+
+    /** After a long lag or tick jump an order pays one run, not one per missed interval. */
+    private TestResult overdueOrder() {
+        if (!fixture()) return fail("fixture");
+        PaymentService.OrderCreated c = PaymentService.createOrder(ALICE, a.getAccountNumber(), b.getAccountNumber(), money, 100L, INTERVAL, 5);
+        TestResult r = assertEquals("create", PaymentResult.OK, c.result());
+        if (!r.passed()) return r;
+        long late = PaymentService.getLastTick() + 1_000 * INTERVAL;
+        PaymentService.runDue(late);
+        PaymentService.runDue(late);
+        PaymentService.runDue(late + INTERVAL - 1);
+        r = assertEquals("one run paid", 100L, free(b));
+        if (!r.passed()) return r;
+        r = assertEquals("one of the runs used", 4, a.getStandingOrder(c.id()).remainingRuns());
+        if (!r.passed()) return r;
+        PaymentService.runDue(late + INTERVAL);
+        r = assertEquals("next run one interval later", 200L, free(b));
+        if (!r.passed()) return r;
+        return pass("overdue order paid once");
     }
 
     // ------------------------------------------------------------------ ledger helpers
