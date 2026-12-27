@@ -93,6 +93,10 @@ public class CompanyManagerTests extends TestSuite {
         // BS-238 — dividends count every share variant
         addTest("dividend_holdings_sum_all_share_variants", this::testDividendHoldingsSumAllVariants);
         addTest("one_time_payout_unfunded_backs_off_live", this::testOneTimeUnfundedLive); // BS-293
+        addTest("overdue_payouts_pay_once", this::testOverduePayoutsPayOnce);
+        addTest("payout_needs_target_deposit_right", this::testPayoutNeedsDepositRight);
+        addTest("dividend_split_never_pays_more_than_amount", this::testDividendSplit);
+        addTest("share_stamper_stops_at_max_supply_and_full_output", this::testStamperLimits);
     }
 
     /**
@@ -159,6 +163,181 @@ public class CompanyManagerTests extends TestSuite {
             if (dest != null) bm.deleteBankAccount(dest.getAccountNumber());
             if (addedUser && bm.userExists(target)) bm.removeUser(target);
         }
+    }
+
+    /** Live company with a funded account and one payout target; removed afterwards. */
+    private TestResult withPayoutFixture(int targetRights, PayoutCase body) {
+        BankSystemModBackend.Instances i = BankSystemModBackend.getInstances_forTesting();
+        IServerBankManager bm = i == null || i.SERVER_BANK_MANAGER == null ? null : i.SERVER_BANK_MANAGER.getSync();
+        CompanyManager cm = CompanyManager.get();
+        if (bm == null || cm == null) return fail("no master bank or company manager");
+        UUID target = UUID.fromString("00000000-0000-0000-0000-0000AAAA0240");
+        boolean added = !bm.userExists(target);
+        if (added) bm.addUser(new User(target, "PayTarget"));
+        net.kroia.banksystem.api.bankaccount.IServerBankAccount source = bm.createBankAccount("__pay_source");
+        net.kroia.banksystem.api.bankaccount.IServerBankAccount dest = bm.createBankAccount("__pay_target");
+        Company c = null;
+        try {
+            if (source == null || dest == null) return fail("could not create test accounts");
+            dest.addUser(bm.getUserByUUID(target), targetRights);
+            var money = net.kroia.banksystem.minecraft.item.custom.money.MoneyItem.getItemID();
+            source.getOrCreateBank(money).deposit(10_000L);
+            dest.getOrCreateBank(money);
+            c = cm.createCompany("PayTest" + source.getAccountNumber(), source.getAccountNumber(), null, 100L).company;
+            if (c == null) return fail("test company not created");
+            return body.run(cm, c, bm, target, source, dest);
+        } finally {
+            if (c != null) cm.deleteCompany(c.getCompanyId());
+            if (source != null) bm.deleteBankAccount(source.getAccountNumber());
+            if (dest != null) bm.deleteBankAccount(dest.getAccountNumber());
+            if (added && bm.userExists(target)) bm.removeUser(target);
+        }
+    }
+
+    private interface PayoutCase {
+        TestResult run(CompanyManager cm, Company c, IServerBankManager bm, UUID target,
+                       net.kroia.banksystem.api.bankaccount.IServerBankAccount source,
+                       net.kroia.banksystem.api.bankaccount.IServerBankAccount dest);
+    }
+
+    private static long money(net.kroia.banksystem.api.bankaccount.IServerBankAccount account) {
+        return account.getBank(net.kroia.banksystem.minecraft.item.custom.money.MoneyItem.getItemID()).getTotalBalance();
+    }
+
+    private static PayoutSchedule payout(CompanyManager cm, Company c, UUID target, int targetNr, long amount, PayoutSchedule.Mode mode) {
+        return cm.createSchedule(c.getCompanyId(), target, amount, CompanyManager.MIN_INTERVAL_TICKS, 0L, null,
+                targetNr, "PayTarget", "__pay_target", mode, PayoutSchedule.MONEY_CURRENCY).schedule;
+    }
+
+    /** After a tick jump a recurring and a one-time payout each pay once, not once per missed interval. */
+    private TestResult testOverduePayoutsPayOnce() {
+        return withPayoutFixture(net.kroia.banksystem.banking.BankPermission.DEPOSIT.getValue(), (cm, c, bm, target, source, dest) -> {
+            PayoutSchedule recurring = payout(cm, c, target, dest.getAccountNumber(), 700L, PayoutSchedule.Mode.FIXED_PAYOUT);
+            PayoutSchedule once = payout(cm, c, target, dest.getAccountNumber(), 300L, PayoutSchedule.Mode.ONE_TIME);
+            if (recurring == null || once == null) return fail("schedules refused");
+            long late = 1_000_000L;
+            for (long tick : new long[]{late, late, late + CompanyManager.MIN_INTERVAL_TICKS - 1})
+                PayoutExecutor.runDue(cm, c, bm, tick, 1L, new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
+            if (money(dest) != 1_000L || money(source) != 9_000L)
+                return fail("target " + money(dest) + ", source " + money(source) + "; expected 1000 / 9000");
+            if (c.findSchedule(once.getScheduleId()) != null) return fail("paid one-time payout still scheduled");
+            PayoutExecutor.runDue(cm, c, bm, late + CompanyManager.MIN_INTERVAL_TICKS, 1L, new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
+            if (money(dest) != 1_700L) return fail("next interval: target " + money(dest) + ", expected 1700");
+            return pass("each overdue payout ran once");
+        });
+    }
+
+    /** A target who is no longer allowed to deposit on the target account is not paid into it. */
+    private TestResult testPayoutNeedsDepositRight() {
+        return withPayoutFixture(net.kroia.banksystem.banking.BankPermission.WITHDRAW.getValue(), (cm, c, bm, target, source, dest) -> {
+            PayoutSchedule s = payout(cm, c, target, dest.getAccountNumber(), 700L, PayoutSchedule.Mode.FIXED_PAYOUT);
+            if (s == null) return fail("schedule refused");
+            List<PayoutHistoryRecord> history = new ArrayList<>();
+            PayoutExecutor.runDue(cm, c, bm, s.getNextRunTick(), 1L, history, new ArrayList<>(), new ArrayList<>());
+            if (money(dest) != 0L || money(source) != 10_000L) return fail("money moved: target " + money(dest));
+            if (history.size() != 1 || history.get(0).status() == PayoutHistoryRecord.Status.OK)
+                return fail("history " + history);
+            if (c.findSchedule(s.getScheduleId()).getMissedAmount() != 700L) return fail("missed amount not recorded");
+            return pass("refused, recorded as missed");
+        });
+    }
+
+    /** 100 split over three equal holders pays 33 each: the company loses exactly what arrived, never more than 100. */
+    private TestResult testDividendSplit() {
+        BankSystemModBackend.Instances i = BankSystemModBackend.getInstances_forTesting();
+        ISyncServerBankManager sync = i == null || i.SERVER_BANK_MANAGER == null ? null : i.SERVER_BANK_MANAGER.getSync();
+        if (sync == null) return fail("no master bank manager");
+        net.kroia.banksystem.testing.LiveStateGuard guard = net.kroia.banksystem.testing.LiveStateGuard.capture(sync);
+        try {
+            return withPayoutFixture(net.kroia.banksystem.banking.BankPermission.DEPOSIT.getValue(), (cm, c, bm, target, source, dest) -> {
+                net.kroia.banksystem.util.ItemID share = net.kroia.banksystem.util.ItemIDManager.registerItemStackServerSide_direct(
+                        net.kroia.banksystem.minecraft.item.custom.share.StampedShareItem.ofCompany(
+                                net.kroia.banksystem.minecraft.item.BankSystemItems.STAMPED_SHARE.get(), c.getCompanyId()));
+                bm.allowItemID(share);
+                List<net.kroia.banksystem.api.bankaccount.IServerBankAccount> holders = new ArrayList<>();
+                try {
+                    for (int n = 0; n < 3; n++) {
+                        var holder = bm.createBankAccount("__pay_holder" + n);
+                        if (holder == null) return fail("holder account");
+                        holders.add(holder);
+                        if (holder.createBank(share, 100L) == null) return fail("share bank");
+                    }
+                    PayoutSchedule s = payout(cm, c, null, PayoutSchedule.NO_TARGET_ACCOUNT, 100L, PayoutSchedule.Mode.DIVIDEND);
+                    if (s == null) return fail("schedule refused");
+                    PayoutExecutor.Outcome out = PayoutExecutor.executeOne(c, s, 100L, bm, 1L, new ArrayList<>());
+                    if (out.reason != null) return fail("dividend failed: " + out.reason);
+                    for (var holder : holders)
+                        if (money(holder) != 33L) return fail("holder got " + money(holder) + ", expected 33");
+                    if (money(source) != 9_901L) return fail("company has " + money(source) + ", expected 9901");
+                    return pass("33 each, 1 stays with the company");
+                } finally {
+                    for (var holder : holders) {
+                        var bank = holder.getBank(share);
+                        if (bank != null) bank.setBalance(0L);
+                        bm.deleteBankAccount(holder.getAccountNumber());
+                    }
+                }
+            });
+        } finally {
+            net.kroia.banksystem.testing.LiveStateGuard.restore(guard);
+        }
+    }
+
+    /**
+     * Master stamper, ticked by hand: max supply 2 with 3 blanks makes 2 shares and keeps the third blank; a full
+     * output slot takes no blank and counts no share.
+     */
+    private TestResult testStamperLimits() {
+        CompanyManager cm = CompanyManager.get();
+        if (cm == null || getServer() == null) return fail("no company manager or server");
+        net.minecraft.server.level.ServerLevel level = getServer().overworld();
+        net.minecraft.core.BlockPos pos = new net.minecraft.core.BlockPos(40_108, 100, 40_008);
+        BankSystemModBackend.Instances i = BankSystemModBackend.getInstances_forTesting();
+        IServerBankManager bm = i.SERVER_BANK_MANAGER.getSync();
+        net.kroia.banksystem.api.bankaccount.IServerBankAccount account = bm.createBankAccount("__stamp_limits");
+        net.kroia.banksystem.minecraft.entity.custom.ShareStamperBlockEntity stamper = null;
+        Company c = null;
+        try {
+            if (account == null) return fail("could not create test account");
+            c = cm.createCompany("StampLimits" + account.getAccountNumber(), account.getAccountNumber(), null, 2L).company;
+            if (c == null) return fail("test company not created");
+            level.getChunk(pos);
+            level.setBlock(pos, net.kroia.banksystem.minecraft.block.BankSystemBlocks.SHARE_STAMPER_BLOCK.get().defaultBlockState(), 3);
+            stamper = (net.kroia.banksystem.minecraft.entity.custom.ShareStamperBlockEntity) level.getBlockEntity(pos);
+            stamper.bind(c.getCompanyId(), FOUNDER_A);
+            var blank = net.kroia.banksystem.minecraft.item.BankSystemItems.BLANK_SHARE.get();
+            stamper.setItem(0, new net.minecraft.world.item.ItemStack(blank, 3));
+            runStamper(level, pos, stamper);
+            if (c.getTotalSharesIssued() != 2 || stamper.getItem(0).getCount() != 1 || stamper.getItem(1).getCount() != 2
+                    || stamper.isProcessing())
+                return fail("max supply: issued " + c.getTotalSharesIssued() + ", blanks " + stamper.getItem(0).getCount()
+                        + ", shares " + stamper.getItem(1).getCount() + ", processing " + stamper.isProcessing());
+
+            cm.destroyShares(c.getCompanyId(), 2);
+            net.minecraft.world.item.ItemStack full = stamper.getItem(1).copy();
+            full.setCount(full.getMaxStackSize());
+            stamper.setItem(1, full);
+            runStamper(level, pos, stamper);
+            if (c.getTotalSharesIssued() != 0 || stamper.getItem(0).getCount() != 1
+                    || stamper.getItem(1).getCount() != full.getMaxStackSize())
+                return fail("full output: issued " + c.getTotalSharesIssued() + ", blanks " + stamper.getItem(0).getCount());
+            return pass("stops at max supply and at a full output without using a blank");
+        } finally {
+            if (stamper != null) {
+                stamper.clearContent();
+                level.setBlock(pos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+            }
+            if (c != null) cm.deleteCompany(c.getCompanyId());
+            if (account != null) bm.deleteBankAccount(account.getAccountNumber());
+        }
+    }
+
+    /** Presses Start and ticks long enough for three print cycles. */
+    private static void runStamper(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos,
+                                   net.kroia.banksystem.minecraft.entity.custom.ShareStamperBlockEntity stamper) {
+        stamper.setProcessing(true);
+        for (int t = 0; t < 3 * net.kroia.banksystem.minecraft.entity.custom.ShareStamperBlockEntity.STAMP_TICKS_PER_CYCLE + 1; t++)
+            net.kroia.banksystem.minecraft.entity.custom.ShareStamperBlockEntity.tick(level, pos, level.getBlockState(pos), stamper);
     }
 
     @Nullable

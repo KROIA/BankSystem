@@ -54,6 +54,7 @@ public class CardStamperGuiTests extends TestSuite {
         addTest("edit_changes_the_spec", this::edit);
         addTest("personal_account_can_have_cards", this::personalAccount);
         addTest("only_listed_checkbox_checked_by_default", this::onlyListedDefault);
+        addTest("share_stamper_says_max_supply_reached", this::shareStamperFull); // BS-364
         addTest("screenshot", this::screenshot);
     }
 
@@ -148,6 +149,30 @@ public class CardStamperGuiTests extends TestSuite {
         Gui.click(byId("card_done"));
         if (hintLeft) return fail("the hint for the empty limit list stays after unchecking 'only listed items'");
         return assertTrue("'only listed items' is checked for a new card", checked);
+    }
+
+    /** BS-364: the Share Stamper's supply line at the company's maximum. The menu's numbers are set here, no company needed. */
+    private TestResult shareStamperFull() {
+        Gui.onClient(() -> {
+            var player = net.minecraft.client.Minecraft.getInstance().player;
+            var menu = new net.kroia.banksystem.minecraft.menu.custom.ShareStamperContainerMenu(0, player.getInventory(),
+                    (net.kroia.banksystem.minecraft.entity.custom.ShareStamperBlockEntity) null);
+            menu.setData(2, 0); // bound to company 0
+            for (int low : new int[]{6, 8}) { // issued, max supply: 1,000,000 each, split into two 16-bit halves
+                menu.setData(low, 1_000_000 & 0xFFFF);
+                menu.setData(low + 1, 1_000_000 >> 16);
+            }
+            net.kroia.modutilities.gui.client.ClientCompat.setScreen(
+                    new net.kroia.banksystem.screen.custom.ShareStamperScreen(menu, player.getInventory(), Component.empty()));
+        });
+        Gui.waitForScreen(net.kroia.banksystem.screen.custom.ShareStamperScreen.class, 20);
+        String want = Component.translatable("gui." + BankSystemMod.MOD_ID + ".share_stamper.cap_reached", 1_000_000L, 1_000_000L).getString();
+        GuiNode line = waitFor(n -> want.equals(n.text()), "'" + want + "'");
+        int textWidth = Gui.onClient(() -> net.minecraft.client.Minecraft.getInstance().font.width(want));
+        Path p = Screenshots.take("banksystem/share_stamper_full.png");
+        if (textWidth > line.width()) return fail("the supply line is cut off: text " + textWidth + " wide, label " + line);
+        Gui.close();
+        return assertTrue("supply line '" + line.text() + "'; " + p, Files.isRegularFile(p));
     }
 
     private TestResult stampNew() {

@@ -2,7 +2,6 @@ package net.kroia.banksystem.util;
 
 import net.kroia.banksystem.util.ItemStackNbt;
 import net.kroia.modutilities.NbtCompat;
-import com.ibm.icu.impl.Pair;
 import net.kroia.banksystem.BankSystemModBackend;
 import net.kroia.banksystem.minecraft.item.BankSystemItems;
 import net.kroia.banksystem.minecraft.item.custom.money.MoneyItem;
@@ -27,7 +26,8 @@ import org.jetbrains.annotations.Nullable;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 public class ItemIDManager implements ServerSaveable {
     private static BankSystemModBackend.Instances BACKEND_INSTANCES;
@@ -79,7 +79,6 @@ public class ItemIDManager implements ServerSaveable {
      */
     private static int singlePlayerServerBackupCounterOnPlayerLeave = -1;
     private static Map<ItemStack, CompletableFuture<ItemID>> pendingItemIDs = new ConcurrentHashMap<>();
-    private static List<Pair<List<ItemStack>, CompletableFuture<List<ItemID>>>> pendingItemIDGroups = new CopyOnWriteArrayList<>();
 
     /**
      * Monotonic short allocation counter used by
@@ -342,6 +341,7 @@ public class ItemIDManager implements ServerSaveable {
         nextShortCounter = 1;
         // Never carry unconsolidated merge pairs into the next session/world.
         pendingMergeConsolidation.clear();
+        cancelPendingRequests();
         // Provenance tracking: the next load() re-records which shorts came from disk.
         persistedShorts.clear();
         renamedByUpdate.clear();
@@ -926,47 +926,57 @@ public class ItemIDManager implements ServerSaveable {
 
     public static CompletableFuture<ItemID> registerItemStackClientSide(@NotNull ItemStack itemStack)
     {
-        ItemID itemID = ItemIDManager.getItemID(itemStack);
-        if(itemID.isValid())
-            return CompletableFuture.completedFuture(itemID);
-        // Register/await on a normalized copy so the pending-match in receiveSyncPacket
-        // compares normalized stacks on both sides.
-        ItemStack cpy = VolatileItemComponents.normalize(itemStack);
-        cpy.setCount(1);
-        CompletableFuture<ItemID>  future = new CompletableFuture<>();
-        RegisterItemIDPacket.sendRegisterItemIDPacketToServer(cpy);
-        pendingItemIDs.put(cpy, future);
-        return future;
+        return registerItemStackClientSide(List.of(itemStack)).thenApply(List::getFirst);
     }
     public static CompletableFuture<List<ItemID>> registerItemStackClientSide(List<ItemStack> itemStacks) {
-        List<ItemStack> cpyStacks = new ArrayList<>();
-        CompletableFuture<List<ItemID>> groupFuture = new CompletableFuture<>();
-        List<ItemID> foundItemIDs = new ArrayList<>();
+        return requestItemIDs(itemStacks, RegisterItemIDPacket::sendRegisterItemIDPacketToServer);
+    }
+
+    /**
+     * The numbers of the given stacks, in their order. Unknown stacks are passed to {@code send}
+     * (a parameter so tests need no connection) and wait for the answer in {@link #receiveSyncPacket}.
+     * A stack that cannot be sent or is refused gets {@link ItemID#INVALID_ID}.
+     */
+    public static CompletableFuture<List<ItemID>> requestItemIDs(List<ItemStack> itemStacks, Consumer<List<ItemStack>> send)
+    {
+        List<ItemStack> toSend = new ArrayList<>();
+        List<CompletableFuture<ItemID>> futures = new ArrayList<>(itemStacks.size());
         for (ItemStack itemStack : itemStacks)
         {
             ItemID itemID = getItemID(itemStack);
-            if(!itemID.isValid()) {
-                // Normalized copy: see registerItemStackClientSide(ItemStack).
-                ItemStack cpy = VolatileItemComponents.normalize(itemStack);
-                cpy.setCount(1);
-                cpyStacks.add(cpy);
-                CompletableFuture<ItemID> future = new CompletableFuture<>();
-                pendingItemIDs.put(cpy, future);
-            }
-            else
+            if(itemID.getShort() != ItemID.INVALID_ID.getShort())
             {
-                foundItemIDs.add(itemID);
+                futures.add(CompletableFuture.completedFuture(itemID));
+                continue;
             }
+            // Register/await on a normalized copy so the pending-match in receiveSyncPacket
+            // compares normalized stacks on both sides.
+            ItemStack cpy = VolatileItemComponents.normalize(itemStack);
+            cpy.setCount(1);
+            // BS-370: a stack that cannot be written into the packet would never be answered
+            if(!RegisterItemIDPacket.canSend(cpy))
+            {
+                futures.add(CompletableFuture.completedFuture(ItemID.INVALID_ID));
+                continue;
+            }
+            CompletableFuture<ItemID> future = new CompletableFuture<>();
+            pendingItemIDs.put(cpy, future); // before sending, so no answer can come too early
+            futures.add(future);
+            toSend.add(cpy);
         }
-        if(cpyStacks.isEmpty())
-        {
-            groupFuture.complete(foundItemIDs);
-        }
-        else {
-            pendingItemIDGroups.add(Pair.of(cpyStacks, groupFuture));
-            RegisterItemIDPacket.sendRegisterItemIDPacketToServer(cpyStacks);
-        }
-        return groupFuture;
+        if(!toSend.isEmpty())
+            send.accept(toSend);
+        return CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new))
+                .thenApply(done -> futures.stream().map(CompletableFuture::join).collect(Collectors.toList()));
+    }
+
+    /** BS-370: the world is left. Cancelled, so no follow-up of an old request runs in the next world. */
+    public static void cancelPendingRequests()
+    {
+        pendingItemIDs.values().removeIf(future -> {
+            future.cancel(false);
+            return true;
+        });
     }
 
 
@@ -1474,7 +1484,7 @@ public class ItemIDManager implements ServerSaveable {
                     if (!query.is(entry.getValue().getItem()))
                         continue;
                     if (searchTag == null)
-                        searchTag = ItemStackNbt.save(query, access);
+                        searchTag = saveQuery(query, access);
                     try {
                         lookupTemplateSaves.incrementAndGet();
                         Tag existingTag = ItemStackNbt.save(entry.getValue(), access);
@@ -1486,6 +1496,19 @@ public class ItemIDManager implements ServerSaveable {
             } catch (Exception ignored) {}
         }
         return ItemID.INVALID_ID;
+    }
+
+    /**
+     * BS-369: in singleplayer the client looks up its own stacks in the shared map. Their enchantments belong to the
+     * client's registry, which the server's registry refuses to save; the templates stay on the server's registry.
+     */
+    private static Tag saveQuery(ItemStack query, RegistryAccess serverAccess)
+    {
+        try {
+            return ItemStackNbt.save(query, serverAccess);
+        } catch (Exception e) {
+            return ItemStackNbt.save(query, UtilitiesPlatform.getRegistryAccess());
+        }
     }
 
     /** BS-286: registered templates NBT-saved by lookups, for the test that keeps lookups from going quadratic. */
@@ -1655,6 +1678,30 @@ public class ItemIDManager implements ServerSaveable {
         return dropped;
     }
 
+    /**
+     * BS-376: the alias counterpart of {@link #dropShortsMissingFromFullSync}. An alias the master no longer has
+     * (it was restored from an older backup) would hide the item that gets this number next: the number would keep
+     * pointing at the old target and the master's answer for the new item would be ignored.
+     * Call it before the packet's items are applied. Never call on the master or in singleplayer (shared maps).
+     *
+     * @return the number of dropped aliases
+     */
+    public static int dropAliasesMissingFromFullSync(SyncItemIDsPacket packet)
+    {
+        if (!packet.isFullSync())
+            return 0;
+        int dropped;
+        synchronized (itemIDMap) {
+            int before = itemIDAliasMap.size();
+            itemIDAliasMap.keySet().retainAll(packet.getAliases().keySet());
+            dropped = before - itemIDAliasMap.size();
+        }
+        if (dropped > 0 && BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null)
+            BACKEND_INSTANCES.LOGGER.info("Full sync: dropped " + dropped
+                    + " outdated item ID alias(es) the master no longer has");
+        return dropped;
+    }
+
     public static void receiveSyncPacket(SyncItemIDsPacket packet)
     {
         receiveSyncPacket(packet, true);
@@ -1704,7 +1751,10 @@ public class ItemIDManager implements ServerSaveable {
         // swapped in its fixture state). The server is the only writer of the shared maps.
         boolean ownsRegistryMaps = adoptComponentLists;
         if(ownsRegistryMaps)
+        {
+            dropAliasesMissingFromFullSync(packet);
             applyAliasesFromMaster(packet.getAliases());
+        }
         // Task #25: the wire format is now Map<ItemID, CompoundTag> — inflate each entry
         // via ItemStack.parseOptional against THIS side's RegistryAccess. Encoding by
         // resource key means entries whose host mod is missing on this side surface
@@ -1760,24 +1810,20 @@ public class ItemIDManager implements ServerSaveable {
             // any food stack built from the network stream).
             ItemStack cpy = VolatileItemComponents.normalizeTemplate(itemStack);
             cpy.setCount(1);
+            // BS-370: every request for this item gets the answer, not only the first one
+            boolean refused = id.getShort() == ItemID.INVALID_ID.getShort();
+            pendingItemIDs.entrySet().removeIf(pending -> {
+                // Pending keys are stored normalized; compare against the normalized copy.
+                if (!ItemStack.isSameItemSameComponents(cpy, pending.getKey()))
+                    return false;
+                pending.getValue().complete(refused ? ItemID.INVALID_ID : id);
+                return true;
+            });
+            if (refused)
+                continue; // the server refused this item: there is nothing to store
+
             String name = ItemUtilities.getItemIDStr(cpy.getItem());
             entry.getKey().setNameCache_internal(name);
-
-            CompletableFuture<ItemID> pendingItemID = null;
-            ItemStack matchedKey = null;
-            for (Map.Entry<ItemStack, CompletableFuture<ItemID>> pendingEntry : pendingItemIDs.entrySet()) {
-                // Pending keys are stored normalized; compare against the normalized copy.
-                if (ItemStack.isSameItemSameComponents(cpy, pendingEntry.getKey())) {
-                    pendingItemID = pendingEntry.getValue();
-                    matchedKey = pendingEntry.getKey();
-                    break;
-                }
-            }
-            if (pendingItemID != null) {
-                pendingItemID.complete(id);
-                pendingItemIDs.remove(matchedKey);
-            }
-
 
             // ownsRegistryMaps: in singleplayer the server and client share the same static
             // map. The server registers ItemStacks with correct server-registry Holders;
@@ -1796,28 +1842,6 @@ public class ItemIDManager implements ServerSaveable {
         if (ownsRegistryMaps)
             dropShortsMissingFromFullSync(packet);
         MoneyItem.resetItemID();
-        List<Pair<List<ItemStack>, CompletableFuture<List<ItemID>>>> cpyList = new ArrayList<>(pendingItemIDGroups);
-        for(Pair<List<ItemStack>, CompletableFuture<List<ItemID>>> pair : cpyList)
-        {
-            List<ItemID> completeList = new ArrayList<>();
-            List<ItemStack> stacks = pair.first;
-            boolean isComplete = true;
-            for(ItemStack itemStack : stacks)
-            {
-                ItemID id = getItemID(itemStack);
-                if(id == null)
-                {
-                    isComplete = false;
-                    break;
-                }
-                completeList.add(id);
-            }
-            if(isComplete)
-            {
-                pendingItemIDGroups.remove(pair);
-                pair.second.complete(completeList);
-            }
-        }
     }
     /**
      * Task #143: new item ids with components (beyond the item's plain default) one non-admin player may create
@@ -1875,7 +1899,8 @@ public class ItemIDManager implements ServerSaveable {
         // re-attach volatile components (mod constructor hooks), but
         // registerItemStackServerSide_direct normalizes both the identity lookup and the
         // stored template.
-        RegistryAccess access = UtilitiesPlatform.getRegistryAccess();
+        // BS-369: server side by name. getRegistryAccess() is the client's registry in singleplayer, and save() drops such items.
+        RegistryAccess access = UtilitiesPlatform.getRegistryAccessServerSide();
         List<CompoundTag> tags = packet.getItems();
         if(access == null || tags.isEmpty())
             return;
@@ -1898,6 +1923,33 @@ public class ItemIDManager implements ServerSaveable {
         stacks = withinRegistrationBudget(player, stacks);
         if(!stacks.isEmpty())
             registerItemStackServerSide_direct(stacks);
+
+        // BS-370: only new numbers are broadcast, so tell the sender about every item it asked for.
+        // A player behind a slave gets no answer: the slave can only relay to all of its players.
+        MinecraftServer server = UtilitiesPlatform.getServer();
+        ServerPlayer sender = player == null || !slaveID.isEmpty() || server == null
+                ? null : server.getPlayerList().getPlayer(player);
+        if(sender != null)
+            registrationAnswers(tags, access).forEach(answer -> answer.sendToClient(sender));
+    }
+
+    /**
+     * One answer per requested entry: the requested item under its number, or under
+     * {@link ItemID#INVALID_ID} if it has none (refused or unknown here). The client chooses how many
+     * entries it sends, so only the first {@link #PLAYER_REGISTRATION_BUDGET} are answered.
+     */
+    // ponytail: one packet per entry, the only caller asks for one item; batch them if lists get used.
+    public static List<SyncItemIDsPacket> registrationAnswers(List<CompoundTag> tags, RegistryAccess access)
+    {
+        List<SyncItemIDsPacket> answers = new ArrayList<>();
+        for(CompoundTag tag : tags.subList(0, Math.min(tags.size(), PLAYER_REGISTRATION_BUDGET)))
+        {
+            ItemID id = ItemStackNbt.parse(access, tag).filter(stack -> !stack.isEmpty())
+                    .map(ItemIDManager::getItemID).orElse(ItemID.INVALID_ID);
+            answers.add(new SyncItemIDsPacket(Map.of(id, tag), VolatileItemComponents.getConfigComponentIdStrings(),
+                    VolatileItemComponents.getGatedConfigComponentIdStrings(), getItemIDAliasMap(), false));
+        }
+        return answers;
     }
 
     @Override
@@ -3889,6 +3941,9 @@ public class ItemIDManager implements ServerSaveable {
                 + "This affects registration only — existing ItemIDs and their bank balances "
                 + "are unaffected. Contact the mod maintainer.");
     }
+
+    /** The number the next new item gets. */
+    static int nextShortCounter() { return nextShortCounter; }
 
     /** Read-only accessor to {@link #nextShortCounter} for the in-game test suite. */
     public static int getNextShortCounter_forTesting() {

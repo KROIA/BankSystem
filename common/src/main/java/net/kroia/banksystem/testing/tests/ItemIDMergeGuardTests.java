@@ -113,6 +113,7 @@ public class ItemIDMergeGuardTests extends TestSuite {
         addTest("receiver_follows_master_merge", this::testReceiverFollowsMasterMerge);
         addTest("receiver_takes_master_item_on_short_clash", this::testReceiverTakesMasterItemOnShortClash);
         addTest("receiver_full_sync_drops_stale_short", this::testReceiverFullSyncDropsStaleShort);
+        addTest("receiver_full_sync_drops_stale_alias", this::testReceiverFullSyncDropsStaleAlias);
         addTest("incomplete_full_sync_is_sent_as_update", this::testIncompleteFullSyncIsSentAsUpdate);
         addTest("full_sync_of_30k_items_fits_payload_limit", this::testFullSyncOf30kItemsFitsPayloadLimit); // BS-302
         addTest("fixture_window_suppresses_new_item_broadcast", this::testFixtureWindowSuppressesNewItemBroadcast);
@@ -1097,6 +1098,37 @@ public class ItemIDMergeGuardTests extends TestSuite {
         r = assertEquals("B resolves to N", n, ItemIDManager.getItemID(b));
         if (!r.passed()) return r;
         return pass("a full sync drops the stale short, an incremental one does not");
+    }
+
+    /**
+     * BS-376: a receiver holds the alias N -> T, the master no longer has it. A full sync drops it, so N can
+     * belong to a new item; an incremental sync drops nothing. Same direct-helper reason as
+     * {@link #testReceiverFollowsMasterMerge()}.
+     */
+    private TestResult testReceiverFullSyncDropsStaleAlias() {
+        ItemID target = registerScratch(paperWithCustomData("receiver-stale-alias"));
+        short base = pickUnusedShortBase(1);
+        if (!target.isValid() || base < 0) return fail("Could not set up the alias");
+        ItemID n = new ItemID(base, null);
+        List<String> vol = VolatileItemComponents.getConfigComponentIdStrings();
+        List<String> gated = VolatileItemComponents.getGatedConfigComponentIdStrings();
+        Map<ItemID, ItemID> masterAliases = ItemIDManager.getItemIDAliasMap(); // everything but N
+        try {
+            ItemIDManager.applyAliasesFromMaster(Map.of(n, target));
+            TestResult r = assertEquals("incremental sync drops nothing", 0, ItemIDManager.dropAliasesMissingFromFullSync(
+                    new SyncItemIDsPacket(Map.of(), vol, gated, masterAliases, false)));
+            if (!r.passed()) return r;
+            r = assertEquals("N still points at the target", target, ItemIDManager.resolveAlias(n));
+            if (!r.passed()) return r;
+            r = assertEquals("full sync drops only N", 1, ItemIDManager.dropAliasesMissingFromFullSync(
+                    new SyncItemIDsPacket(Map.of(), vol, gated, masterAliases, true)));
+            if (!r.passed()) return r;
+            r = assertEquals("the other aliases stay", masterAliases, ItemIDManager.getItemIDAliasMap());
+            if (!r.passed()) return r;
+            return assertEquals("N stands for itself again", n, ItemIDManager.resolveAlias(n));
+        } finally {
+            ItemIDManager.removeAliasEntries_forTesting(List.of(n));
+        }
     }
 
     /**

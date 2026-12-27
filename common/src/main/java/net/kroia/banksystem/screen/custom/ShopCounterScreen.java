@@ -181,7 +181,7 @@ public class ShopCounterScreen extends BankSystemGuiScreen {
         usageBar.setId("sc_bar");
         usedLabel.setId("sc_used");
         acceptButton.setId("sc_accept");
-        acceptButton.setOnFallingEdge(() -> ShopCounterRequest.send(this.view.pos(), ShopCounterRequest.Op.ACCEPT));
+        acceptButton.setOnFallingEdge(() -> ShopCounterRequest.sendAccept(this.view.pos(), this.view.amount(), this.view.item()));
         declineButton.setId("sc_decline");
         declineButton.setOnFallingEdge(() -> ShopCounterRequest.send(this.view.pos(), ShopCounterRequest.Op.DECLINE));
         doneButton.setId("sc_done");
