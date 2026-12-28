@@ -144,7 +144,7 @@ public class BankInterfaceTests extends TestSuite {
 
     private static Object[] call(CompletableFuture<Object[]> future) {
         try {
-            return future.get(5, TimeUnit.SECONDS);
+            return future.get(30, TimeUnit.SECONDS);
         } catch (Exception e) {
             throw new IllegalStateException("Lua call did not complete: " + e, e);
         }

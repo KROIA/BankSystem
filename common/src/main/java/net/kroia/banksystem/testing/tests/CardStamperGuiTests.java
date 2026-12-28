@@ -113,7 +113,7 @@ public class CardStamperGuiTests extends TestSuite {
         Output fx = fixture(Op.PREPARE);
         if (fx.account() == 0) return fx;
         fixture(Op.OPEN);
-        Gui.waitForScreen(CardStamperScreen.class, 100);
+        Gui.waitForScreen(CardStamperScreen.class, WAIT_TICKS);
         byId("card_stamp");
         return fx;
     }
