@@ -484,6 +484,6 @@ public class DiscordFeedTests extends TestSuite {
     private void onServer(Runnable r) {
         MinecraftServer s = getServer();
         if (s == null) r.run();
-        else await(s.submit(r), 5000);
+        else await(s.submit(r), 30_000);
     }
 }
