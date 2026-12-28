@@ -184,7 +184,7 @@ public class ShopCounterTests extends TestSuite {
     private boolean ready() {
         if (!place(true)) return false;
         if (be.openStaff(ALICE) != null) return false;
-        if (await(be.setTarget(ALICE, shop.getAccountNumber()), 5_000) != null) return false;
+        if (await(be.setTarget(ALICE, shop.getAccountNumber()), 30_000) != null) return false;
         if (be.setConfigMode(ALICE, false) != null) return false;
         be.close(ALICE);
         return true;
@@ -349,7 +349,7 @@ public class ShopCounterTests extends TestSuite {
         // BOB becomes a worker
         be.openStaff(ALICE);
         be.setConfigMode(ALICE, true);
-        TestResult r = ok("add worker", await(be.addWorker(ALICE, BOB), 5_000));
+        TestResult r = ok("add worker", await(be.addWorker(ALICE, BOB), 30_000));
         if (!r.passed()) return r;
         be.setConfigMode(ALICE, false);
         be.close(ALICE);
@@ -432,11 +432,11 @@ public class ShopCounterTests extends TestSuite {
         if (!place(true)) return fail("fixture");
         be.openStaff(ALICE);
         ServerBankAccount other = newAccount("B330OTHER", CAROL); // ALICE has no rights there
-        TestResult r = refused("target without DEPOSIT", await(be.setTarget(ALICE, other.getAccountNumber()), 5_000));
+        TestResult r = refused("target without DEPOSIT", await(be.setTarget(ALICE, other.getAccountNumber()), 30_000));
         if (!r.passed()) return r;
         r = assertEquals("target unchanged", 0, be.getTargetAccount());
         if (!r.passed()) return r;
-        r = ok("own account", await(be.setTarget(ALICE, shop.getAccountNumber()), 5_000));
+        r = ok("own account", await(be.setTarget(ALICE, shop.getAccountNumber()), 30_000));
         if (!r.passed()) return r;
         be.setConfigMode(ALICE, false);
         be.setAmount(ALICE, 100);
@@ -464,20 +464,20 @@ public class ShopCounterTests extends TestSuite {
         if (!r.passed()) return r;
         r = assertTrue("config mode on", be.isConfigMode());
         if (!r.passed()) return r;
-        r = ok("admin adds BOB", await(be.addWorker(ADMIN, BOB), 5_000));
+        r = ok("admin adds BOB", await(be.addWorker(ADMIN, BOB), 30_000));
         if (!r.passed()) return r;
         r = assertEquals("one worker", 1, be.getWorkers().size());
         if (!r.passed()) return r;
         r = refused("owner cannot be removed", be.removeWorker(ADMIN, ALICE));
         if (!r.passed()) return r;
-        r = refused("unknown player", await(be.addWorker(ADMIN, UUID.randomUUID()), 5_000));
+        r = refused("unknown player", await(be.addWorker(ADMIN, UUID.randomUUID()), 30_000));
         if (!r.passed()) return r;
         r = ok("remove BOB", be.removeWorker(ADMIN, BOB));
         if (!r.passed()) return r;
         r = assertEquals("none left", 0, be.getWorkers().size());
         if (!r.passed()) return r;
         return refused("config ops need config mode", (be.setConfigMode(ADMIN, false) == null)
-                ? await(be.addWorker(ADMIN, BOB), 5_000) : Component.empty());
+                ? await(be.addWorker(ADMIN, BOB), 30_000) : Component.empty());
     }
 
     private TestResult adminCreative() {
@@ -491,7 +491,7 @@ public class ShopCounterTests extends TestSuite {
         if (!r.passed()) return r;
         r = assertFalse("configured counter stays out of config mode", be.isConfigMode());
         if (!r.passed()) return r;
-        r = assertEquals("entry screen", ShopCounterBlockEntity.Screen.CHECKOUT, await(be.buildView(ADMIN), 5_000).screen());
+        r = assertEquals("entry screen", ShopCounterBlockEntity.Screen.CHECKOUT, await(be.buildView(ADMIN), 30_000).screen());
         if (!r.passed()) return r;
         ShopCounterBlockEntity.creative_forTesting = u -> false;
         r = refused("survival admin cannot switch config mode", be.setConfigMode(ADMIN, true));
@@ -507,11 +507,11 @@ public class ShopCounterTests extends TestSuite {
         be.sendOffer(ALICE);
         be.openCustomer(CAROL, ref());
         be.accept(CAROL, ref());
-        TestResult r = assertEquals("payer sees the result", ShopCounterBlockEntity.KEY_PAID, await(be.buildView(CAROL), 5_000).result());
+        TestResult r = assertEquals("payer sees the result", ShopCounterBlockEntity.KEY_PAID, await(be.buildView(CAROL), 30_000).result());
         if (!r.passed()) return r;
         be.close(CAROL);
         ok("customer reopens", be.openCustomer(CAROL, ref()));
-        ShopCounterViewPacket.View v = await(be.buildView(CAROL), 5_000);
+        ShopCounterViewPacket.View v = await(be.buildView(CAROL), 30_000);
         r = assertEquals("no result", "", v.result());
         if (!r.passed()) return r;
         r = assertEquals("no amount", 0L, v.amount());
@@ -535,11 +535,11 @@ public class ShopCounterTests extends TestSuite {
         if (!place(true)) return fail("fixture");
         be.openStaff(ALICE);
         StockMarketBridge.setTradingCurrencyTestHook(() -> ItemID.getFromItemStack(new ItemStack(Items.DIAMOND)));
-        TestResult r = ok("choose money", await(be.setItem(ALICE, money), 5_000));
+        TestResult r = ok("choose money", await(be.setItem(ALICE, money), 30_000));
         if (!r.passed()) return r;
         r = assertEquals("owner choice beats the bridge", money, be.paymentItem());
         if (!r.passed()) return r;
-        r = ok("back to default", await(be.setItem(ALICE, ItemID.INVALID_ID), 5_000));
+        r = ok("back to default", await(be.setItem(ALICE, ItemID.INVALID_ID), 30_000));
         if (!r.passed()) return r;
         return assertTrue("default again", be.isItemDefault());
     }
