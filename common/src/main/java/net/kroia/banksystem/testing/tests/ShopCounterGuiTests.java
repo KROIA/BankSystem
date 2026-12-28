@@ -135,7 +135,7 @@ public class ShopCounterGuiTests extends TestSuite {
         if (Gui.screen() != null) Gui.close();
         Gui.waitTicks(2);
         fixture(Op.OPEN_STAFF, 0, 0);
-        Gui.waitForScreen(ShopCounterScreen.class, 40);
+        Gui.waitForScreen(ShopCounterScreen.class, WAIT_TICKS);
     }
 
     /** prepare + staff session in CONFIG + target set + config off, screen on CHECKOUT. */
@@ -272,7 +272,7 @@ public class ShopCounterGuiTests extends TestSuite {
         Gui.close();
         Gui.waitTicks(2);
         fixture(Op.OPEN_CUSTOMER, 0, 0);
-        Gui.waitForScreen(ShopCounterScreen.class, 40);
+        Gui.waitForScreen(ShopCounterScreen.class, WAIT_TICKS);
         waitFor(n -> "sc_pay".equals(n.name()) && n.text().contains(MoneyFormat.format(OFFER)), "amount line");
         Gui.waitTicks(20); // the card data would arrive a moment later
         TestResult s = shot("shop_counter_customer_not_on_card");
@@ -296,7 +296,7 @@ public class ShopCounterGuiTests extends TestSuite {
         Gui.close(); // the worker leaves, the offer stays
         Gui.waitTicks(2);
         fixture(Op.OPEN_CUSTOMER, 0, 0);
-        Gui.waitForScreen(ShopCounterScreen.class, 40);
+        Gui.waitForScreen(ShopCounterScreen.class, WAIT_TICKS);
         byId("sc_accept");
         net.kroia.banksystem.util.ItemID moneyId = net.kroia.banksystem.minecraft.item.custom.money.MoneyItem.getItemID();
         String money = Gui.onClient(() -> net.kroia.banksystem.util.ItemDisplayName.of(moneyId)); // display name, never the id
