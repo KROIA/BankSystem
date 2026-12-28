@@ -91,6 +91,12 @@ public class ShareLayeredLookTests extends TestSuite {
         LayeredLookRegistry.setLook(preview, edited);
         if (!edited.equals(LayeredLookRegistry.resolveLook(preview))) return fail("a stack that carries a look must show that look (editor preview)");
         if (!base.cardSpriteResolver().apply(preview).equals(base.cardSpriteResolver().apply(stamped))) return fail("the preview must show the stamped card");
+        // a card missing from the renderer's atlas is drawn with the missing texture (MU-212)
+        for (ItemStack stack : List.of(blank, stamped)) {
+            var card = base.cardSpriteResolver().apply(stack);
+            var drawn = net.kroia.modutilities.layered.client.LayeredItemRenderer.sprite(card).contents().name();
+            if (!card.equals(drawn)) return fail("share card " + card + " is drawn with " + drawn);
+        }
         return pass("Share resolves company look, plain card, preview look and the right card.");
     }
 }
