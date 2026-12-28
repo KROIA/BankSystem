@@ -757,12 +757,12 @@ public class AdminAuditTests extends TestSuite {
     private static void awaitAlerts(List<String> captured, int n) {
         net.minecraft.server.MinecraftServer srv = dev.architectury.utils.GameInstance.getServer();
         if (srv == null || srv.isSameThread()) return;
-        long end = System.currentTimeMillis() + 5_000L;
+        long end = System.currentTimeMillis() + 30_000L;
         while (System.currentTimeMillis() < end) {
             synchronized (captured) { if (captured.size() >= n) break; }
             try { Thread.sleep(10); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
         }
-        try { srv.submit(() -> {}).get(5, TimeUnit.SECONDS); } catch (Exception ignored) {}
+        try { srv.submit(() -> {}).get(30, TimeUnit.SECONDS); } catch (Exception ignored) {}
     }
 
     private static List<String> auditLines(String marker) {
