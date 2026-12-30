@@ -136,6 +136,22 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity imp
     private int tickCounter = 0;
     private boolean pendingRebuild = false;
 
+    // ── Who the shown account belongs to ──
+
+    /**
+     * The player whose access the shown account depends on: who configured the display (Lua: the block's owner). Null on a
+     * display saved before this was stored: it keeps showing its account until it is configured again.
+     */
+    private @Nullable UUID configuredBy;
+    /** That player has no access to the account any more: the display shows a note instead of the data. Saved and synced. */
+    private boolean accessLost;
+    /** The last poll's answer (false = no access), applied on the next tick. */
+    private volatile @Nullable Boolean polledAccess;
+    private static final String CONFIGURED_BY_KEY = "ConfiguredBy";
+    private static final String ACCESS_LOST_KEY = "accessLost";
+    /** Client: {@link #accessLost} changed in the last loaded tag, so afterLoad rebuilds the screen. */
+    private boolean accessChanged;
+
     // ── Lua / drawing state (BS-319) ──
 
     private @Nullable UUID owner = null;
@@ -258,7 +274,8 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity imp
     @Override
     public void applyConfig(DisplayType type, int account) {
         BankSystemDisplayBlockEntity t = target();
-        runOnServerThread(() -> t.setConfig(type, account));
+        UUID by = owner; // the Lua API checked this block's owner against the account
+        runOnServerThread(() -> t.setConfig(type, account, by));
     }
 
     private void runOnServerThread(Runnable action) {
@@ -287,7 +304,23 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity imp
         setChanged();
     }
 
+    /** A new block next to a configured one shows the same, under the same player's access. */
+    public void adoptConfig(BankSystemDisplayBlockEntity other) {
+        adoptConfig(other.displayType, other.accountNumber);
+        this.configuredBy = other.configuredBy;
+    }
+
+    /** Without a configuring player: no access check, like a display saved before the player was stored. */
     public void setConfig(DisplayType type, int account) {
+        setConfig(type, account, null);
+    }
+
+    public void setConfig(DisplayType type, int account, @Nullable UUID configuredBy) {
+        this.configuredBy = configuredBy;
+        this.accessLost = false;
+        this.polledAccess = null;
+        this.pendingOverviewData = null;
+        this.pendingHistoryRecords = null;
         DisplayType oldType = this.displayType;
         this.displayType = type;
         this.accountNumber = account;
@@ -317,6 +350,8 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity imp
                 if (myPos.equals(otherCtrl)) {
                     other.displayType = this.displayType;
                     other.accountNumber = this.accountNumber;
+                    other.configuredBy = this.configuredBy;
+                    other.accessLost = false;
                     other.placeholderEnabled = this.placeholderEnabled;
                     other.setChanged();
                 }
@@ -333,6 +368,11 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity imp
 
     @Override
     public ContentBuilder getContentBuilder() {
+        if (accessLost && displayType != DisplayType.NONE) {
+            final Component title = displayType == DisplayType.BALANCE_OVERVIEW ? BALANCE_OVERVIEW_TEXT : BALANCE_HISTORY_TEXT;
+            final int account = accountNumber;
+            return (gui, w, h) -> { buildNoAccessUI(gui, w, h, title, account); addDrawingLayer(gui, w, h); };
+        }
         return switch (displayType) {
             case NONE -> {
                 final boolean placeholder = placeholderEnabled;
@@ -395,6 +435,15 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity imp
 
         tickCounter++;
 
+        Boolean access = polledAccess;
+        if (access != null) {
+            polledAccess = null;
+            if (access == accessLost) { // lost or regained
+                setAccessLost(!access);
+                return;
+            }
+        }
+
         if (displayType == DisplayType.BALANCE_OVERVIEW && accountNumber != 0) {
             BankAccountData ovData = pendingOverviewData;
             if (ovData != null) {
@@ -414,6 +463,9 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity imp
             }
             if (tickCounter % 1200 == 0 || tickCounter == 1) {
                 requestHistoryData();
+            } else if (tickCounter % 100 == 0) {
+                // access only: history is read rarely, a removed member must not keep seeing it for a minute
+                ifAccessible(() -> CompletableFuture.completedFuture(null));
             }
         }
     }
@@ -450,6 +502,7 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity imp
         tag.putString("displayType", displayType.getId());
         tag.putInt("accountNumber", accountNumber);
         if (!placeholderEnabled) tag.putBoolean(PLACEHOLDER_KEY, false);
+        if (accessLost) tag.putBoolean(ACCESS_LOST_KEY, true);
         if (frameOmitted)
             tag.putBoolean(FRAME_KEPT, true);
         else
@@ -470,9 +523,14 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity imp
         if (tag.contains("accountNumber")) {
             accountNumber = NbtCompat.getInt(tag, "accountNumber");
         }
+        // here and not in afterLoad: the screen built right after this already asks for data; never in the client sync tag
+        if (tag.contains(CONFIGURED_BY_KEY)) configuredBy = NbtCompat.getUUID(tag, CONFIGURED_BY_KEY);
         boolean placeholder = !tag.contains(PLACEHOLDER_KEY) || NbtCompat.getBoolean(tag, PLACEHOLDER_KEY);
         placeholderChanged = placeholder != placeholderEnabled;
         placeholderEnabled = placeholder;
+        boolean lost = tag.contains(ACCESS_LOST_KEY) && NbtCompat.getBoolean(tag, ACCESS_LOST_KEY);
+        accessChanged = lost != accessLost;
+        accessLost = lost;
         if (!tag.contains(FRAME_KEPT))
             drawing.setShown(DrawFrame.load(tag));
         loadOverviewData(tag, registries);
@@ -484,11 +542,16 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity imp
     //@Override // mc>=1.21.6
     //protected void loadAdditional(net.minecraft.world.level.storage.ValueInput input) { DisplayType oldType = displayType; int oldAccount = accountNumber; int oldSlotCount = slotCount; super.loadAdditional(input); afterLoad(net.kroia.modutilities.NbtCompat.readAll(input), input.lookup(), oldType, oldAccount, oldSlotCount); } // mc>=1.21.6
 
-    // The owner is written by saveAdditional only: the client update tag (writeState) does not carry it.
+    // The players are written by saveAdditional only: the client update tag (writeState) does not carry them.
     @Override // mc<=1.21.5
-    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) { super.saveAdditional(tag, registries); if (owner != null) NbtCompat.putUUID(tag, "Owner", owner); } // mc<=1.21.5
+    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) { super.saveAdditional(tag, registries); savePlayers(tag); } // mc<=1.21.5
     //@Override // mc>=1.21.6
-    //protected void saveAdditional(net.minecraft.world.level.storage.ValueOutput output) { super.saveAdditional(output); if (owner != null) { CompoundTag tag = new CompoundTag(); NbtCompat.putUUID(tag, "Owner", owner); net.kroia.modutilities.NbtCompat.writeAll(output, tag); } } // mc>=1.21.6
+    //protected void saveAdditional(net.minecraft.world.level.storage.ValueOutput output) { super.saveAdditional(output); CompoundTag tag = new CompoundTag(); savePlayers(tag); net.kroia.modutilities.NbtCompat.writeAll(output, tag); } // mc>=1.21.6
+
+    private void savePlayers(CompoundTag tag) {
+        if (owner != null) NbtCompat.putUUID(tag, "Owner", owner);
+        if (configuredBy != null) NbtCompat.putUUID(tag, CONFIGURED_BY_KEY, configuredBy);
+    }
 
     /** Client controller refresh after the base class loaded the tag (version-neutral part of loadAdditional). */
     private void afterLoad(CompoundTag tag, HolderLookup.Provider registries, DisplayType oldType, int oldAccount, int oldSlotCount) {
@@ -501,7 +564,7 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity imp
             loadOverviewData(tag, registries);
             loadHistoryData(tag, registries);
 
-            if (oldType != this.displayType || oldAccount != this.accountNumber || oldSlotCount != this.slotCount || placeholderChanged) {
+            if (oldType != this.displayType || oldAccount != this.accountNumber || oldSlotCount != this.slotCount || placeholderChanged || accessChanged) {
                 rebuildGui();
             }
             if (gui != null) {
@@ -513,6 +576,96 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity imp
 
     @Override
     public void onInputSynced() {}
+
+    // ── Access of the configuring player ──
+
+    /**
+     * Reads the account data only while the account exists and the configuring player (if stored) may still show it,
+     * and notes that answer for the next tick. Null = no access. An answer that arrives after the display was
+     * configured again fails, so it is dropped.
+     */
+    public <T> CompletableFuture<T> ifAccessible(java.util.function.Supplier<CompletableFuture<T>> read) { // public: test seam
+        UUID player = configuredBy;
+        int account = accountNumber;
+        // without the master the check would answer "no member": fail instead, so the screen keeps what it shows
+        if (masterMissing())
+            return CompletableFuture.failedFuture(new IllegalStateException("no connection to the master"));
+        var manager = BACKEND.SERVER_BANK_MANAGER.getAsync();
+        CompletableFuture<Boolean> check = player == null ? manager.bankAccountExistsAsync(account)
+                : net.kroia.banksystem.networking.entity.UpdateDisplayBlockConfigPacket.checkShowAccount(player, account)
+                        .thenCompose(may -> may ? manager.bankAccountExistsAsync(account) : CompletableFuture.completedFuture(false));
+        return check.thenCompose(allowed -> {
+            requireConfig(player, account);
+            if (!allowed && masterMissing()) // the link dropped during the check
+                throw new IllegalStateException("no connection to the master");
+            polledAccess = allowed;
+            return allowed ? read.get() : CompletableFuture.<T>completedFuture(null);
+        }).thenApply(result -> {
+            requireConfig(player, account);
+            return result;
+        });
+    }
+
+    private static boolean masterMissing() {
+        return BACKEND.isSlaveServer && !net.kroia.banksystem.util.MultiServerUtils.canInteractWithBankSystem();
+    }
+
+    private void requireConfig(@Nullable UUID player, int account) {
+        if (!Objects.equals(player, configuredBy) || account != accountNumber)
+            throw new IllegalStateException("the display was configured again");
+    }
+
+    /** Rebuilds the screen with or without the data; the rebuilt tag carries none of it, so clients drop it too. */
+    private void setAccessLost(boolean lost) {
+        accessLost = lost;
+        tickCounter = 0;
+        slotCount = 0;
+        pendingOverviewData = null;
+        pendingOverviewAccountText = null;
+        pendingOverviewSlotData = null;
+        pendingOverviewStacks = null;
+        pendingHistoryRecords = null;
+        pendingChartState = null;
+        pendingStatusText = null;
+        pendingLegendData = null;
+        pendingLegendStacks = null;
+        legendOutlineColors = new int[0];
+        legendBgColors = new int[0];
+        legendVisible = new boolean[0];
+        clearGuiReferences();
+        rebuildGui();
+    }
+
+    private static void buildNoAccessUI(Gui gui, int w, int h, Component heading, int account) {
+        Label title = new Label(heading.getString());
+        title.setBounds(0, h / 2 - 16, w, 14);
+        title.setAlignment(GuiElement.Alignment.CENTER);
+        title.setTextColor(ColorUtilities.getRGB(200, 220, 255));
+        gui.addElement(title);
+
+        Label note = new Label(Component.translatable(PREFIX + "no_access", account).getString());
+        note.setBounds(0, h / 2 + 2, w, 12);
+        note.setAlignment(GuiElement.Alignment.CENTER);
+        note.setTextColor(ColorUtilities.getRGB(140, 140, 160));
+        gui.addElement(note);
+    }
+
+    /** The configuring player travels with the account to a new controller when the group is rebuilt. */
+    @Override
+    public CompoundTag captureTransferState() {
+        CompoundTag tag = super.captureTransferState();
+        if (configuredBy != null) NbtCompat.putUUID(tag, CONFIGURED_BY_KEY, configuredBy);
+        return tag;
+    }
+
+    @Override
+    public void applyTransferState(CompoundTag state) {
+        if (state != null && level != null) {
+            configuredBy = state.contains(CONFIGURED_BY_KEY) ? NbtCompat.getUUID(state, CONFIGURED_BY_KEY) : null;
+            pendingRebuild = true; // the screen was built before the state arrived
+        }
+        super.applyTransferState(state);
+    }
 
     // ── Internal helpers ──
 
@@ -704,9 +857,10 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity imp
         if (overviewDataPending) return;
         overviewDataPending = true;
 
-        BACKEND.SERVER_BANK_MANAGER.getAsync().getBankAccountDataAsync(accountNumber)
+        int account = accountNumber;
+        ifAccessible(() -> BACKEND.SERVER_BANK_MANAGER.getAsync().getBankAccountDataAsync(account))
                 .whenComplete((data, ex) -> {
-                    if (data != null) pendingOverviewData = data;
+                    if (data != null && !accessLost) pendingOverviewData = data;
                     else overviewDataPending = false; // Issue #79: failed or empty reply, retry on the next poll
                 });
     }
@@ -985,11 +1139,12 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity imp
         if (historyDataPending) return;
         historyDataPending = true;
 
-        CompletableFuture<List<BalanceHistoryRecord>> reply;
+        java.util.function.Supplier<CompletableFuture<List<BalanceHistoryRecord>>> read;
         if (BACKEND.BALANCE_HISTORY_MANAGER != null) {
-            reply = BACKEND.BALANCE_HISTORY_MANAGER.getHistory(
+            int account = accountNumber;
+            read = () -> BACKEND.BALANCE_HISTORY_MANAGER.getHistory(
                     Optional.empty(),
-                    Optional.of(new EqualityFilter(accountNumber)),
+                    Optional.of(new EqualityFilter(account)),
                     Optional.empty(),
                     0
             );
@@ -1003,12 +1158,13 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity imp
                     Long.MAX_VALUE,
                     0
             );
-            reply = BankSystemNetworking.BALANCE_HISTORY_REQUEST.sendRequestToMaster(query);
+            read = () -> BankSystemNetworking.BALANCE_HISTORY_REQUEST.sendRequestToMaster(query);
         } else {
             return;
         }
-        reply.whenComplete((records, ex) -> {
-            if (ex == null) pendingHistoryRecords = (records != null) ? records : List.of();
+        ifAccessible(read).whenComplete((records, ex) -> {
+            if (accessLost) historyDataPending = false;
+            else if (ex == null) pendingHistoryRecords = (records != null) ? records : List.of();
             else historyDataPending = false; // Issue #85: failed or timed-out reply, retry on the next poll
         });
     }

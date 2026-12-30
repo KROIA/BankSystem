@@ -3,12 +3,14 @@ package net.kroia.banksystem.screen.uiElements;
 import net.kroia.banksystem.BankSystemMod;
 import net.kroia.banksystem.BankSystemModSettings;
 import net.kroia.banksystem.banking.bank.ServerBank;
+import net.kroia.banksystem.minecraft.item.custom.money.MoneyItem;
 import net.kroia.banksystem.minecraft.item.custom.share.StampedShareItem;
 import net.kroia.banksystem.util.BankSystemGuiElement;
 import net.kroia.banksystem.util.BankSystemTextMessages;
 import net.kroia.banksystem.util.ItemID;
-import net.kroia.modutilities.gui.client.GuiScreen;
+import net.kroia.banksystem.util.MoneyFormat;
 import net.kroia.modutilities.gui.elements.*;
+import net.kroia.modutilities.gui.screens.QuestionScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
@@ -92,16 +94,10 @@ public class BankAccountManagementItem extends BankSystemGuiElement {
 
 
 
-        balanceValueLabel.setHoverTooltipFontScale(0.8f);
-        lockedBalanceValueLabel.setHoverTooltipFontScale(0.8f);
-        totalBalanceValueLabel.setHoverTooltipFontScale(0.8f);
 
 
 
 
-        balanceValueLabel.setHoverTooltipMousePositionAlignment(Alignment.LEFT);
-        lockedBalanceValueLabel.setHoverTooltipMousePositionAlignment(Alignment.LEFT);
-        totalBalanceValueLabel.setHoverTooltipMousePositionAlignment(Alignment.LEFT);
 
 
         addChild(itemView);
@@ -118,14 +114,11 @@ public class BankAccountManagementItem extends BankSystemGuiElement {
             closeBankButton = new Button(CLOSE_BANK_BUTTON.getString(), () -> {
                 String askTitle = BankSystemTextMessages.getBankAccountManagementItemAskRemoveTitleMessage(net.kroia.banksystem.util.ItemDisplayName.of(itemID));
                 String askMessage = BankSystemTextMessages.getBankAccountManagementItemAskRemoveMessage(net.kroia.banksystem.util.ItemDisplayName.of(itemID), accountNumber);
-                AskPopupScreen popup = new AskPopupScreen((GuiScreen) net.kroia.modutilities.gui.client.ClientCompat.screen(), this::onCloseAccountButtonClicked, () -> {}, askTitle, askMessage);
-                popup.setSize(460,140);
-                popup.setColors(0xFFe8711c, 0xFFe04c12, 0xFFf22718, 0xFF70e815);
-                net.kroia.modutilities.gui.client.ClientCompat.setScreen(popup);
+                net.kroia.modutilities.gui.client.ClientCompat.setScreen(new QuestionScreen(
+                        net.kroia.modutilities.gui.client.ClientCompat.screen(), askTitle, askMessage,
+                        CLOSE_BANK_BUTTON.getString(), this::onCloseAccountButtonClicked).danger());
             });
             closeBankButton.setHoverTooltipSupplier(CLOSE_BANK_BUTTON_TOOLTIP::getString);
-            closeBankButton.setHoverTooltipFontScale(0.8f);
-            closeBankButton.setHoverTooltipMousePositionAlignment(Alignment.RIGHT);
             addChild(closeBankButton);
 
         }
@@ -145,13 +138,9 @@ public class BankAccountManagementItem extends BankSystemGuiElement {
                     ? Component.translatable(SHARE_BALANCE_REASON, ServerBank.getFormattedAmountStatic(lastLocked),
                             ServerBank.getFormattedAmountStatic(lastTotal)).getString()
                     : BALANCE_TEXTBOX_TOOLTIP.getString());
-            balanceValueTextBox.setHoverTooltipFontScale(0.8f);
-            balanceValueTextBox.setHoverTooltipMousePositionAlignment(Alignment.RIGHT);
 
             freeLockedBalanceCheckBox = new CheckBox(FREE_LOCKED_BALANCE_CHECKBOX.getString(), this::onFreeLockedBalanceCheckBoxClicked);
             freeLockedBalanceCheckBox.setHoverTooltipSupplier(FREE_LOCKED_BALANCE_CHECKBOX_TOOLTIP::getString);
-            freeLockedBalanceCheckBox.setHoverTooltipFontScale(0.8f);
-            freeLockedBalanceCheckBox.setHoverTooltipMousePositionAlignment(Alignment.RIGHT);
 
             addChild(balanceValueTextBox);
             addChild(freeLockedBalanceCheckBox);
@@ -161,6 +150,13 @@ public class BankAccountManagementItem extends BankSystemGuiElement {
             balanceValueTextBox = null;
             freeLockedBalanceCheckBox = null;
         }
+    }
+
+    /** An amount as screens show it (style guide section 7): money always with two decimals, items only with a real fraction. */
+    public static String formatAmount(ItemID itemID, long raw) {
+        if (itemID != null && MoneyItem.isMoney(itemID)) // null: an account without any item
+            return MoneyFormat.format(raw);
+        return (raw < 0 ? "-" : "") + ServerBank.getFormattedAmountStatic(Math.abs(raw));
     }
 
     @Override
@@ -284,7 +280,7 @@ public class BankAccountManagementItem extends BankSystemGuiElement {
     public void setBalanceLabel(long balance)
     {
         lastFree = balance;
-        balanceValueLabel.setText(ServerBank.getFormattedAmountStatic(balance));
+        balanceValueLabel.setText(formatAmount(itemID, balance));
     }
     public void setBalance(long balance)
     {
@@ -293,12 +289,12 @@ public class BankAccountManagementItem extends BankSystemGuiElement {
     public void setLockedBalance(long lockedBalance)
     {
         lastLocked = lockedBalance;
-        lockedBalanceValueLabel.setText(ServerBank.getFormattedAmountStatic(lockedBalance));
+        lockedBalanceValueLabel.setText(formatAmount(itemID, lockedBalance));
     }
     public void setTotalBalance(long totalBalance)
     {
         lastTotal = totalBalance;
-        totalBalanceValueLabel.setText(ServerBank.getFormattedAmountStatic(totalBalance));
+        totalBalanceValueLabel.setText(formatAmount(itemID, totalBalance));
         if(!balanceChanged && isAdminMode)
             balanceValueTextBox.setText(shareCompanyId != null // whole shares, matches the integer-only regex
                     ? String.valueOf(totalBalance / BankSystemModSettings.ITEM_FRACTION_SCALE_FACTOR)

@@ -11,6 +11,7 @@ import net.kroia.banksystem.testing.TransfersGuiFixtureRequest;
 import net.kroia.banksystem.testing.TransfersGuiFixtureRequest.Output;
 import net.kroia.modutilities.gui.elements.CheckBox;
 import net.kroia.modutilities.gui.elements.TextBox;
+import net.kroia.modutilities.gui.screens.QuestionScreen;
 import net.kroia.testkit.TestCategory;
 import net.kroia.testkit.TestResult;
 import net.kroia.testkit.TestSuite;
@@ -58,8 +59,12 @@ public class TransfersGuiTests extends TestSuite {
         addTest("account_browser_picks_target", this::browserPicks);
         addTest("browse_dialogs_esc_returns_to_transfers", this::dialogsEscBack);
         addTest("standing_order_create_and_delete", this::standingOrder);
+        addTest("unsaved_standing_order_asks_on_close", this::unsavedOrderAsks);
+        addTest("add_user_and_delete_account_ask_first", this::accountWindows);
         addTest("history_refreshes_by_itself", this::historyAutoRefresh);
         addTest("auto_accept_off_queues_and_accept_pays", this::queueAndAccept);
+        addTest("send_on_account_without_items", this::emptyAccount);
+        addTest("cancel_edit_empties_the_form", this::cancelEdit);
     }
 
     @Override
@@ -161,6 +166,7 @@ public class TransfersGuiTests extends TestSuite {
         setText(byId("transfers_amount"), "5.00");
         Gui.click(byId("transfers_submit"));
         Output after = waitState(o -> o.dstMoney() > 0);
+        waitFor(n -> "transfers_target".equals(n.name()) && n.text().equals(tr(TRANSFERS + "no_target")), "form cleared after Send");
         return assertTrue("src " + after.srcMoney() + ", dst " + after.dstMoney() + " (expected "
                         + (TransfersGuiFixtureRequest.START_BALANCE - 500) + " / 500)",
                 after.srcMoney() == TransfersGuiFixtureRequest.START_BALANCE - 500 && after.dstMoney() == 500);
@@ -193,7 +199,7 @@ public class TransfersGuiTests extends TestSuite {
         if (fx.src() == 0) return fail("fixture not prepared");
         openManagement(fx.src());
         Gui.click(byText(tr("gui."+ BankSystemMod.MOD_ID+".bank_account_management_item." + "close_bank_button")));
-        Gui.waitForScreen(net.kroia.banksystem.screen.uiElements.AskPopupScreen.class, 20);
+        Gui.waitForScreen(QuestionScreen.class, 20);
         String item = moneyName();
         waitFor(n -> n.text() != null && n.text().contains(item), "popup text with '" + item + "'");
         if (showsRawItemId()) return fail("raw item ID in the Close Bank popup");
@@ -256,8 +262,58 @@ public class TransfersGuiTests extends TestSuite {
             }
         }
         Gui.click(byText(tr(TRANSFERS + "delete")));
+        Gui.waitForScreen(QuestionScreen.class, 20);
+        Gui.click(byText(tr("gui.modutilities.cancel")));
+        Gui.waitForScreen(TransfersScreen.class, 20);
+        Gui.waitTicks(10);
+        if (fixture(TransfersGuiFixtureRequest.Op.STATE).srcOrders() != 1) return fail("order deleted although cancelled");
+        Gui.click(byText(tr(TRANSFERS + "delete")));
+        Gui.waitForScreen(QuestionScreen.class, 20);
+        Gui.click(byText(tr(TRANSFERS + "delete")));
         Output deleted = waitState(o -> o.srcOrders() == 0);
         return assertEquals(0, deleted.srcOrders());
+    }
+
+    /** A standing order being set up is not dropped by closing: Save creates it, and only then the screen closes. */
+    private TestResult unsavedOrderAsks() {
+        String skip = skipReason();
+        if (skip != null) return skip(skip);
+        Output fx = fixture(TransfersGuiFixtureRequest.Op.PREPARE);
+        if (fx.src() == 0) return fail("fixture not prepared");
+        openTransfers(fx.src());
+        pickTarget(fx.dst());
+        Gui.click(byText(tr(TRANSFERS + "repeat")));
+        Gui.key(net.kroia.testkit.gui.Keys.ESCAPE);
+        Gui.waitForScreen(QuestionScreen.class, 20);
+        Gui.key(net.kroia.testkit.gui.Keys.ESCAPE); // neither: back to the form
+        Gui.waitForScreen(TransfersScreen.class, 20);
+        Gui.key(net.kroia.testkit.gui.Keys.ESCAPE);
+        Gui.waitForScreen(QuestionScreen.class, 20);
+        if (fixture(TransfersGuiFixtureRequest.Op.STATE).srcOrders() != 0) return fail("order created before Save");
+        Gui.click(byText(tr("gui.modutilities.save")));
+        Output saved = waitState(o -> o.srcOrders() == 1);
+        for (int i = 0; i < WAIT_TICKS && Gui.screen() != null; i++) Gui.waitTicks(1);
+        return assertTrue("saved and closed, orders " + saved.srcOrders(), saved.srcOrders() == 1 && Gui.screen() == null);
+    }
+
+    /** "Add user" opens the player pick window; "Delete Account" asks, and Cancel keeps the account. */
+    private TestResult accountWindows() {
+        String skip = skipReason();
+        if (skip != null) return skip(skip);
+        Output fx = fixture(TransfersGuiFixtureRequest.Op.PREPARE);
+        if (fx.src() == 0) return fail("fixture not prepared");
+        openManagement(fx.src());
+        Gui.click(byText(tr(MGMT + "add_user")));
+        Gui.waitForScreen(net.kroia.banksystem.screen.uiElements.PickerPopup.class, 20);
+        byId("picker_filter");
+        Gui.key(net.kroia.testkit.gui.Keys.ESCAPE);
+        Gui.waitForScreen(BankAccountManagementScreen.class, 20);
+        Gui.click(byId("account_delete"));
+        Gui.waitForScreen(QuestionScreen.class, 20);
+        Gui.click(byText(tr("gui.modutilities.cancel")));
+        Gui.waitForScreen(BankAccountManagementScreen.class, 20);
+        openTransfers(fx.src()); // the account is still there: its items load
+        return pass("both windows open and return to the account");
     }
 
     /** BS-367: rows name the item ("Dollar"), not its registry ID. */
@@ -328,6 +384,43 @@ public class TransfersGuiTests extends TestSuite {
         Gui.click(byText(autoAccept));
         Output back = waitState(Output::dstAutoAccept);
         return assertTrue("auto-accept on again", back.dstAutoAccept());
+    }
+
+    /** No account data, so no item: the refused list, Send and the refused history must not crash or keep "Loading...". */
+    private TestResult emptyAccount() {
+        String skip = skipReason();
+        if (skip != null) return skip(skip);
+        Gui.onClient(() -> net.kroia.modutilities.gui.client.ClientCompat.setScreen(new TransfersScreen(null, Integer.MAX_VALUE)));
+        Gui.waitForScreen(TransfersScreen.class, 20);
+        waitFor(n -> "transfers_status".equals(n.name()) && !n.text().isEmpty(), "refused list");
+        Gui.click(byId("transfers_submit"));
+        String noTarget = tr("message." + BankSystemMod.MOD_ID + ".payment_result_no_target_account");
+        waitFor(n -> "transfers_status".equals(n.name()) && n.text().equals(noTarget), "'" + noTarget + "'");
+        Gui.click(byText(tr(TRANSFERS + "tab_history")));
+        String loading = tr("gui." + BankSystemMod.MOD_ID + ".loading");
+        for (int i = 0; i < WAIT_TICKS && !Gui.findAll(n -> n.visible() && loading.equals(n.text())).isEmpty(); i++) Gui.waitTicks(1);
+        return assertTrue("history does not stay loading", Gui.findAll(n -> n.visible() && loading.equals(n.text())).isEmpty());
+    }
+
+    /** "Cancel edit" leaves nothing of the order in the form: no question on close, no second order. */
+    private TestResult cancelEdit() {
+        String skip = skipReason();
+        if (skip != null) return skip(skip);
+        Output fx = fixture(TransfersGuiFixtureRequest.Op.PREPARE);
+        if (fx.src() == 0) return fail("fixture not prepared");
+        openTransfers(fx.src());
+        pickTarget(fx.dst());
+        Gui.click(byText(tr(TRANSFERS + "repeat")));
+        Gui.click(byId("transfers_submit"));
+        if (waitState(o -> o.srcOrders() == 1).srcOrders() != 1) return fail("no standing order created");
+        Gui.click(byText(tr(TRANSFERS + "orders_tab")));
+        Gui.click(byText(tr(TRANSFERS + "edit")));
+        Gui.click(byText(tr(TRANSFERS + "cancel_edit")));
+        waitFor(n -> "transfers_target".equals(n.name()) && n.text().equals(tr(TRANSFERS + "no_target")), "empty form");
+        if (checked(byText(tr(TRANSFERS + "repeat")))) return fail("still set to repeat");
+        Gui.key(net.kroia.testkit.gui.Keys.ESCAPE);
+        for (int i = 0; i < WAIT_TICKS && Gui.screen() instanceof TransfersScreen; i++) Gui.waitTicks(1);
+        return assertTrue("closed without a question", Gui.screen() == null);
     }
 
     private static boolean checked(GuiNode node) {

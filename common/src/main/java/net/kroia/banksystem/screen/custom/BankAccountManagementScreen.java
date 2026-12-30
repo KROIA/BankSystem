@@ -14,27 +14,27 @@ import net.kroia.banksystem.networking.general.PaymentRequest;
 import net.kroia.banksystem.networking.general.UpdateBankAccountRequest;
 import net.kroia.banksystem.banking.card.CardSpec;
 import net.kroia.banksystem.util.MoneyFormat;
-import net.kroia.banksystem.screen.uiElements.InfoPopupScreen;
-import net.kroia.banksystem.screen.uiElements.AskPopupScreen;
 import net.kroia.banksystem.screen.uiElements.BankAccountManagementItem;
 import net.kroia.banksystem.screen.uiElements.BankUserWidget;
 import net.kroia.banksystem.screen.uiElements.CardUsageBar;
+import net.kroia.banksystem.screen.uiElements.PlayerPickerPopup;
 import net.kroia.banksystem.util.BankSystemGuiScreen;
 import net.kroia.banksystem.util.BankSystemTextMessages;
 import net.kroia.banksystem.util.ItemID;
 import net.kroia.banksystem.util.ItemIDManager;
-import net.kroia.modutilities.ItemUtilities;
 import net.kroia.modutilities.gui.Gui;
+import net.kroia.modutilities.gui.GuiColors;
+import net.kroia.modutilities.gui.ScreenNotice;
 import net.kroia.modutilities.gui.client.GuiScreen;
 import net.kroia.modutilities.gui.elements.*;
 import net.kroia.modutilities.gui.elements.base.GuiElement;
 import net.kroia.modutilities.gui.elements.base.ListView;
 import net.kroia.modutilities.gui.layout.LayoutGrid;
-import net.kroia.modutilities.gui.screens.CreativeModeItemSelectionScreen;
+import net.kroia.modutilities.gui.screens.InfoScreen;
 import net.kroia.modutilities.gui.screens.ItemSelectionScreen;
+import net.kroia.modutilities.gui.screens.QuestionScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
@@ -67,7 +67,7 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
     private static final Component AUTO_ACCEPT_TOOLTIP = Component.translatable(PREFIX+"auto_accept_tooltip");
     /** Task #105: shown when the master refuses this server's writes (untrusted slave). */
     public static final Component UNTRUSTED_SERVER = Component.translatable(PREFIX+"untrusted_server");
-    private static final int GRAY_TEXT_COLOR = 0xFF808080;
+    private static final int GRAY_TEXT_COLOR = 0xFF808080; // checkbox only: not-checkable is not dimmed by the library
     // BS-330 C4: card list
     private static final Component CARDS_LABEL = Component.translatable(PREFIX+"cards_label");
     private static final Component CARDS_TOOLTIP = Component.translatable(PREFIX+"cards_tooltip");
@@ -82,6 +82,8 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
     private static final Component CARD_DELETE_BUTTON = Component.translatable(PREFIX+"card_delete");
     private static final int CARD_ROW_HEIGHT = 40;
     private static final int CARD_ITEM_ROW_HEIGHT = 20;
+    private static final int CARD_BUTTON_LINE = 18;
+    private int cardButtonLines = 1; // lines the card buttons need at the current width
 
     private static class ItemViewButton extends Button{
 
@@ -125,8 +127,10 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
     private final GuiScreen parent;
 
 
+    private Label titleLabel;
     private Button selectAccountButton;
     private boolean accountIconChangedFlag = false;
+    private @Nullable ItemID pickedIcon;
     private ItemViewButton accountIconButton;
     private Label accountNameLabel;
     private TextBox accountNameTextBox;
@@ -226,7 +230,6 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
         for (Button b : buttons) {
             if (b == null) continue;
             b.setClickable(false);
-            b.setTextColor(GRAY_TEXT_COLOR);
             b.setHoverTooltipSupplier(UNTRUSTED_SERVER::getString);
         }
     }
@@ -308,6 +311,8 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
             addElement(accountNameTextBox);
 
             deleteBankAccountButton = new Button(DELETE_ACCOUNT.getString(), this::onDeleteAccountButtonClicked);
+            deleteBankAccountButton.setId("account_delete");
+            GuiColors.setButtonColor(deleteBankAccountButton, GuiColors.DANGER);
             addElement(deleteBankAccountButton);
         }
         else {
@@ -345,9 +350,9 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
                 if(isDirty())
                 {
                     // Popup opens deferred, after the selection screen returned here.
-                    AskPopupScreen.openUnsavedChangesPopup(this,
+                    switchScreen(QuestionScreen.unsavedChanges(this,
                             () -> switchAccount(accountNumber),
-                            () -> saveThen(() -> switchAccount(accountNumber)));
+                            () -> saveThen(() -> switchAccount(accountNumber))));
                     return;
                 }
                 switchAccount(accountNumber);
@@ -361,6 +366,10 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
         closeButton.setHoverColor(0xFFe03d24);
         closeButton.setPressedColor(0xFFde2b10);
         closeButton.setOutlineColor(0xFFde2510);
+
+        titleLabel = new Label();
+        titleLabel.setId("account_title");
+        addElement(titleLabel);
 
         userElementListView = new VerticalListView();
         LayoutGrid userLayout = new LayoutGrid();
@@ -471,10 +480,16 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
 
     private void applyCompanyState() {
         payoutsButton.setEnabled(companyIdForPayouts != null && (canManage || isAdminMode));
-        // ServerBankManager.deleteBankAccount() rejects accounts still owned by a
-        // company, so grey the button out here rather than letting the click fail silently.
-        if (companyIdForPayouts != null && deleteBankAccountButton != null)
-            deleteBankAccountButton.setEnabled(false);
+        updateDeleteButton();
+    }
+
+    /** A personal or company account cannot be deleted: the button stays, greyed out, and says why. */
+    private void updateDeleteButton() {
+        if (deleteBankAccountButton == null || !canEdit()) return; // untrusted server: locked with its own reason
+        String reason = personalBankOwnerData != null ? "delete_personal" : companyIdForPayouts != null ? "delete_company" : null;
+        deleteBankAccountButton.setInteractive(reason == null);
+        deleteBankAccountButton.setHoverTooltipSupplier(reason == null ? () -> ""
+                : Component.translatable(PREFIX + reason)::getString);
     }
     private void setupAdminWindow()
     {
@@ -550,22 +565,17 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
         saveChangesButton.setBounds(closeButton.getLeft()-spacing-textWidth, padding, textWidth, closeButton.getHeight());
 
 
-        // Left column narrower than right (2:3) so the header buttons on the right
-        // (Delete Account + Save Changes + Close) don't collide with Create/Bindings on the left.
+        titleLabel.setBounds(padding, padding, saveChangesButton.getLeft()-spacing-padding, closeButton.getHeight());
+        // Left column narrower than right (2:3).
         int leftWidth = (width - spacing) * 2 / 5;
         int rightWidth = width - spacing - leftWidth;
-        if(deleteBankAccountButton != null) {
-            textWidth = deleteBankAccountButton.getTextWidth(DELETE_ACCOUNT.getString())+10;
-            deleteBankAccountButton.setBounds(saveChangesButton.getLeft()-spacing-textWidth, padding, textWidth, closeButton.getHeight());
-        }
         // BS-229 header row: the account selector (never narrower than its label), then as many action
-        // buttons as fit before Delete Account / Save Changes. The rest wraps into the right column's
-        // second row next to Payouts.
+        // buttons as fit. The rest wraps into the right column's next row next to Payouts.
+        int headerY = closeButton.getBottom()+spacing;
         List<GuiElement> actionButtons = new ArrayList<>();
         for (GuiElement b : new GuiElement[]{isAdminMode ? createNewBankButton : null, bindingsButton, historyButton, investmentsButton, freezeButton, autoAcceptCheckBox, auditButton})
             if (b != null) actionButtons.add(b);
-        int rightBlockLeft = deleteBankAccountButton != null ? deleteBankAccountButton.getLeft() : saveChangesButton.getLeft();
-        int headerEnd = rightBlockLeft - spacing;
+        int headerEnd = padding + width;
         int selectMinWidth = closeButton.getTextWidth(BankAccountSelectionScreen.TEXT.SELECT_ACCOUNT_BUTTON.getString()) + 10;
         int headerButtonsWidth = 0;
         int headerCount = 0;
@@ -575,10 +585,10 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
             headerCount++;
         }
         int selectWidth = Math.max(selectMinWidth, Math.min(leftWidth, headerEnd - padding - headerButtonsWidth));
-        selectAccountButton.setBounds(padding, padding, selectWidth, 20);
+        selectAccountButton.setBounds(padding, headerY, selectWidth, 20);
         int headerX = selectAccountButton.getRight();
         for (GuiElement b : actionButtons.subList(0, headerCount)) {
-            b.setBounds(headerX + spacing, padding, headerButtonWidth(b), closeButton.getHeight());
+            b.setBounds(headerX + spacing, headerY, headerButtonWidth(b), closeButton.getHeight());
             headerX = b.getRight();
         }
         int accountNameY = selectAccountButton.getBottom()+spacing;
@@ -589,20 +599,25 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
             accountNameLabel.setBounds(accountIconButton.getRight()+spacing, accountNameY, leftWidth-(accountIconButton.getRight()), 20);
         }
 
-        transfersButton.setBounds(padding, selectAccountButton.getBottom()+accountNameY, leftWidth, closeButton.getHeight());
+        transfersButton.setBounds(padding, accountIconButton.getBottom()+spacing, leftWidth, closeButton.getHeight());
         addUserButton.setBounds(padding, transfersButton.getBottom()+spacing, leftWidth, closeButton.getHeight());
-        userElementListView.setBounds(padding, addUserButton.getBottom()+spacing, leftWidth, height-(addUserButton.getBottom()+spacing)+padding);
+        int userListBottom = padding + height;
+        if(deleteBankAccountButton != null) {
+            deleteBankAccountButton.setBounds(padding, userListBottom - 20, leftWidth, 20);
+            userListBottom = deleteBankAccountButton.getTop() - spacing;
+        }
+        userElementListView.setBounds(padding, addUserButton.getBottom()+spacing, leftWidth, Math.max(0, userListBottom-(addUserButton.getBottom()+spacing)));
 
         // Second row(s) above the bank list: Payouts (Spec A.3, company accounts only) and the header
         // buttons that did not fit; wraps when the right column is full. Each row pushes the list down 20 + 4.
         List<GuiElement> secondRow = new ArrayList<>();
         if (payoutsButton != null) {
             if (companyIdForPayouts != null) secondRow.add(payoutsButton);
-            else payoutsButton.setBounds(userElementListView.getRight() + spacing, closeButton.getBottom() + spacing, 0, 0);
+            else payoutsButton.setBounds(userElementListView.getRight() + spacing, selectAccountButton.getBottom() + spacing, 0, 0);
         }
         secondRow.addAll(actionButtons.subList(headerCount, actionButtons.size()));
         int rowLeft = userElementListView.getRight() + spacing;
-        int bankListTop = closeButton.getBottom() + spacing;
+        int bankListTop = selectAccountButton.getBottom() + spacing;
         int rowX = rowLeft;
         for (GuiElement b : secondRow) {
             int w = headerButtonWidth(b);
@@ -620,7 +635,11 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
         cardListView.setEnabled(hasCards);
         if (hasCards) {
             // Card section under the bank list: its rows, at most 40 % of the column but always one full row.
-            int cardsAreaMax = Math.max(Label.DEFAULT_HEIGHT + CARD_ROW_HEIGHT + 2, listHeight * 2 / 5);
+            cardButtonLines = cardButtonLines(rightWidth - 6 - 2 * CardRow.PAD); // 6: the list's scrollbar and outline
+            for (GuiElement e : cardListView.getChilds())
+                if (e instanceof CardRow row) row.setHeight(cardRowHeight(row.card));
+            int cardsAreaMax = Math.max(Label.DEFAULT_HEIGHT + CARD_ROW_HEIGHT + 2
+                    + (cardButtonLines - 1) * CARD_BUTTON_LINE, listHeight * 2 / 5);
             int cardsContentH = 0;
             for (PaymentRequest.CardView c : cardViews) cardsContentH += cardRowHeight(c) + 2;
             int cardsListH = Math.min(cardsContentH, cardsAreaMax - Label.DEFAULT_HEIGHT);
@@ -725,7 +744,7 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
         }
         BankSystemNetworking.CARD_MANAGE_REQUEST.sendRequestToServer(in).thenAccept(out -> runLater(() -> {
             if (screenIsOpen && out.result() != PaymentResult.OK && nr == accountNumber)
-                net.kroia.modutilities.gui.client.ClientCompat.setScreen(new InfoPopupScreen(this, CARDS_LABEL.getString(),
+                net.kroia.modutilities.gui.client.ClientCompat.setScreen(new InfoScreen(this, CARDS_LABEL.getString(),
                         BankSystemTextMessages.getPaymentResultMessage(out.result(), "", "", "")));
             sendCardOps(ops, nr);
         }));
@@ -752,18 +771,32 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
 
     private void onCardDelete(PaymentRequest.CardView c) {
         String label = c.name().isEmpty() ? "#" + c.cardId() : c.name() + " (#" + c.cardId() + ")";
-        AskPopupScreen popup = new AskPopupScreen(this,
-                () -> { pendingCardDeletes.add(c.cardId()); rebuildCardRows(); },
-                () -> {},
+        switchScreen(new QuestionScreen(this,
                 Component.translatable(PREFIX+"card_delete_title", label).getString(),
-                Component.translatable(PREFIX+"card_delete_message", label).getString());
-        popup.setSize(460, 140);
-        popup.setColors(0xFFe8711c, 0xFFe04c12, 0xFFf22718, 0xFF70e815);
-        net.kroia.modutilities.gui.client.ClientCompat.setScreen(popup);
+                Component.translatable(PREFIX+"card_delete_message", label).getString(),
+                CARD_DELETE_BUTTON.getString(),
+                () -> { pendingCardDeletes.add(c.cardId()); rebuildCardRows(); }).danger());
+    }
+
+    /** Lines the four buttons of a card row take in {@code width}, placed from the right as CardRow does. */
+    private int cardButtonLines(int width) {
+        if (!canManageCards()) return 1;
+        int toggle = Math.max(closeButton.getTextWidth(CARD_ENABLE.getString()), closeButton.getTextWidth(CARD_DISABLE.getString()));
+        int lines = 1, x = width;
+        for (int text : new int[]{closeButton.getTextWidth(CARD_DELETE_BUTTON.getString()),
+                closeButton.getTextWidth(CARD_RESET_USED.getString()), toggle,
+                closeButton.getTextWidth(CARD_SETTINGS_BUTTON.getString())}) {
+            if (x < width && x - text - 10 < 0) {
+                x = width;
+                lines++;
+            }
+            x -= text + 12;
+        }
+        return lines;
     }
 
     private int cardRowHeight(PaymentRequest.CardView c) {
-        return CARD_ROW_HEIGHT + (expandedCards.contains(c.cardId()) ? c.limits().size() * CARD_ITEM_ROW_HEIGHT + 2 : 0);
+        return CARD_ROW_HEIGHT + (cardButtonLines - 1) * CARD_BUTTON_LINE + (expandedCards.contains(c.cardId()) ? c.limits().size() * CARD_ITEM_ROW_HEIGHT + 2 : 0);
     }
 
     /**
@@ -811,7 +844,8 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
                 StringBuilder sb = new StringBuilder();
                 for (PaymentRequest.CardLimitView l : c.limits())
                     sb.append(sb.length() == 0 ? "" : "; ").append(net.kroia.banksystem.util.ItemDisplayName.of(l.item())).append(": ")
-                            .append(MoneyFormat.format(l.used())).append(" / ").append(MoneyFormat.format(l.limit()));
+                            .append(BankAccountManagementItem.formatAmount(l.item(), l.used())).append(" / ")
+                            .append(BankAccountManagementItem.formatAmount(l.item(), l.limit()));
                 return sb.toString();
             });
             addChild(expandButton);
@@ -827,7 +861,8 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
                 itemBar.setRatio(CardUsageBar.ratioOf(l));
                 String name = net.kroia.banksystem.util.ItemDisplayName.of(l.item());
                 itemBar.setHoverTooltipSupplier(() -> name + ": " + Math.round(itemBar.getRatio() * 100) + " %");
-                Label limit = new Label(MoneyFormat.format(l.used()) + " / " + MoneyFormat.format(l.limit()));
+                Label limit = new Label(BankAccountManagementItem.formatAmount(l.item(), l.used()) + " / "
+                        + BankAccountManagementItem.formatAmount(l.item(), l.limit()));
                 limit.setAlignment(Label.Alignment.RIGHT);
                 limit.setId("card_item_limit_" + c.cardId() + "_" + i);
                 itemBar.setId("card_item_bar_" + c.cardId() + "_" + i);
@@ -888,17 +923,22 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
             swatch.setBounds(PAD + 17, PAD + 2, 12, 12);
             stateLabel.setBounds(PAD + w - stateW, PAD, stateW, 16);
             nameLabel.setBounds(PAD + 32, PAD, Math.max(0, w - stateW - 32), 16);
-            int x = PAD + w;
+            int x = PAD + w, line = 0, barRight = x;
             if (deleteButton != null) {
                 for (Button b : new Button[]{deleteButton, resetButton, toggleButton, settingsButton}) {
                     int bw = getTextWidth(b.getText()) + 10;
+                    if (x < PAD + w && x - bw < PAD) { // the next line
+                        x = PAD + w;
+                        line++;
+                    }
                     x -= bw;
-                    b.setBounds(x, PAD + 17, bw, 16);
+                    b.setBounds(x, PAD + 17 + line * CARD_BUTTON_LINE, bw, 16);
                     x -= 2;
+                    if (line == 0) barRight = x;
                 }
             }
-            bar.setBounds(PAD, PAD + 21, Math.max(0, x - PAD - 2), 7);
-            int y = CARD_ROW_HEIGHT;
+            bar.setBounds(PAD, PAD + 21, Math.max(0, barRight - PAD - 2), 7);
+            int y = CARD_ROW_HEIGHT + line * CARD_BUTTON_LINE;
             for (int i = 0; i < itemIcons.size(); i++) {
                 int limitW = getTextWidth(itemLimits.get(i).getText()) + 6;
                 itemIcons.get(i).setBounds(PAD + 2, y + 2, 16, 16);
@@ -929,7 +969,7 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
             revertingAutoAccept = true;
             autoAcceptCheckBox.setChecked(!value);
             revertingAutoAccept = false;
-            net.kroia.modutilities.gui.client.ClientCompat.setScreen(new InfoPopupScreen(this, AUTO_ACCEPT.getString(),
+            net.kroia.modutilities.gui.client.ClientCompat.setScreen(new InfoScreen(this, AUTO_ACCEPT.getString(),
                     BankSystemTextMessages.getPaymentResultMessage(out.result(), "", "", "")));
         }));
     }
@@ -942,7 +982,7 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
     @Override
     public void onClose() {
         if (isDirty()) {
-            AskPopupScreen.openUnsavedChangesPopup(this, this::closeScreen, () -> saveThen(this::closeScreen));
+            switchScreen(QuestionScreen.unsavedChanges(this, this::closeScreen, () -> saveThen(this::closeScreen)));
             return;
         }
         closeScreen();
@@ -989,8 +1029,8 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
     }
 
 
-    /** BS-234: asks what happens to removed shares (one popup per share item), then saves. */
-    private void onSaveChangesButtonClicked()
+    /** BS-234: asks what happens to removed shares (one popup per share item), then saves. Public for the GUI test. */
+    public void onSaveChangesButtonClicked()
     {
         Deque<BankAccountManagementItem> todo = new ArrayDeque<>();
         if (canManage) {
@@ -1020,18 +1060,20 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
         boolean companyAccount = item.getShareCompanyId().equals(companyIdForPayouts);
         int yesChoice = companyAccount ? UpdateBankAccountRequest.SHARE_DESTROY : UpdateBankAccountRequest.SHARE_RETURN_TO_COMPANY;
         String count = String.valueOf(removedShares(item) / BankSystemModSettings.ITEM_FRACTION_SCALE_FACTOR);
-        AskPopupScreen popup = AskPopupScreen.warningPopup(this,
-                () -> runLater(() -> { choices.put(id, yesChoice); askShareRemoval(todo, choices); }),
-                () -> runLater(() -> { choices.put(id, UpdateBankAccountRequest.SHARE_GIVE_TO_ME); askShareRemoval(todo, choices); }),
+        QuestionScreen popup = new QuestionScreen(this,
                 Component.translatable(SHARE_PREFIX+"title", id.getName()).getString(),
-                Component.translatable(SHARE_PREFIX+(companyAccount ? "message_company" : "message"), count).getString());
-        popup.setButtonLabels(Component.translatable(SHARE_PREFIX+(companyAccount ? "destroy" : "return")).getString(),
-                Component.translatable(SHARE_PREFIX+"give").getString());
-        popup.addCancelButton(Component.translatable(SHARE_PREFIX+"cancel").getString(), () -> afterSave = null);
+                Component.translatable(SHARE_PREFIX+(companyAccount ? "message_company" : "message"), count).getString(),
+                Component.translatable(SHARE_PREFIX+(companyAccount ? "destroy" : "return")).getString(),
+                () -> { choices.put(id, yesChoice); askShareRemoval(todo, choices); })
+                .option(Component.translatable(SHARE_PREFIX+"give").getString(),
+                        () -> { choices.put(id, UpdateBankAccountRequest.SHARE_GIVE_TO_ME); askShareRemoval(todo, choices); })
+                .onCancel(() -> afterSave = null)
+                .width(360);
+        if (companyAccount) popup.danger();
         if (companyAccount && !isAdminMode)
-            popup.disableButton(true, Component.translatable(SHARE_PREFIX+"destroy_admin_only").getString());
+            popup.disableAction(Component.translatable(SHARE_PREFIX+"destroy_admin_only").getString());
         if (!isMasterServer()) // ponytail: items only reach a player online on the master; slave delivery would need the transfer-id chain
-            popup.disableButton(false, Component.translatable(SHARE_PREFIX+"give_master_only").getString());
+            popup.disableOption(Component.translatable(SHARE_PREFIX+"give_master_only").getString());
         switchScreen(popup);
     }
 
@@ -1078,10 +1120,7 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
         // (the owner implicitly holds MANAGE and is never in this widget list).
         if(personalBankOwnerData == null && setUsers.isEmpty())
         {
-            if(minecraft != null && minecraft.player != null)
-            {
-                net.kroia.modutilities.PlayerCompat.sendMessage(minecraft.player, MUST_KEEP_MANAGER, false);
-            }
+            ScreenNotice.show(MUST_KEEP_MANAGER);
             afterSave = null; // rejected locally: stay on this account
             return;
         }
@@ -1096,8 +1135,7 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
             accountName = accountNameLabel.getText();
         }
 
-        UpdateBankAccountRequest.InputData input = new UpdateBankAccountRequest.InputData(accountNumber, accountName, accountIconButton.itemView.getItemStack(), bankData, setUsers, pendingFrozen);
-        accountIconChangedFlag = false;
+        UpdateBankAccountRequest.InputData input = new UpdateBankAccountRequest.InputData(accountNumber, accountName, accountIconChangedFlag ? pickedIcon : null, bankData, setUsers, pendingFrozen);
         // BS-350: card changes go out after the account save (members first), edits before deletes
         java.util.Deque<PaymentRequest.Input> cardOps = new ArrayDeque<>();
         for (Map.Entry<Integer, PaymentRequest.CardEdit> e : pendingCardEdits.entrySet())
@@ -1130,10 +1168,8 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
         if (noAnswer || data == null)
         {
             // Issue #95: no answer (timeout) means the save may or may not have gone through
-            if (minecraft != null && minecraft.player != null)
-                net.kroia.modutilities.PlayerCompat.sendMessage(minecraft.player, noAnswer
-                        ? Component.translatable("gui.banksystem.request.no_answer")
-                        : AskPopupScreen.UNSAVED_SAVE_FAILED, false);
+            ScreenNotice.show(Component.translatable(noAnswer
+                    ? "gui.banksystem.request.no_answer" : "gui.banksystem.unsaved_changes.save_failed"));
             return;
         }
         setupGui(data); // drops the pending card changes: they are in cardOps now
@@ -1185,10 +1221,7 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
         }
 
         personalBankOwnerData = bankAccountData.personalBankOwnerData;
-        if(personalBankOwnerData != null && deleteBankAccountButton != null)
-        {
-            deleteBankAccountButton.setEnabled(false);
-        }
+        updateDeleteButton();
         if(!canEdit() && accountNameLabel != null)
         {
             accountNameLabel.setText(bankAccountData.accountName);
@@ -1283,6 +1316,7 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
         this.canManage = isAdminMode || bankAccountData.hasPermission(getThisPlayerUUID(), BankPermission.MANAGE);
         this.personalBankOwnerData = bankAccountData.personalBankOwnerData;
         this.bankAccountName = bankAccountData.accountName;
+        titleLabel.setText(TITLE.getString() + " - " + bankAccountName + " (#" + accountNumber + ")");
         Map<UUID, BankUserWidget> toRemoveUsers = new HashMap<>(bankUserWidgets);
         for(BankUserData userData : bankAccountData.users.values())
         {
@@ -1347,70 +1381,52 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
 
     private void onAddUserButtonClicked()
     {
-        BACKEND_INSTANCES.CLIENT_BANK_MANAGER.getBankManagerDataAsync().thenAccept((bankManagerData) -> {
-            if(!screenIsOpen || bankManagerData == null)
-                return;
-
-            UserSelectionScreen userSelectionScreen = new UserSelectionScreen(
-                    this,
-                    (userData) -> {
-                        if(bankUserWidgets.containsKey(userData.userUUID()))
-                            return;
-                        BankUserData bankUserData = new BankUserData(userData.userUUID(), userData.userName(), BankPermission.DEPOSIT.getValue());
-                        BankUserWidget userWidget = createUserWidget(bankUserData);
-                        dirty = true;
-                        bankUserWidgets.put(userData.userUUID(), userWidget);
-                        userElementListView.addChild(userWidget);
-                        refreshRemoveButtonStates();
-                    });
-            List<UserData> userDataList = new ArrayList<>(bankManagerData.userMapData().userMap().values().stream().toList());
-            // remove already added users
-            userDataList.removeIf(userData -> bankUserWidgets.containsKey(userData.userUUID()));
-            // remove bank owner
-            if(personalBankOwnerData != null)
-            {
-                userDataList.removeIf(userData -> userData.userUUID().equals(personalBankOwnerData.userUUID()));
-            }
-
-            userSelectionScreen.setUsers(userDataList);
-            net.kroia.modutilities.gui.client.ClientCompat.setScreen(userSelectionScreen);
-        });
+        // neither members nor the owner of a personal account
+        switchScreen(PlayerPickerPopup.forUsers(this,
+                user -> !bankUserWidgets.containsKey(user.userUUID())
+                        && (personalBankOwnerData == null || !personalBankOwnerData.userUUID().equals(user.userUUID())),
+                user -> {
+                    if (bankUserWidgets.containsKey(user.userUUID()))
+                        return;
+                    BankUserWidget userWidget = createUserWidget(
+                            new BankUserData(user.userUUID(), user.userName(), BankPermission.DEPOSIT.getValue()));
+                    dirty = true;
+                    bankUserWidgets.put(user.userUUID(), userWidget);
+                    userElementListView.addChild(userWidget);
+                    refreshRemoveButtonStates();
+                }));
     }
 
+    /** The new account icon, sent with the next save. Public for the GUI test. */
+    public void pickIcon(ItemID id, ItemStack itemStack) {
+        pickedIcon = id;
+        accountIconChangedFlag = true;
+        accountIconButton.setItem(itemStack);
+    }
+
+    /** A picked icon the server has not accepted yet. For the GUI test. */
+    public boolean iconPending() {
+        return accountIconChangedFlag;
+    }
+
+    /** Only items that already have an item number: an account icon never creates one. */
     private void onIconButtonClicked() {
-        FeatureFlagSet enabledFeatures = minecraft.player.level().enabledFeatures();
-        boolean showOperatorTab = false; // Set this to `true` if you need the operator tab
-
-        boolean isPlayerInCreativeMode = minecraft.player.isCreative();
-
-        if (isPlayerInCreativeMode)
-        {
-            CreativeModeItemSelectionScreen creativeModeItemSelectionScreen = new CreativeModeItemSelectionScreen((itemStack) ->
-            {
-                accountIconChangedFlag = true;
-                accountIconButton.setItem(itemStack);
-                net.kroia.modutilities.gui.client.ClientCompat.setScreen(this);
-            }, () ->
-            {
-                net.kroia.modutilities.gui.client.ClientCompat.setScreen(this);
-            });
-            net.kroia.modutilities.gui.client.ClientCompat.setScreen(creativeModeItemSelectionScreen);
-        }
-        else
-        {
-            List<ItemStack> allItems = ItemUtilities.getSearchCreativeItems("");
-            ItemSelectionScreen itemSelectionScreen = new ItemSelectionScreen(
-                    this,
-                    allItems,
-                    (itemStack)->{
-                        accountIconChangedFlag = true;
-                        accountIconButton.setItem(itemStack);
-                        net.kroia.modutilities.gui.client.ClientCompat.setScreen(this);
-                    }
-            );
-            itemSelectionScreen.sortItems();
-            net.kroia.modutilities.gui.client.ClientCompat.setScreen(itemSelectionScreen);
-        }
+        List<ItemStack> items = new ArrayList<>();
+        for (ItemID id : ItemIDManager.getItemIDMap().keySet())
+            if (ItemIDManager.isResolvableOnThisServer(id))
+                items.add(id.getStack());
+        ItemSelectionScreen itemSelectionScreen = new ItemSelectionScreen(
+                this,
+                items,
+                (itemStack)->{
+                    ItemID id = ItemIDManager.getItemID(itemStack);
+                    if (id.isValid())
+                        pickIcon(id, itemStack);
+                    net.kroia.modutilities.gui.client.ClientCompat.setScreen(this);
+                }
+        );
+        itemSelectionScreen.sortItems();
+        net.kroia.modutilities.gui.client.ClientCompat.setScreen(itemSelectionScreen);
     }
     /**
      * Opens {@link BankAccountBindingsScreen} for the current account (Task #33 Stage 3).
@@ -1429,29 +1445,16 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
             error("You do not have permission to delete this bank account.");
             return;
         }
-        AskPopupScreen askPopupScreen = new AskPopupScreen(
-                this,
-                ()->{
-                    // delete
-                    getBankManager().deleteBankAccountAsync(accountNumber).thenAccept((success) -> {
-                        if(success)
-                        {
-                            debug("ServerBank account deleted successfully.");
-                            closeScreen();
-                        }
-                        else
-                        {
-                            error("Failed to delete bank account.");
-                        }
-                    });
-                },
-                ()->{},
+        switchScreen(new QuestionScreen(this,
                 BankSystemTextMessages.getDeleteAccountAskPopupTitleMessage(bankAccountName),
-                BankSystemTextMessages.getDeleteAccountAskPopupMessage(bankAccountName)
-        );
-        askPopupScreen.setSize(460,140);
-        askPopupScreen.setColors(0xFFe8711c, 0xFFe04c12, 0xFFf22718, 0xFF70e815);
-        net.kroia.modutilities.gui.client.ClientCompat.setScreen(askPopupScreen);
+                BankSystemTextMessages.getDeleteAccountAskPopupMessage(bankAccountName),
+                DELETE_ACCOUNT.getString(),
+                () -> getBankManager().deleteBankAccountAsync(accountNumber).thenAccept(success -> runLater(() -> {
+                    if (success)
+                        closeScreen();
+                    else
+                        ScreenNotice.show(Component.translatable(PREFIX + "delete_failed"));
+                }))).danger());
     }
 
     /**

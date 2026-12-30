@@ -6,13 +6,13 @@ import net.kroia.banksystem.minecraft.entity.custom.ShareStamperBlockEntity;
 import net.kroia.banksystem.minecraft.menu.custom.ShareStamperContainerMenu;
 import net.kroia.banksystem.networking.entity.SetStamperBindingRequest;
 import net.kroia.banksystem.networking.entity.StampSharesRequest;
-import net.kroia.banksystem.screen.uiElements.AskPopupScreen;
-import net.kroia.banksystem.util.BankSystemGuiScreen;
 import net.kroia.banksystem.util.BankSystemGuiContainerScreen;
 import net.kroia.banksystem.util.BankSystemLogger;
 import net.kroia.banksystem.util.BankSystemGuiElement;
 import net.kroia.modutilities.gui.Gui;
 import net.kroia.modutilities.gui.GuiTexture;
+import net.kroia.modutilities.gui.ScreenNotice;
+import net.kroia.modutilities.gui.screens.QuestionScreen;
 import net.kroia.modutilities.gui.client.ContainerView;
 import net.kroia.modutilities.gui.elements.Button;
 import net.kroia.modutilities.gui.elements.CheckBox;
@@ -66,6 +66,7 @@ public class ShareStamperScreen extends BankSystemGuiContainerScreen<ShareStampe
     private static final Component UNBIND_BUTTON = Component.translatable(PREFIX + "unbind_button");
     private static final Component CONFIRM_TITLE = Component.translatable(PREFIX + "unbind_confirm_title");
     private static final Component CONFIRM_BODY = Component.translatable(PREFIX + "unbind_confirm_body");
+    private static final Component NOT_CONFIRMED = Component.translatable(PREFIX + "not_confirmed");
     private static final Component TOOLTIP_AUTO_INPUT = Component.translatable(PREFIX + "tooltip.auto_input");
     private static final Component TOOLTIP_AUTO_OUTPUT = Component.translatable(PREFIX + "tooltip.auto_output");
     private static final Component TOOLTIP_START_STOP = Component.translatable(PREFIX + "tooltip.start_stop");
@@ -130,10 +131,10 @@ public class ShareStamperScreen extends BankSystemGuiContainerScreen<ShareStampe
 
         @Override
         protected void layoutChanged() {
-            int padding = 4;
+            int padding = BankSystemGuiElement.padding;
             int w = getWidth() - 2 * padding;
-            int rowH = 18;
-            int gap = 4;
+            int rowH = 20;
+            int gap = BankSystemGuiElement.spacing;
             int y = padding;
             companyLabel.setBounds(padding, y, w, rowH); y += rowH + gap;
             supplyLabel.setBounds(padding, y, w, rowH); y += rowH + gap;
@@ -224,8 +225,6 @@ public class ShareStamperScreen extends BankSystemGuiContainerScreen<ShareStampe
     /** Shared tooltip styling for the stamper controls. */
     private static void applyTooltip(GuiElement el, Component text) {
         el.setHoverTooltipSupplier(text::getString);
-        el.setHoverTooltipFontScale(BankSystemGuiElement.hoverToolTipFontSize);
-        el.setHoverTooltipMousePositionAlignment(GuiElement.Alignment.TOP);
     }
 
     /**
@@ -267,6 +266,7 @@ public class ShareStamperScreen extends BankSystemGuiContainerScreen<ShareStampe
                                     + "' toggle not confirmed by server within "
                                                     + PENDING_TIMEOUT_TICKS + " ticks — reverting to server state.");
                 value = null;
+                ScreenNotice.show(NOT_CONFIRMED); // the control jumps back: say why
                 return serverValue;
             }
             return value;
@@ -302,7 +302,8 @@ public class ShareStamperScreen extends BankSystemGuiContainerScreen<ShareStampe
             autoOutputCheckBox.setChecked(effAutoOutput);
 
         boolean bound = menu.getBoundCompanyId() >= 0;
-        settingsMenu.unbindButton.setEnabled(bound);
+        setUsable(settingsMenu.unbindButton, bound, TOOLTIP_UNBIND);
+        setUsable(settingsMenu.startStopButton, bound || effProcessing, TOOLTIP_START_STOP);
         settingsMenu.companyLabel.setEnabled(bound);
         if (bound) {
             int companyId = menu.getBoundCompanyId();
@@ -317,6 +318,12 @@ public class ShareStamperScreen extends BankSystemGuiContainerScreen<ShareStampe
         } else {
             settingsMenu.supplyLabel.setText(BIND_PROMPT.getString());
         }
+    }
+
+    /** Greys a button out while it cannot do anything; the tooltip then says why. */
+    private static void setUsable(Button button, boolean usable, Component tooltip) {
+        button.setInteractive(usable);
+        button.setHoverTooltipSupplier((usable ? tooltip : BIND_PROMPT)::getString);
     }
 
     private String modeLabelString() {
@@ -351,27 +358,19 @@ public class ShareStamperScreen extends BankSystemGuiContainerScreen<ShareStampe
     }
 
     /**
-     * Task v2.1.0 — unbind confirm uses the reusable {@link AskPopupScreen}.
+     * Task v2.1.0 — unbind confirm uses the shared {@link QuestionScreen}.
      * BS-252: swapping to the popup does not tell the server, so the stamper menu and its
-     * viewer lock stay open meanwhile. The popup's parent is this screen: No / Esc come back
-     * here with the lock still held; Yes sends the unbind, then closes this screen properly
+     * viewer lock stay open meanwhile. The popup's parent is this screen: Cancel / Esc come back
+     * here with the lock still held; Unbind sends the unbind, then closes this screen properly
      * (close packet, the menu's removed() frees the lock).
      */
     private void openUnbindConfirm() {
-        AskPopupScreen ask = new AskPopupScreen(
-                this,
-                () -> {
-                    SetStamperBindingRequest.send(pos, 0);
-                    // Queued after the popup's switch back to this screen, so onClose closes the menu.
-                    BankSystemGuiScreen.runLater(this::onClose);
-                },
-                () -> {},
-                CONFIRM_TITLE.getString(),
-                CONFIRM_BODY.getString()
-        );
-        ask.setSize(400, 100);
-        ask.setColors(0xFFe8711c, 0xFFe04c12, 0xFFf22718, 0xFF70e815);
-        net.kroia.modutilities.gui.client.ClientCompat.setScreen(ask);
+        // the callback runs after the return to this screen, so onClose closes the menu
+        net.kroia.modutilities.gui.client.ClientCompat.setScreen(new QuestionScreen(this, CONFIRM_TITLE.getString(),
+                CONFIRM_BODY.getString(), UNBIND_BUTTON.getString(), () -> {
+            SetStamperBindingRequest.send(pos, 0);
+            onClose();
+        }).danger().width(400));
     }
 
     @Override

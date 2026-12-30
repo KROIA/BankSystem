@@ -6,6 +6,7 @@ import net.kroia.banksystem.banking.company.PayoutSchedule;
 import net.kroia.banksystem.util.BankSystemGuiScreen;
 import net.kroia.banksystem.util.MoneyFormat;
 import net.kroia.modutilities.gui.Gui;
+import net.kroia.modutilities.gui.GuiColors;
 import net.kroia.modutilities.gui.client.GuiScreen;
 import net.kroia.modutilities.gui.elements.Button;
 import net.kroia.modutilities.gui.elements.Frame;
@@ -40,8 +41,8 @@ public class PayMissedPopupScreen extends BankSystemGuiScreen {
     private static final Component RESULT_UNCONFIRMED = Component.translatable("gui.banksystem.payment_unconfirmed");
     private static final String RESULT_OK_KEY = PREFIX + "result_ok";
 
-    private static final int COLOR_OK = 0xFF10b981;
-    private static final int COLOR_ERR = 0xFFe11d48;
+    private static final int COLOR_OK = GuiColors.SUCCESS_TEXT;
+    private static final int COLOR_ERR = GuiColors.ERROR_TEXT;
 
     private final GuiScreen parent;
     private final int companyId;
@@ -74,24 +75,21 @@ public class PayMissedPopupScreen extends BankSystemGuiScreen {
 
         titleLabel = new Label(TITLE.getString());
         // BUG 1 fix (v2.1.0) — fixed-point applies to all currencies.
-        String total = MoneyFormat.format(schedule.getMissedAmount()) + (money ? " $" : "x");
+        String total = PayoutRowWidget.amountText(schedule.getCurrencyItem(), schedule.getMissedAmount()) + (money ? "" : "x");
         summaryLabel = new Label(Component.translatable(MISSED_KEY,
                 String.valueOf(schedule.getMissedCount()), total).getString());
 
         amountLabel = new Label(AMOUNT.getString());
+        amountLabel.setAlignment(Label.Alignment.RIGHT);
         amountBox = new TextBox();
         amountBox.setMatchRegex(TextBox.createRegex_onlyNumerical(true, false, 12, 2));
-        amountBox.setText(MoneyFormat.format(schedule.getMissedAmount()));
+        amountBox.setText(MoneyFormat.plain(schedule.getMissedAmount()));
         amountBox.setHoverTooltipSupplier(() ->
                 (money ? AMOUNT_TOOLTIP_MONEY : AMOUNT_TOOLTIP_ITEM).getString());
 
         statusLabel = new WrappedLabel(""); // BS-241: long reasons wrap
         payButton = new Button(PAY.getString(), this::onPay);
         cancelButton = new Button(CANCEL.getString(), () -> switchScreen(parent));
-
-        // Orange warning styling — same set as the other destructive confirm popups.
-        frame.setBackgroundColor(0xFFe8711c);
-        frame.setOutlineColor(0xFFe04c12);
 
         addElement(frame);
         frame.addChild(titleLabel);
@@ -115,7 +113,7 @@ public class PayMissedPopupScreen extends BankSystemGuiScreen {
             statusLabel.setTextColor(COLOR_ERR);
             return;
         }
-        payButton.setEnabled(false);
+        payButton.setClickable(false);
         AsyncCompanyManager.payMissedAsync(companyId, schedule.getScheduleId(), amount, caller)
                 .thenAccept(out -> Minecraft.getInstance().execute(() -> {
                     if (out == null) {
@@ -127,7 +125,7 @@ public class PayMissedPopupScreen extends BankSystemGuiScreen {
                     switch (out.resultCode()) {
                         case AsyncCompanyManager.CODE_OK -> {
                             statusLabel.setText(Component.translatable(RESULT_OK_KEY,
-                                    MoneyFormat.format(amount)).getString());
+                                    PayoutRowWidget.amountText(schedule.getCurrencyItem(), amount)).getString());
                             statusLabel.setTextColor(COLOR_OK);
                             if (onDirty != null) onDirty.run();
                             switchScreen(parent);
@@ -135,12 +133,12 @@ public class PayMissedPopupScreen extends BankSystemGuiScreen {
                         case AsyncCompanyManager.CODE_INSUFFICIENT_FUNDS -> {
                             statusLabel.setText(RESULT_INSUFFICIENT.getString());
                             statusLabel.setTextColor(COLOR_ERR);
-                            payButton.setEnabled(true);
+                            payButton.setClickable(true);
                         }
                         case AsyncCompanyManager.CODE_CURRENCY_ITEM_MISSING -> {
                             statusLabel.setText(RESULT_CURRENCY_MISSING.getString());
                             statusLabel.setTextColor(COLOR_ERR);
-                            payButton.setEnabled(true);
+                            payButton.setClickable(true);
                         }
                         case AsyncCompanyManager.CODE_ACCOUNT_FROZEN -> {
                             statusLabel.setText(Component.translatable("gui.banksystem.pay_missed_popup.result_account_frozen").getString());
@@ -153,12 +151,12 @@ public class PayMissedPopupScreen extends BankSystemGuiScreen {
                         case AsyncCompanyManager.CODE_INVALID_INPUT -> {
                             statusLabel.setText(RESULT_INVALID.getString());
                             statusLabel.setTextColor(COLOR_ERR);
-                            payButton.setEnabled(true);
+                            payButton.setClickable(true);
                         }
                         default -> {
                             statusLabel.setText(RESULT_FAILED.getString());
                             statusLabel.setTextColor(COLOR_ERR);
-                            payButton.setEnabled(true);
+                            payButton.setClickable(true);
                         }
                     }
                 }));
@@ -178,10 +176,10 @@ public class PayMissedPopupScreen extends BankSystemGuiScreen {
         int p = 5;
         int w = frame.getWidth() - 2 * p;
         titleLabel.setBounds(p, p, w, 15);
-        summaryLabel.setBounds(p, titleLabel.getBottom() + 4, w, 15);
-        amountLabel.setBounds(p, summaryLabel.getBottom() + 6, 120, 20);
-        amountBox.setBounds(p + 125, summaryLabel.getBottom() + 6, w - 125, 20);
-        statusLabel.setBounds(p, amountBox.getBottom() + 4, w, 30);
+        summaryLabel.setBounds(p, titleLabel.getBottom() + p, w, 15);
+        amountLabel.setBounds(p, summaryLabel.getBottom() + p, 120, 20);
+        amountBox.setBounds(p + 125, summaryLabel.getBottom() + p, w - 125, 20);
+        statusLabel.setBounds(p, amountBox.getBottom() + p, w, 30);
         cancelButton.setBounds(frame.getWidth() - p - 80, frame.getHeight() - p - 20, 80, 20);
         payButton.setBounds(cancelButton.getLeft() - 5 - 80, frame.getHeight() - p - 20, 80, 20);
     }

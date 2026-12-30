@@ -110,7 +110,7 @@ public class ItemBalancePickerPopup extends BankSystemGuiScreen {
                                     : net.kroia.banksystem.util.ItemDisplayName.of(stack);
                             // Bug A fix — scaled amount (fixpoint /100) instead of raw.
                             String text = "     " + name + "  x"
-                                    + net.kroia.banksystem.util.MoneyFormat.format(entry.balance());
+                                    + BankAccountManagementItem.formatAmount(new ItemID(itemShort), entry.balance());
                             list.addChild(new CurrencyRow(stack, text, () -> {
                                 switchScreen(parent);
                                 onPick.accept(itemShort);

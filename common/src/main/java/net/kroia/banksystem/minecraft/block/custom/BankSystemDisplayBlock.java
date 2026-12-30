@@ -73,7 +73,7 @@ public class BankSystemDisplayBlock extends AbstractDisplayBlock {
                     if (neighbor instanceof BankSystemDisplayBlockEntity other
                             && other.getDisplayType() != DisplayType.NONE
                             && other.getBlockState().getValue(FACING) == facing) {
-                        newEntity.adoptConfig(other.getDisplayType(), other.getAccountNumber());
+                        newEntity.adoptConfig(other);
                         break;
                     }
                 }
