@@ -15,6 +15,7 @@ import net.kroia.banksystem.banking.ledger.TransactionLedger;
 import net.kroia.banksystem.banking.clientdata.BankData;
 import net.kroia.banksystem.banking.clientdata.BankManagerData;
 import net.kroia.banksystem.data.TransferJournal;
+import net.kroia.banksystem.networking.multi_server.TransferParkedRequest;
 import net.kroia.banksystem.networking.multi_server.TransferStatusRequest;
 import net.kroia.banksystem.util.ItemID;
 import net.kroia.banksystem.util.MultiServerUtils;
@@ -568,10 +569,17 @@ public class AsyncBank implements IAsyncBank {
         if(slave && hasTransferId(input.function)) {
             BankIdentifyAndDataPacket<?> params = input.decodeParams();
             String transferId = params.transferId();
+            boolean lockedWithdraw = switch (input.function) {
+                case WithdrawLockedAsync, WithdrawLockedRealAsync, WithdrawLockedPreferedAsync, WithdrawLockedPreferedRealAsync -> true;
+                default -> false;
+            };
             out = TransferStatusRequest.resolve(tmpFuture,
                     () -> OutputData.of(input.function, BankStatus.FAILED_NO_MASTER_CONNECTION),
                     remainder -> OutputData.of(input.function, BankStatus.SUCCESS),
-                    transferId == null ? null : () -> TransferStatusRequest.ask(null, transferId, sentMs));
+                    transferId == null ? null : () -> TransferStatusRequest.ask(null, transferId, sentMs),
+                    // SM-542: the lock may stay for good; a stop or crash during the wait must not lose that
+                    () -> { if (lockedWithdraw) TransferParkedRequest.outcomeOpen(accountNr, itemID, rawAmount(params.extra()), transferId, sentMs); },
+                    () -> { if (lockedWithdraw) TransferParkedRequest.outcomeKnown(transferId); });
         }
         else {
             out = tmpFuture.thenApply(outputData -> {
@@ -587,6 +595,11 @@ public class AsyncBank implements IAsyncBank {
         return out;
     }
 
+    private static long rawAmount(Object amount) {
+        return amount instanceof Double d ? net.kroia.banksystem.banking.bankmanager.BankManager.convertToRawAmountStatic(d)
+                : amount instanceof Long l ? l : 0L;
+    }
+
     /**
      * Task #124 (B2) — slave TransferJournal rows for a deposit / withdraw: REQUESTED now (tag context and id from
      * {@link TransactionLedger#tagged}, or a fresh id), CONFIRMED / DELIVERED on SUCCESS, TIMED_OUT when the future
@@ -598,8 +611,7 @@ public class AsyncBank implements IAsyncBank {
             if (!journaled(input.function)) return;
             boolean deposit = Request.ledgerAllowList(input.function) == TransactionLedger.SLAVE_DEPOSIT_CODES;
             BankIdentifyAndDataPacket<?> p = input.decodeParams();
-            long raw = p.extra() instanceof Double d ? net.kroia.banksystem.banking.bankmanager.BankManager.convertToRawAmountStatic(d)
-                    : p.extra() instanceof Long l ? l : 0L;
+            long raw = rawAmount(p.extra());
             // Task #125: the id that went on the wire, so the master's ledger ref matches these rows
             TransferJournal.Ref tagRef = TransactionLedger.currentTag().journal();
             TransferJournal.Ref ref = new TransferJournal.Ref(p.transferId() != null ? p.transferId() : TransferJournal.newTransferId(),
