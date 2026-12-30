@@ -213,7 +213,9 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
 
     private void refuseDamagedEntry(String name, @Nullable String entry) {
         refuse(name, "has a damaged entry" + (entry == null ? "" : ": " + entry) + "; the error above in the log shows its content. "
-                + "It can be repaired or removed with an NBT editor: make a copy of the BankSystem data folder first. ");
+                + "It can be repaired with an NBT editor: make a copy of the BankSystem data folder first. "
+                + "Removing the entry loses its data: without its user entry an account has no owner. "
+                + "After removing the last user or account, also set usersCount or bankAccountsCount in the meta folder to 0. ");
     }
 
     private void refuse(String name, String problem) {
@@ -261,11 +263,14 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
         return oldFile || !metadataLoaded;
     }
 
-    /** False also when the folder only holds the ".tmp" of a save that was interrupted in its first list; ".old" is data. */
+    /**
+     * Only the lists (folders) count, not stray files such as desktop.ini, and not the ".tmp" of a save that was
+     * interrupted in its first list; ".old" is data.
+     */
     private boolean bankFolderHasData() {
         Path folder = getAbsoluteSavePath(BANK_DATA_FOLDER_NAME);
         if (!folderExists(folder)) return false;
-        String[] saved = folder.toFile().list((dir, name) -> !name.endsWith(".tmp"));
+        String[] saved = folder.toFile().list((dir, name) -> !name.endsWith(".tmp") && new java.io.File(dir, name).isDirectory());
         return saved == null || saved.length > 0; // null = can't be listed: load_bank refuses
     }
 
@@ -770,7 +775,12 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
         if (!bankData.isEmpty()) {
             ListTag metaList = bankData.getOrDefault("meta", new ListTag());
             CompoundTag meta = NbtCompat.getCompound(metaList, 0);
-            String lost = metaList.isEmpty() ? "meta" : null;
+            // the first save of a new world, interrupted before meta: nothing was saved yet that could be lost
+            boolean interruptedFirstSave = bankData.getOrDefault("users", new ListTag()).isEmpty()
+                    && bankData.getOrDefault("bankAccounts", new ListTag()).isEmpty()
+                    && !fileExists(getAbsoluteSavePath(ITEM_IDS_FILE_NAME)) && !fileExists(getAbsoluteSavePath(OLD_BANK_DATA_FILE_NAME))
+                    && !folderExists(getAbsoluteSavePath(COMPANIES_FOLDER_NAME));
+            String lost = metaList.isEmpty() && !interruptedFirstSave ? "meta" : null;
             for (String list : new String[]{"users", "bankAccounts"}) {
                 // only "empty" is compared, not the number: a crash can leave lists of two saves
                 boolean expected = meta.contains(list + "Count") ? NbtCompat.getInt(meta, list + "Count") > 0

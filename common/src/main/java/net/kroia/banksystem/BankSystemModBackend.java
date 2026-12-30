@@ -1421,10 +1421,14 @@ public class BankSystemModBackend implements BankSystemAPI {
     {
 
     }
-    private static void onMasterServerSlaveConnected(String slaveID)
+    public static void onMasterServerSlaveConnected(String slaveID)
     {
         // BS-345: the version check runs in the handshake (MultiServerManager.requireMatchingVersion at init):
         // a slave with another BankSystem version never gets here.
+        // BS-385: players noted on it before the connection was lost; it reports the ones who are still there again
+        if (INSTANCES.SERVER_BANK_MANAGER != null
+                && INSTANCES.SERVER_BANK_MANAGER.getSync() instanceof net.kroia.banksystem.banking.bankmanager.ServerBankManager manager)
+            manager.onSlaveDisconnected(slaveID);
         SyncItemIDsPacket.sendAllItemsToSlave(slaveID);
         INSTANCES.SERVER_EVENTS.MASTER_SERVER_SLAVE_CONNECTED.notifyListeners();
 

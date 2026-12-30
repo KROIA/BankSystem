@@ -2375,7 +2375,11 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
      * any other join counts as later.
      */
     public void onPastPlayerJoin(UUID playerUUID, String playerName, String slaveID) {
-        if (!isSlaveServerTrusted(slaveID) || (userExists(playerUUID) && lastServer.containsKey(playerUUID))) return;
+        if (!isSlaveServerTrusted(slaveID)) return;
+        if (lastServer.containsKey(playerUUID)) {
+            if (!userExists(playerUUID)) createUserAndAccount(playerUUID, playerName); // an admin deleted the user
+            return;
+        }
         String untrusted = untrustedServer.get(playerUUID);
         onPlayerJoin(playerUUID, playerName, slaveID);
         onPlayerLeave(playerUUID, slaveID);
@@ -2414,6 +2418,10 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
         }
         if (slaveID.isEmpty()) onTrustedSlave.remove(playerUUID);
         else onTrustedSlave.add(playerUUID);
+        createUserAndAccount(playerUUID, playerName);
+    }
+
+    private void createUserAndAccount(UUID playerUUID, String playerName) {
         if(!userExists(playerUUID)) {
             addUser(playerUUID, playerName);
         }
@@ -2585,7 +2593,7 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
             trustedSlaves.add(StringTag.valueOf(slaveID));
         }
         listTags.put("trustedSlaves", trustedSlaves);
-        listTags.put("meta", metaTagList); // last: after a crash in between, its counts are never ahead of the lists
+        listTags.put("meta", metaTagList); // last: after a crash in between, its counts are those of the save before
 
 
 

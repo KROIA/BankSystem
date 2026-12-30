@@ -116,6 +116,23 @@ public class UnreadableSaveTests extends TestSuite {
             Files.write(data(root).resolve("Bank_data/meta.tmp/chunk_0.nbt"), garbage());
             return convertedDiamonds(root);
         }));
+        addTest("stray_file_does_not_hide_old_format", () -> inScratchWorld(root -> {
+            delete(data(root));
+            writeOldFormat(root);
+            Files.createDirectories(data(root).resolve("Bank_data"));
+            Files.writeString(data(root).resolve("Bank_data/desktop.ini"), "x");
+            return convertedDiamonds(root);
+        }));
+        addTest("interrupted_first_save_of_new_world_starts", () -> inScratchWorld(root -> {
+            delete(data(root));
+            String refusal = restart(root);
+            if (refusal != null) return fail("new world refused: " + refusal);
+            BankSystemModBackend.getInstances_forTesting().SERVER_DATA_HANDLER.saveAll();
+            for (String later : new String[]{"Bank_data/meta", "ItemIDs.nbt", "BankAccountBindings.nbt", "Companies"}) // written after users
+                delete(data(root).resolve(later));
+            refusal = restart(root);
+            return refusal == null ? pass("started") : fail("start refused: " + refusal);
+        }));
         addTest("missing_bank_data_with_companies_refuses_start", () -> inScratchWorld(root -> {
             delete(data(root).resolve("Bank_data"));
             return refusedUnchanged(root, "Bank_data is missing");

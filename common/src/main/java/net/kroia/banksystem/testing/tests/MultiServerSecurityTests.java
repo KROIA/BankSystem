@@ -831,6 +831,11 @@ public class MultiServerSecurityTests extends TestSuite {
             if (!r.passed()) return r;
             r = assertNull("no joined server after that: once untrusted, it gets no more lines", master.getJoinedServer(player));
             if (!r.passed()) return r;
+            master.onPlayerJoin(player, name, home); // reported late: noted after the disconnect
+            net.kroia.banksystem.BankSystemModBackend.onMasterServerSlaveConnected(home);
+            r = assertNull("the trusted slave is back and has not reported the player again", master.getJoinedServer(player));
+            if (!r.passed()) return r;
+            master.onPlayerJoin(player, name, other);
             master.onPlayerLeave(player, other);
             return assertNull("left the untrusted slave", master.getUntrustedServer(player, s -> true));
         } finally {
@@ -884,6 +889,13 @@ public class MultiServerSecurityTests extends TestSuite {
                     && master.getUserByUUID(moved).getName().equals("BS381Player"));
             if (!r.passed()) return r;
             if (master.isSlaveServerTrusted("untrusted1")) return fail("test slave id is trusted");
+            master.onPlayerJoin(moved, "BS381Player", "untrusted1"); // a false claim: the player is on "now"
+            master.removeUser(moved);
+            master.onPastPlayerJoin(moved, "BS381Player", late);
+            r = assertTrue("a late report after a deleted user creates user and account only", master.userExists(moved)
+                    && master.getPersonalBankAccount(moved) != null && now.equals(master.getJoinedServer(moved))
+                    && master.getUntrustedServer(moved, s -> true) == null);
+            if (!r.passed()) return r;
             master.onPlayerJoin(player, "BS381Player", "untrusted1");
             r = assertTrue("an untrusted slave's join is noted only: no user, no trusted location", "untrusted1".equals(master.getUntrustedServer(player))
                     && master.getLastServer(player) == null && !master.userExists(player));
