@@ -295,7 +295,7 @@ public class WithdrawMoneyPacket extends BankSystemNetworkPacket {
         }
         String details = "DROP to slave " + slaveID + " outcome unknown, not refunded: " + items;
         error("WithdrawMoneyPacket: " + details + " (transfer " + transferId + ")", ex);
-        AdminAudit.raise(bankaccountNr, SuspicionChecks.TRANSFER_PARKED, 2, moneyValue(items), transferId, details, MoneyItem.getItemID());
+        AdminAudit.raise(bankaccountNr, SuspicionChecks.TRANSFER_PARKED, 2, moneyValue(items), transferId, details);
     }
 
     private void putRemainingItemsBack(int bankaccountNr, UUID player, Map<ItemID, Long> items, @Nullable String transferId)

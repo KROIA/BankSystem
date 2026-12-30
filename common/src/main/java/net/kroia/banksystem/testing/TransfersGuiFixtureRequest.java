@@ -36,7 +36,8 @@ public class TransfersGuiFixtureRequest extends BankSystemGenericRequest<Transfe
     /** 100.00 money on the sender. */
     public static final long START_BALANCE = 10_000L;
 
-    public enum Op { PREPARE, STATE, CLEANUP }
+    /** RESERVE locks 1.00 of the sender's money, like an open order. */
+    public enum Op { PREPARE, STATE, CLEANUP, RESERVE }
 
     /** {@code src}/{@code dst} account numbers (0 = none); money balances; waiting payments at DST, orders at SRC. */
     public record Output(int src, int dst, long srcMoney, long dstMoney, int dstQueued, int srcOrders, boolean dstAutoAccept,
@@ -100,6 +101,7 @@ public class TransfersGuiFixtureRequest extends BankSystemGenericRequest<Transfe
         }
         ServerBankAccount src = account(m, SRC), dst = account(m, DST);
         if (src == null || dst == null) return Output.NONE;
+        if (op == Op.RESERVE) src.getBank(money).lockAmount(100L);
         return new Output(src.getAccountNumber(), dst.getAccountNumber(), src.getBank(money).getBalance(),
                 dst.getBank(money).getBalance(), dst.getQueuedPayments().size(), src.getStandingOrders().size(),
                 dst.isAutoAccept(), src.getBank(money).getLockedBalance());
