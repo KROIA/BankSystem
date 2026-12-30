@@ -14,6 +14,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.nio.file.*;
@@ -210,6 +211,11 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
         refuse(name, "exists but could not be read completely; the error above in the log names the damaged part. ");
     }
 
+    private void refuseDamagedEntry(String name, @Nullable String entry) {
+        refuse(name, "has a damaged entry" + (entry == null ? "" : ": " + entry) + "; the error above in the log shows its content. "
+                + "It can be repaired or removed with an NBT editor: make a copy of the BankSystem data folder first. ");
+    }
+
     private void refuse(String name, String problem) {
         savingProhibited = true;
         throw new BankSystemStartupAbortException(name + " " + problem + "Loading the world without it would delete bank data for good. "
@@ -247,14 +253,20 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
      */
     public boolean needsCompatibilityMode(boolean metadataLoaded) {
         boolean oldFile = fileExists(getAbsoluteSavePath(OLD_BANK_DATA_FILE_NAME));
-        Path folder = getAbsoluteSavePath(BANK_DATA_FOLDER_NAME);
-        String[] saved = folderExists(folder) ? folder.toFile().list() : null; // null = can't be listed: load_bank refuses
-        if (folderExists(folder) && (saved == null || saved.length > 0)) {
+        if (bankFolderHasData()) {
             if (oldFile)
                 warn("Ignoring the old " + OLD_BANK_DATA_FILE_NAME + ": the newer " + BANK_DATA_FOLDER_NAME + " folder is used. The old file can be removed.");
             return false;
         }
         return oldFile || !metadataLoaded;
+    }
+
+    /** False also when the folder only holds the ".tmp" of a save that was interrupted in its first list; ".old" is data. */
+    private boolean bankFolderHasData() {
+        Path folder = getAbsoluteSavePath(BANK_DATA_FOLDER_NAME);
+        if (!folderExists(folder)) return false;
+        String[] saved = folder.toFile().list((dir, name) -> !name.endsWith(".tmp"));
+        return saved == null || saved.length > 0; // null = can't be listed: load_bank refuses
     }
 
     /** The {@code version} of the first {@code meta} entry of a chunked folder (Bank_data, Companies); 0 when absent. */
@@ -381,8 +393,12 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
         deferredLoadSaves.clear();
     }
 
+    /** No bank data on disk at the start of this load, neither new nor old. */
+    private boolean bankDataMissing = false;
+
     private boolean loadAllFiles()
     {
+        bankDataMissing = !bankFolderHasData() && !fileExists(getAbsoluteSavePath(OLD_BANK_DATA_FILE_NAME));
         debug("Loading BankSystem Mod data...");
 
         // Snapshot the datapack-tag part of the volatile/deposit-gated component sets.
@@ -722,7 +738,7 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
         if (!forced && !bankManager.isPersistDirty())
             return true;
         boolean success = true;
-        Map<String, ListTag> bankData = new HashMap<>();
+        Map<String, ListTag> bankData = new java.util.LinkedHashMap<>(); // written in this order: meta last
         success = bankManager.save(bankData);
         boolean written = saveDataCompoundListMap(getAbsoluteSavePath(BANK_DATA_FOLDER_NAME), bankData);
         success = success && written; // Issue #80: a failed disk write keeps the bank dirty for the next save
@@ -749,21 +765,26 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
             refuseUnreadable(BANK_DATA_FOLDER_NAME); // BS-378
         }
         refuseIfNewer(BANK_DATA_FOLDER_NAME, metaVersion(bankData), ServerBankManager.SAVE_VERSION);
-        // Every save writes these three, also without any account. Before the first account an empty one may be missing
-        // (some copy tools leave out empty folders). BS-378: later its loss means a cut-off copy.
-        if (!bankData.isEmpty() && !(bankData.containsKey("meta") && bankData.containsKey("users") && bankData.containsKey("bankAccounts"))
-                && (!bankData.containsKey("meta") || NbtCompat.getInt(NbtCompat.getCompound(bankData.get("meta"), 0), "nextAccountNumber") > 1)) {
-            bankLoadState = LoadState.NOT_LOADED;
-            refuse(BANK_DATA_FOLDER_NAME, "is not complete: one of its folders meta, users and bankAccounts is missing. "
-                    + (fileExists(getAbsoluteSavePath(OLD_BANK_DATA_FILE_NAME)) ? "The old " + OLD_BANK_DATA_FILE_NAME + " is still there: if the "
-                    + "update of this world from version 1.x was interrupted, remove the " + BANK_DATA_FOLDER_NAME + " folder and start again. " : ""));
-        }
-        for (String list : new String[]{"users", "bankAccounts"}) // more than empty is not compared: a crash can leave lists of two saves
-            if (bankData.containsKey("meta") && NbtCompat.getInt(NbtCompat.getCompound(bankData.get("meta"), 0), list + "Count") > 0
-                    && bankData.getOrDefault(list, new ListTag()).isEmpty()) {
-                bankLoadState = LoadState.NOT_LOADED;
-                refuse(BANK_DATA_FOLDER_NAME, "is not complete: the files in its folder " + list + " are missing. ");
+        // Every save writes meta (last), users and bankAccounts. A lost one means a cut-off copy (BS-378); an empty one may be
+        // missing, some copy tools leave out empty folders. Saves before 2.4.0 have no counts: there the next number tells.
+        if (!bankData.isEmpty()) {
+            ListTag metaList = bankData.getOrDefault("meta", new ListTag());
+            CompoundTag meta = NbtCompat.getCompound(metaList, 0);
+            String lost = metaList.isEmpty() ? "meta" : null;
+            for (String list : new String[]{"users", "bankAccounts"}) {
+                // only "empty" is compared, not the number: a crash can leave lists of two saves
+                boolean expected = meta.contains(list + "Count") ? NbtCompat.getInt(meta, list + "Count") > 0
+                        : !bankData.containsKey(list) && NbtCompat.getInt(meta, "nextAccountNumber") > 1;
+                if (lost == null && expected && bankData.getOrDefault(list, new ListTag()).isEmpty())
+                    lost = list;
             }
+            if (lost != null) {
+                bankLoadState = LoadState.NOT_LOADED;
+                refuse(BANK_DATA_FOLDER_NAME, "is not complete: its folder " + lost + " is missing or empty. "
+                        + (fileExists(getAbsoluteSavePath(OLD_BANK_DATA_FILE_NAME)) ? "The old " + OLD_BANK_DATA_FILE_NAME + " is still there: if the "
+                        + "update of this world from version 1.x was interrupted, remove the " + BANK_DATA_FOLDER_NAME + " folder and start again. " : ""));
+            }
+        }
         ServerBankManager bankManager = (ServerBankManager) BACKEND_INSTANCES.SERVER_BANK_MANAGER.getSync();
         if(bankData.isEmpty() || !bankData.containsKey("itemCentScaleFactors")) {
 
@@ -780,7 +801,7 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
             }
             bankDataLoaded = false;
             bankLoadState = LoadState.NOT_LOADED;
-            refuseUnreadable(BANK_DATA_FOLDER_NAME); // BS-383: a damaged entry
+            refuseDamagedEntry(BANK_DATA_FOLDER_NAME, bankManager.getLoadProblem()); // BS-383
         }
         bankDataLoaded = false;
         // Folder absent → fresh world (saving creates it); folder present but unreadable →
@@ -901,10 +922,14 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
             refuseUnreadable(COMPANIES_FOLDER_NAME); // BS-378
         }
         refuseIfNewer(COMPANIES_FOLDER_NAME, metaVersion(data), net.kroia.banksystem.banking.company.CompanyManager.SAVE_VERSION);
+        if (bankDataMissing && !data.getOrDefault("companies", new ListTag()).isEmpty()) {
+            companiesLoadState = LoadState.NOT_LOADED;
+            refuse(BANK_DATA_FOLDER_NAME, "is missing, but the companies in " + COMPANIES_FOLDER_NAME + " need their accounts. ");
+        }
         boolean success = mgr.load(data);
         companiesLoadState = success ? LoadState.LOADED : LoadState.NOT_LOADED;
         if (!success)
-            refuseUnreadable(COMPANIES_FOLDER_NAME); // BS-383: a damaged entry
+            refuseDamagedEntry(COMPANIES_FOLDER_NAME, mgr.getLoadProblem()); // BS-383
         return success;
     }
 
@@ -955,7 +980,7 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
                 return true;
             }
             bankLoadState = LoadState.NOT_LOADED;
-            refuseUnreadable(OLD_BANK_DATA_FILE_NAME); // BS-383: a damaged entry
+            refuseDamagedEntry(OLD_BANK_DATA_FILE_NAME, null); // BS-383
         }
         bankDataLoaded = false;
         bankLoadState = LoadState.NOT_LOADED;

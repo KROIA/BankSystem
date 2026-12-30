@@ -915,6 +915,13 @@ public final class CompanyManager implements ServerSaveableChunked {
     /** Companies meta "version"; a higher saved one refuses start-up (BS-274, BankSystemDataHandler.load_companies). */
     public static final int SAVE_VERSION = 1;
 
+    /** The damaged entry that made {@link #load} return false. */
+    private @Nullable String loadProblem = null;
+
+    public @Nullable String getLoadProblem() {
+        return loadProblem;
+    }
+
     /** @return false when an entry is damaged: this manager must then not be used or saved (BS-383) */
     @Override
     public boolean load(Map<String, ListTag> listTags) {
@@ -945,10 +952,11 @@ public final class CompanyManager implements ServerSaveableChunked {
                 try {
                     company = Company.load(NbtCompat.getCompound(companiesList, i));
                 } catch (RuntimeException e) {
-                    warn("Company entry " + i + ": " + e);
+                    error("Company entry " + i + ": " + e);
                 }
                 if (company == null) { // BS-383: skipping it would delete it at the next save
-                    warn("Company entry " + i + " is damaged: " + NbtCompat.getCompound(companiesList, i));
+                    loadProblem = "company entry " + i + " '" + NbtCompat.getString(NbtCompat.getCompound(companiesList, i), "name") + "'";
+                    error("Companies: " + loadProblem + " is damaged: " + NbtCompat.getCompound(companiesList, i));
                     intact = false;
                     continue;
                 }
@@ -1044,5 +1052,10 @@ public final class CompanyManager implements ServerSaveableChunked {
     private static void warn(String msg) {
         if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null)
             BACKEND_INSTANCES.LOGGER.warn("[CompanyManager] " + msg);
+    }
+
+    private static void error(String msg) {
+        if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null)
+            BACKEND_INSTANCES.LOGGER.error("[CompanyManager] " + msg);
     }
 }

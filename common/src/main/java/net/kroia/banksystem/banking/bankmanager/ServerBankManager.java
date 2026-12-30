@@ -2512,7 +2512,6 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
         metaData.putInt("nextAccountNumber", nextAccountNumber);
         ListTag metaTagList = new ListTag();
         metaTagList.add(metaData);
-        listTags.put("meta", metaTagList);
 
 
         ListTag userList = new ListTag();
@@ -2575,6 +2574,7 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
             trustedSlaves.add(StringTag.valueOf(slaveID));
         }
         listTags.put("trustedSlaves", trustedSlaves);
+        listTags.put("meta", metaTagList); // last: after a crash in between, its counts are never ahead of the lists
 
 
 
@@ -2589,7 +2589,7 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
      * skipped and deleted at the next save. It is not kept aside either: its owner would get a second personal account
      * at the next join, and companies and memberships that need it would be dropped.
      */
-    private static <T> @Nullable T parseEntry(String what, CompoundTag tag, java.util.function.Function<CompoundTag, T> parser) {
+    private <T> @Nullable T parseEntry(String what, CompoundTag tag, java.util.function.Function<CompoundTag, T> parser) {
         T entry = null;
         Exception cause = null;
         try {
@@ -2598,11 +2598,19 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
             cause = e;
         }
         if (entry == null) {
+            loadProblem = what;
             String text = tag.toString();
             BACKEND_INSTANCES.LOGGER.error("[ServerBankManager] Bank_data: " + what + " is damaged: "
                     + text.substring(0, Math.min(500, text.length())) + (cause == null ? "" : " (" + cause + ")"));
         }
         return entry;
+    }
+
+    /** The damaged entry that made {@link #load} return false. */
+    private @Nullable String loadProblem = null;
+
+    public @Nullable String getLoadProblem() {
+        return loadProblem;
     }
 
     /** @return false when an entry is damaged: this manager must then not be used or saved (BS-383) */
@@ -2694,7 +2702,7 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
             userMap.clear();
             for (int i = 0; i < userList.size(); i++) {
                 CompoundTag userTag = NbtCompat.getCompound(userList, i);
-                User user = parseEntry("user " + i, userTag, User::createFromTag);
+                User user = parseEntry("user entry " + i + " '" + NbtCompat.getString(userTag, "userName") + "'", userTag, User::createFromTag);
                 if(user != null) {
                     userMap.put(user.getUUID(), user);
                 } else {
@@ -2709,15 +2717,20 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
             bankAccounts.clear();
             for (int i = 0; i < accountsList.size(); i++) {
                 CompoundTag accountTag = NbtCompat.getCompound(accountsList, i);
-                ServerBankAccount account = parseEntry("account entry " + i, accountTag, ServerBankAccount::createFromTag);
+                ServerBankAccount account = parseEntry("account entry " + i + " '" + NbtCompat.getString(accountTag, "accountName") + "'", accountTag, ServerBankAccount::createFromTag);
                 if(account == null) {
                     intact = false;
                 } else if (bankAccounts.putIfAbsent(account.getAccountNumber(), account) != null) {
-                    BACKEND_INSTANCES.LOGGER.error("[ServerBankManager] Bank_data: account #" + account.getAccountNumber() + " is saved twice.");
+                    loadProblem = "account #" + account.getAccountNumber() + " is saved twice";
+                    BACKEND_INSTANCES.LOGGER.error("[ServerBankManager] Bank_data: " + loadProblem + ".");
                     intact = false;
                 }
             }
         }
+
+        // meta can be one save older than the accounts
+        for (int number : bankAccounts.keySet())
+            nextAccountNumber = Math.max(nextAccountNumber, number + 1);
 
         if(listTags.containsKey("trustedSlaves")) {
             ListTag trustedSlaves = listTags.get("trustedSlaves");

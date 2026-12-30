@@ -63,11 +63,11 @@ public class UnreadableSaveTests extends TestSuite {
         addTest("damaged_bindings_refuses_start", () -> damaged("BankAccountBindings.nbt", "BankAccountBindings.nbt"));
         addTest("damaged_item_ids_refuses_start", () -> damaged("ItemIDs.nbt", "ItemIDs.nbt"));
         // BS-383: one damaged entry in readable files
-        addTest("damaged_account_refuses_start", () -> damagedEntry("Bank_data", "bankAccounts", e -> e.remove("banks")));
+        addTest("damaged_account_refuses_start", () -> damagedEntry("Bank_data has a damaged entry: account entry 0", "bankAccounts", e -> e.remove("banks")));
         addTest("damaged_balance_refuses_start", () -> damagedEntry("Bank_data", "bankAccounts", e -> firstBank(e).remove("balance")));
         addTest("damaged_member_list_refuses_start", () -> damagedEntry("Bank_data", "bankAccounts", e -> e.putString("users", "x")));
-        addTest("damaged_user_refuses_start", () -> damagedEntry("Bank_data", "users", e -> e.remove("userUUID")));
-        addTest("damaged_company_refuses_start", () -> damagedEntry("Companies", "companies", e -> e.remove("name")));
+        addTest("damaged_user_refuses_start", () -> damagedEntry("Bank_data has a damaged entry: user entry 0 'BS378Player'", "users", e -> e.remove("userUUID")));
+        addTest("damaged_company_refuses_start", () -> damagedEntry("Companies has a damaged entry: company entry 0", "companies", e -> e.remove("name")));
         addTest("balance_of_removed_item_still_starts", () -> inScratchWorld(root -> {
             editEntry(root, "Bank_data", "bankAccounts", e -> NbtCompat.getCompound(firstBank(e), "itemID").putShort("id", (short) 32000));
             String refusal = restart(root);
@@ -108,6 +108,47 @@ public class UnreadableSaveTests extends TestSuite {
             String refusal = restart(root);
             if (refusal != null) return fail("start refused: " + refusal);
             return assertTrue("Bank_data.dat is still there", Files.exists(data(root).resolve("Bank_data.dat")));
+        }));
+        addTest("conversion_interrupted_in_first_list_starts_again", () -> inScratchWorld(root -> {
+            delete(data(root));
+            writeOldFormat(root);
+            Files.createDirectories(data(root).resolve("Bank_data/meta.tmp"));
+            Files.write(data(root).resolve("Bank_data/meta.tmp/chunk_0.nbt"), garbage());
+            return convertedDiamonds(root);
+        }));
+        addTest("missing_bank_data_with_companies_refuses_start", () -> inScratchWorld(root -> {
+            delete(data(root).resolve("Bank_data"));
+            return refusedUnchanged(root, "Bank_data is missing");
+        }));
+        addTest("copy_without_empty_folders_starts", () -> inScratchWorld(root -> {
+            delete(data(root));
+            String refusal = restart(root);
+            if (refusal != null) return fail("new world refused: " + refusal);
+            BankSystemModBackend.getInstances_forTesting().SERVER_DATA_HANDLER.saveAll();
+            Path meta = data(root).resolve("Bank_data/meta/chunk_0.nbt");
+            CompoundTag tag = NbtIo.readCompressed(meta, NbtAccounter.unlimitedHeap());
+            NbtCompat.getCompound(NbtCompat.getList(tag, "data", 10), 0).putInt("nextAccountNumber", 5); // all accounts were deleted again
+            NbtIo.writeCompressed(tag, meta);
+            for (String empty : new String[]{"users", "bankAccounts"}) delete(data(root).resolve("Bank_data").resolve(empty));
+            refusal = restart(root);
+            return refusal == null ? pass("started") : fail("start refused: " + refusal);
+        }));
+        addTest("crash_before_meta_is_written_starts", () -> inScratchWorld(root -> {
+            Path meta = data(root).resolve("Bank_data/meta/chunk_0.nbt");
+            CompoundTag tag = NbtIo.readCompressed(meta, NbtAccounter.unlimitedHeap());
+            CompoundTag old = NbtCompat.getCompound(NbtCompat.getList(tag, "data", 10), 0); // as the save before the first account wrote it
+            old.putInt("usersCount", 0);
+            old.putInt("bankAccountsCount", 0);
+            old.putInt("nextAccountNumber", 1);
+            NbtIo.writeCompressed(tag, meta);
+            TestResult r = expectLoaded(root);
+            if (!r.passed()) return r;
+            Map<String, ListTag> lists = new java.util.LinkedHashMap<>();
+            manager().save(lists);
+            CompoundTag saved = NbtCompat.getCompound(lists.get("meta"), 0);
+            r = assertTrue("the next account number is above every used one", NbtCompat.getInt(saved, "nextAccountNumber")
+                    > manager().getPersonalBankAccount(PLAYER).getAccountNumber());
+            return r.passed() ? assertEquals("meta is written last", "meta", new java.util.ArrayList<>(lists.keySet()).getLast()) : r;
         }));
         for (String missing : new String[]{"meta", "users", "bankAccounts"})
             addTest("missing_" + missing + "_folder_refuses_start", () -> inScratchWorld(root -> {
@@ -201,10 +242,11 @@ public class UnreadableSaveTests extends TestSuite {
         return pass(when + ": account, balance and company are there");
     }
 
-    private TestResult damagedEntry(String folder, String list, java.util.function.Consumer<CompoundTag> edit) {
+    /** @param named "folder ..." as the refusal must name it */
+    private TestResult damagedEntry(String named, String list, java.util.function.Consumer<CompoundTag> edit) {
         return inScratchWorld(root -> {
-            editEntry(root, folder, list, edit);
-            return refusedUnchanged(root, folder);
+            editEntry(root, named.split(" ")[0], list, edit);
+            return refusedUnchanged(root, named);
         });
     }
 
@@ -286,6 +328,10 @@ public class UnreadableSaveTests extends TestSuite {
     private TestResult oldFormat(Path root) throws Exception {
         delete(data(root));
         writeOldFormat(root);
+        return convertedDiamonds(root);
+    }
+
+    private TestResult convertedDiamonds(Path root) throws Exception {
         for (String start : new String[]{"conversion", "restart after it"}) {
             String refusal = restart(root);
             if (refusal != null) return fail(start + ": start refused: " + refusal);
