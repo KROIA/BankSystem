@@ -20,12 +20,12 @@ public final class MoneyFormat {
     /**
      * Parse decimal user input ({@code "123.45"}) into raw fixed-point units
      * ({@code 12345}). Accepts up to 2 decimals, {@code '.'} or {@code ','} as
-     * separator. Returns {@code -1} for empty, non-numeric, negative, or
+     * separator; grouping apostrophes are ignored. Returns {@code -1} for empty, non-numeric, negative, or
      * more-than-2-decimals input.
      */
     public static long parseToRaw(String text) {
         if (text == null) return -1L;
-        String s = text.trim().replace(',', '.');
+        String s = text.trim().replace(',', '.').replace("'", "");
         if (s.isEmpty()) return -1L;
         int dot = s.indexOf('.');
         String intPart;
@@ -50,6 +50,11 @@ public final class MoneyFormat {
         } catch (NumberFormatException | ArithmeticException e) {
             return -1L;
         }
+    }
+
+    /** The text of an amount input box: plain digits with a point, e.g. {@code 150000} -> {@code "1500.00"}. */
+    public static String plain(long raw) {
+        return format(raw).replace("'", "");
     }
 
     /** Format raw fixed-point units ({@code 12345}) as decimal text ({@code "123.45"}).

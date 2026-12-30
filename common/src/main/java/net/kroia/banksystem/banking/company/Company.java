@@ -49,7 +49,7 @@ public final class Company {
     final Map<Long, PayoutExecutor.OneTimeFailure> oneTimeFailures = new ConcurrentHashMap<>();
     /** Task #45 — monotonic schedule id allocator, scoped per Company. */
     private long nextScheduleId = 1L;
-    /** v2.1.0 — last-used timeframe index for the Statistics tab (0=24h, 1=7d, 2=30d, 3=90d, 4=all). */
+    /** v2.1.0 — last-used timeframe index for the Statistics tab (0=1h, 1=24h, 2=7d, 3=30d, 4=all). */
     private int statisticsTimeframe = 1;
     /**
      * Task #57b — sentinel for "no currency configured" (currency item was blacklisted while

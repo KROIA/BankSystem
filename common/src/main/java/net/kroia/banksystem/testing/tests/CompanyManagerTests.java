@@ -72,6 +72,7 @@ public class CompanyManagerTests extends TestSuite {
         addTest("transfer_founder_moves_uuid", this::testTransferFounderMovesUuid);
         addTest("transfer_founder_requires_worker", this::testTransferFounderRequiresWorker); // BS-251
         addTest("transfer_founder_request_path", this::testTransferFounderRequestPath); // BS-205
+        addTest("transfer_founder_same_names_by_uuid", this::testTransferFounderSameNames);
         addTest("is_founder_of_accounts", this::testIsFounderOfAccounts);
         addTest("delete_company_removes_from_indices", this::testDeleteCompanyRemovesFromIndices);
         addTest("get_by_name_case_insensitive", this::testGetByNameCaseInsensitive);
@@ -597,7 +598,7 @@ public class CompanyManagerTests extends TestSuite {
     }
 
     /** One TRANSFER_FOUNDER request as the Danger tab sends it: a client packet from {@code sender}. */
-    private static AsyncCompanyManager.TransferOutput transferRequest(String company, UUID sender, UUID caller, String target) {
+    private static AsyncCompanyManager.TransferOutput transferRequest(String company, UUID sender, UUID caller, UUID target) {
         return AsyncCompanyManager.Request.instance.handleOnMasterServer(
                 AsyncCompanyManager.InputData.of(AsyncCompanyManager.FunctionType.TRANSFER_FOUNDER,
                         new AsyncCompanyManager.TransferInput(company, caller, target)), "", sender).join().decodeResult();
@@ -633,24 +634,61 @@ public class CompanyManagerTests extends TestSuite {
             if (c == null) return fail("test company not created");
             String company = c.getName();
 
-            int code = transferRequest(company, worker, founder, names.get(worker)).resultCode();
+            int code = transferRequest(company, worker, founder, worker).resultCode();
             if (code != AsyncCompanyManager.CODE_INTERNAL) return fail("spoofed caller UUID: expected CODE_INTERNAL, got " + code);
-            code = transferRequest(company, worker, worker, names.get(worker)).resultCode();
+            code = transferRequest(company, worker, worker, worker).resultCode();
             if (code != AsyncCompanyManager.CODE_NOT_FOUNDER) return fail("non-founder sender: expected CODE_NOT_FOUNDER, got " + code);
-            code = transferRequest(company, founder, founder, names.get(outsider)).resultCode();
+            code = transferRequest(company, founder, founder, outsider).resultCode();
             if (code != AsyncCompanyManager.CODE_NOT_A_WORKER) return fail("non-worker target: expected CODE_NOT_A_WORKER, got " + code);
             if (!c.isFounder(founder) || c.isFounder(worker) || c.isFounder(outsider))
                 return fail("a refused request changed the founders");
 
-            code = transferRequest(company, founder, founder, names.get(worker)).resultCode();
+            code = transferRequest(company, founder, founder, worker).resultCode();
             if (code != AsyncCompanyManager.CODE_OK) return fail("founder to worker: expected CODE_OK, got " + code);
             if (!c.isFounder(worker) || c.isFounder(founder)) return fail("founder role not moved to the worker");
             code = AsyncCompanyManager.gateManage(c.getCompanyId(), worker, bm, cm);
             if (code != AsyncCompanyManager.CODE_OK) return fail("new founder can't manage: " + code);
-            code = transferRequest(company, worker, worker, names.get(founder)).resultCode();
+            code = transferRequest(company, worker, worker, founder).resultCode();
             if (code != AsyncCompanyManager.CODE_OK || !c.isFounder(founder))
                 return fail("new founder could not hand the role back: " + code);
             return pass("spoofed caller, non-founder and non-worker refused; founder to worker OK, new founder manages");
+        } finally {
+            if (c != null) cm.deleteCompany(c.getCompanyId());
+            if (account != null) bm.deleteBankAccount(account.getAccountNumber());
+            for (UUID u : addedUsers) bm.removeUser(u);
+        }
+    }
+
+    /** Two stored users with one name: the request moves the founder role to exactly the UUID sent. */
+    private TestResult testTransferFounderSameNames() {
+        BankSystemModBackend.Instances i = BankSystemModBackend.getInstances_forTesting();
+        IServerBankManager bm = i == null || i.SERVER_BANK_MANAGER == null ? null : i.SERVER_BANK_MANAGER.getSync();
+        CompanyManager cm = CompanyManager.get();
+        if (bm == null || cm == null) return fail("no master bank or company manager");
+        UUID founder = UUID.fromString("00000000-0000-0000-0000-0000AAAA0208");
+        UUID stranger = UUID.fromString("00000000-0000-0000-0000-0000AAAA0209");
+        UUID worker = UUID.fromString("00000000-0000-0000-0000-0000AAAA020A");
+        List<UUID> addedUsers = new ArrayList<>();
+        for (UUID u : List.of(founder, stranger, worker)) {
+            if (bm.userExists(u)) continue;
+            bm.addUser(new User(u, u.equals(founder) ? "SameNameFounder" : "SameNameTwin"));
+            addedUsers.add(u);
+        }
+        net.kroia.banksystem.api.bankaccount.IServerBankAccount account = bm.createBankAccount("__same_name_transfer");
+        Company c = null;
+        try {
+            if (account == null) return fail("could not create test account");
+            account.addUser(bm.getUserByUUID(founder), net.kroia.banksystem.banking.BankPermission.MANAGE.getValue());
+            account.addUser(bm.getUserByUUID(worker), net.kroia.banksystem.banking.BankPermission.DEPOSIT.getValue());
+            c = cm.createCompany("SameName" + account.getAccountNumber(), account.getAccountNumber(), founder, 100L).company;
+            if (c == null) return fail("test company not created");
+            int code = transferRequest(c.getName(), founder, founder, UUID.randomUUID()).resultCode();
+            if (code != AsyncCompanyManager.CODE_MISSING_TARGET) return fail("unknown UUID: " + code);
+            code = transferRequest(c.getName(), founder, founder, stranger).resultCode();
+            if (code != AsyncCompanyManager.CODE_NOT_A_WORKER) return fail("the twin who is no worker: " + code);
+            code = transferRequest(c.getName(), founder, founder, worker).resultCode();
+            return assertTrue("the worker of the two became founder (code " + code + ")",
+                    code == AsyncCompanyManager.CODE_OK && c.isFounder(worker) && !c.isFounder(stranger));
         } finally {
             if (c != null) cm.deleteCompany(c.getCompanyId());
             if (account != null) bm.deleteBankAccount(account.getAccountNumber());
@@ -668,7 +706,7 @@ public class CompanyManagerTests extends TestSuite {
         if (!net.kroia.banksystem.util.MultiServerUtils.canInteractWithBankSystem()) return skip("slave not connected to its master");
         boolean trusted = Boolean.TRUE.equals(await(i.SERVER_BANK_MANAGER.getAsync().isSlaveServerTrustedAsync(""), 10_000));
         AsyncCompanyManager.TransferOutput out = await(AsyncCompanyManager.transferFounderAsync(
-                "__bs205_no_such_company", FOUNDER_A, "Bs205Nobody"), 30_000);
+                "__bs205_no_such_company", FOUNDER_A, FOUNDER_B), 30_000);
         if (out == null) return fail("no answer from the master");
         int expected = trusted ? AsyncCompanyManager.CODE_NOT_FOUND : AsyncCompanyManager.CODE_INTERNAL;
         if (out.resultCode() != expected)

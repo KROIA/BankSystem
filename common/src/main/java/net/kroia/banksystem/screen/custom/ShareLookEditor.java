@@ -5,6 +5,7 @@ import net.kroia.banksystem.banking.company.AsyncCompanyManager;
 import net.kroia.banksystem.banking.company.ShareVisuals;
 import net.kroia.banksystem.client.cache.ShareVisualCache;
 import net.kroia.banksystem.minecraft.item.BankSystemItems;
+import net.kroia.banksystem.util.BankSystemGuiElement;
 import net.kroia.modutilities.gui.client.ClientCompat;
 import net.kroia.modutilities.gui.elements.Frame;
 import net.kroia.modutilities.gui.elements.Label;
@@ -82,10 +83,13 @@ public final class ShareLookEditor {
         @Override
         protected void layoutChanged() {
             int w = getWidth();
-            nameLabel.setBounds(6, 8, w - 12, 12);
-            nameBox.setBounds(6, 22, w - 12, 18);
-            descriptionLabel.setBounds(6, 50, w - 12, 12);
-            descriptionBox.setBounds(6, 64, w - 12, 18);
+            int p = BankSystemGuiElement.padding, sp = BankSystemGuiElement.spacing, rowH = 20;
+            int labelW = Math.min(w / 2, Math.max(getTextWidth(nameLabel.getText()), getTextWidth(descriptionLabel.getText())) + 4);
+            int fx = p + labelW + sp;
+            nameLabel.setBounds(p, p, labelW, rowH);
+            nameBox.setBounds(fx, p, w - fx - p, rowH);
+            descriptionLabel.setBounds(p, p + rowH + sp, labelW, rowH);
+            descriptionBox.setBounds(fx, p + rowH + sp, w - fx - p, rowH);
         }
     }
 }

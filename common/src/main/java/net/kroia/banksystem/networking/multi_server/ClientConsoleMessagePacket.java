@@ -1,6 +1,7 @@
 package net.kroia.banksystem.networking.multi_server;
 
 import net.kroia.banksystem.BankSystemMod;
+import net.kroia.banksystem.banking.bankmanager.ServerBankManager;
 import net.kroia.banksystem.util.BankSystemNetworkPacket;
 import net.kroia.modutilities.ServerPlayerUtilities;
 import net.kroia.modutilities.UtilitiesPlatform;
@@ -10,6 +11,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.kroia.modutilities.networking.multi_server.ForwardPacketContext;
+import net.kroia.modutilities.networking.multi_server.MultiServerManager;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -20,7 +22,10 @@ import net.minecraft.resources.Identifier; // mc>=1.21.11
 import net.minecraft.server.MinecraftServer;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 public class ClientConsoleMessagePacket extends BankSystemNetworkPacket {
     //public static final Type<ClientConsoleMessagePacket> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(BankSystemMod.MOD_ID, "client_console_message_packet")); // mc<=1.21.10
@@ -53,9 +58,45 @@ public class ClientConsoleMessagePacket extends BankSystemNetworkPacket {
 
     private static void sendMessageFromMaster(UUID targetPlayer, String message, boolean notice)
     {
-        ClientConsoleMessagePacket packet = new ClientConsoleMessagePacket(targetPlayer, message, notice);
-        packet.broadcastToSlaves();
+        send(new ClientConsoleMessagePacket(targetPlayer, message, notice), false);
+    }
+
+    /** BS-381: a line with data only admins may see (alerts). An untrusted slave never gets it, not even for an admin on it. */
+    public static void sendAdminMessageFromMaster(UUID admin, String message)
+    {
+        send(new ClientConsoleMessagePacket(admin, message, false), true);
+    }
+
+    /** Test seam: every line for one player with its "admins only" mark, before it is sent. */
+    public static volatile @Nullable java.util.function.BiConsumer<String, Boolean> sendSink_forTesting = null;
+
+    private static void send(ClientConsoleMessagePacket packet, boolean trustedOnly)
+    {
+        var sink = sendSink_forTesting;
+        if (sink != null) sink.accept(packet.message, trustedOnly);
+        UUID player = packet.receivingPlayer;
+        if (player == null)
+            packet.broadcastToSlaves();
+        else if (ServerPlayerUtilities.getOnlinePlayer(player) == null
+                && BACKEND_INSTANCES.SERVER_BANK_MANAGER != null
+                && BACKEND_INSTANCES.SERVER_BANK_MANAGER.getSync() instanceof ServerBankManager manager)
+            for (String slave : targetSlaves(manager.getJoinedServer(player), manager.getUntrustedServer(player),
+                    MultiServerManager.getConnectedSlaveIDs(), manager::isSlaveServerTrusted, trustedOnly))
+                packet.sendToSlave(slave);
         packet.handle(); // Print to players that are on this server
+    }
+
+    /**
+     * BS-381: the slaves that get a line for one player who is not on the master: every trusted one (the noted location can
+     * be out of date), and an untrusted one only when the player is there: it says so ({@code untrustedServer}), or it was
+     * trusted when the player joined it ({@code joinedServer}).
+     */
+    public static List<String> targetSlaves(@Nullable String joinedServer, @Nullable String untrustedServer,
+                                            Collection<String> connected, Predicate<String> trusted, boolean trustedOnly)
+    {
+        return connected.stream()
+                .filter(s -> trusted.test(s) || (!trustedOnly && (s.equals(joinedServer) || s.equals(untrustedServer))))
+                .toList();
     }
     public static void sendMessageFromMaster(String message)
     {

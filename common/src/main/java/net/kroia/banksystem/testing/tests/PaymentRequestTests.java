@@ -246,7 +246,23 @@ public class PaymentRequestTests extends TestSuite {
         if (!r.passed()) return r;
         r = assertEquals("forged admin via untrusted slave", PaymentResult.NO_PERMISSION, call(h, UNTRUSTED, ADMIN).result());
         if (!r.passed()) return r;
-        Output o = call(h, "", ALICE);
+        // the names are read on the server thread: with the DB answer already there, the reply still waits for it
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        var db = BankSystemModBackend.getDatabaseManager().getDatabaseThread();
+        db.submit(() -> {
+            try { release.await(10, TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
+        });
+        java.util.concurrent.CompletableFuture<Output> reply = req.handleOnMasterServer(h, "", ALICE);
+        release.countDown();
+        try {
+            db.submit(() -> {}).get(10, TimeUnit.SECONDS); // the DB worker is past the history query
+        } catch (Exception e) {
+            return fail("DB worker: " + e);
+        }
+        r = assertTrue("names not read on the database thread", !reply.isDone());
+        if (!r.passed()) return r;
+        if (!pumpUntil(reply::isDone, 10_000)) return fail("no history reply");
+        Output o = reply.join();
         r = assertEquals("member", PaymentResult.OK, o.result());
         if (!r.passed()) return r;
         return assertTrue("TRANSFER row of the payment", !o.history().isEmpty()

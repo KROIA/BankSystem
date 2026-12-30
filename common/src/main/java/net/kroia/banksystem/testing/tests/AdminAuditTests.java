@@ -114,12 +114,14 @@ public class AdminAuditTests extends TestSuite {
             addTest("slave_admin_gate_asks_master", () -> onSlave(this::slaveGate));
             addTest("slave_symbols_list_master_only", () -> onSlave(this::slaveSymbolsList));
             addTest("slave_auditreport_trusted_only", () -> onSlave(this::slaveAuditReport));
+            addTest("slave_private_lines", () -> onSlave(this::slavePrivateLines)); // BS-381
             addTest("slave_transfer_parked_flag_trusted_only", this::slaveParkedFlag); // BS-267
             return;
         }
         addTest("paged_query_filters_and_order", this::pagedQuery);
         addTest("admin_row_writes_audit_file_and_alert", this::adminRowAudit);
         addTest("alerts_toggle_persists_and_defaults", this::alertsToggle);
+        addTest("alert_is_sent_as_admin_line", this::alertAdminLine); // BS-381
         addTest("suspicion_flag_raise_and_read", this::flagRaise);
         addTest("suspicion_flag_migration_idempotent", this::flagMigration);
         addTest("audit_page_refuses_non_admin", this::pageAccess);
@@ -220,7 +222,7 @@ public class AdminAuditTests extends TestSuite {
         if (ran.join() != trusted) return fail("action ran=" + ran.join() + ", expected " + trusted + "; messages " + out.lines);
         if (!trusted && !out.has(BankSystemCommandsRegistration.UNTRUSTED_SLAVE_KEY))
             return fail("untrusted slave: no untrusted message: " + out.lines);
-        if (!trusted && out.has(ServerBankSystemCommandHandler.NO_ADMIN_MESSAGE))
+        if (!trusted && out.has(net.kroia.banksystem.util.BankSystemTextMessages.getOnlyForAdminsMessage()))
             return fail("untrusted slave: admin-only line follows the untrusted one: " + out.lines);
         return pass(trusted ? "trusted slave: flag set on the master lets a non-op run"
                 : "untrusted slave refused with the untrusted message only");
@@ -230,7 +232,7 @@ public class AdminAuditTests extends TestSuite {
     private TestResult slaveSymbolsList(ServerPlayer player, boolean trusted) {
         Capture out = new Capture();
         getServer().getCommands().performPrefixedCommand(nonOp(player, out), "banksystem symbols list");
-        String expected = trusted ? "[symbols] Must run on the master server." : BankSystemCommandsRegistration.UNTRUSTED_SLAVE_KEY;
+        String expected = trusted ? "[BankSystem] Must run on the master server." : BankSystemCommandsRegistration.UNTRUSTED_SLAVE_KEY;
         if (!pumpUntil(() -> out.has(expected), WAIT_MS)) return fail("expected '" + expected + "', got " + out.lines);
         if (out.has("Symbols (revision")) return fail("the slave listed symbols: " + out.lines);
         return pass("slave replied: " + expected);
@@ -328,7 +330,7 @@ public class AdminAuditTests extends TestSuite {
             r = assertEquals("result matches", expectedRan, result.join());
             if (!r.passed() || expectedRan) return r;
             return assertTrue("refused player gets the admin-only message, got " + out.lines,
-                    out.has(ServerBankSystemCommandHandler.NO_ADMIN_MESSAGE)); // BS-209
+                    out.has(net.kroia.banksystem.util.BankSystemTextMessages.getOnlyForAdminsMessage())); // BS-209
         } finally {
             manager.setBanksystemAdminMode(uuid, before);
         }
@@ -430,6 +432,22 @@ public class AdminAuditTests extends TestSuite {
             return pass("admin row -> 1 file line + 1 alert; player row ignored");
         } finally {
             AdminAudit.alertCapture = null;
+        }
+    }
+
+    /** The alert goes out marked "admins only", so no untrusted slave gets it (targets: MultiServerSecurityTests). */
+    private TestResult alertAdminLine() {
+        if (manager == null) return fail("live setup missing");
+        if (!new ServerBankSystemCommandHandler().banksystem_alerts(ADMIN, true)) return fail("setup: alerts not on");
+        String text = MARKER + "-adminline";
+        List<Boolean> sent = new CopyOnWriteArrayList<>();
+        ClientConsoleMessagePacket.sendSink_forTesting = (m, adminOnly) -> { if (m.contains(text)) sent.add(adminOnly); };
+        try {
+            AdminAudit.alert(() -> text);
+            if (!pumpUntil(() -> !sent.isEmpty(), WAIT_MS)) return fail("no alert was sent");
+            return assertFalse("an alert went out as a normal line: " + sent, sent.contains(false));
+        } finally {
+            ClientConsoleMessagePacket.sendSink_forTesting = null;
         }
     }
 
@@ -561,7 +579,7 @@ public class AdminAuditTests extends TestSuite {
         try {
             if (!manager.setBanksystemAdminMode(id, false)) return fail("player has no master user");
             getServer().getCommands().performPrefixedCommand(nonOp(player, new Capture()), "banksystem serverNetworkInfo");
-            if (!pumpUntil(() -> told.stream().anyMatch(m -> m.contains(ServerBankSystemCommandHandler.NO_ADMIN_MESSAGE)), WAIT_MS))
+            if (!pumpUntil(() -> told.stream().anyMatch(m -> m.contains(net.kroia.banksystem.util.BankSystemTextMessages.getOnlyForAdminsMessage())), WAIT_MS))
                 return fail("player without the admin flag was not refused: " + told);
             told.clear();
             manager.setBanksystemAdminMode(id, true);
@@ -806,5 +824,41 @@ public class AdminAuditTests extends TestSuite {
                 } catch (SQLException ignored) {}
             }).get(10, TimeUnit.SECONDS);
         } catch (Exception ignored) {}
+    }
+
+    /**
+     * BS-381 over the real connection: the answer to {@code /money} for the player on this slave arrives, trusted or not.
+     * The line for a player who is not on it reaches a trusted slave only (it was broadcast to all).
+     */
+    private TestResult slavePrivateLines(ServerPlayer player, boolean trusted) {
+        List<String> seen = new CopyOnWriteArrayList<>();
+        UUID elsewhere = UUID.randomUUID();
+        var commands = BankSystemModBackend.getInstances_forTesting().COMMAND_HANDLER.getAsync();
+        ClientConsoleMessagePacket.testSink = seen::add;
+        try {
+            await(commands.money_async(elsewhere), WAIT_MS);
+            await(commands.money_async(player.getUUID()), WAIT_MS); // sent after the first line on the same connection
+            if (!pumpUntil(() -> seen.stream().anyMatch(m -> !m.contains(elsewhere.toString())), WAIT_MS))
+                return fail("the player's own /money answer did not arrive: " + seen);
+            boolean foreign = seen.stream().anyMatch(m -> m.contains(elsewhere.toString()));
+            TestResult r = assertEquals("the line for a player who is not here arrives", trusted, foreign);
+            if (!r.passed() || trusted) return r;
+            // BS-385: join and leave reports reach the master (an untrusted slave can still report a player who is offline)
+            var bank = (net.kroia.banksystem.banking.bankmanager.AsyncBankManager) BankSystemModBackend.getInstances_forTesting().SERVER_BANK_MANAGER.getAsync();
+            seen.clear();
+            bank.onPlayerJoinAsync(elsewhere, "BS385Elsewhere");
+            await(commands.money_async(elsewhere), WAIT_MS);
+            if (!pumpUntil(() -> seen.stream().anyMatch(m -> m.contains(elsewhere.toString())), WAIT_MS))
+                return fail("the join report did not reach the master: " + seen);
+            seen.clear();
+            bank.onPlayerLeaveAsync(elsewhere);
+            await(commands.money_async(elsewhere), WAIT_MS);
+            await(commands.money_async(player.getUUID()), WAIT_MS);
+            if (!pumpUntil(() -> seen.stream().anyMatch(m -> !m.contains(elsewhere.toString())), WAIT_MS))
+                return fail("the player's own /money answer did not arrive after the leave report: " + seen);
+            return assertFalse("a line arrives after the leave report", seen.stream().anyMatch(m -> m.contains(elsewhere.toString())));
+        } finally {
+            ClientConsoleMessagePacket.testSink = null;
+        }
     }
 }
