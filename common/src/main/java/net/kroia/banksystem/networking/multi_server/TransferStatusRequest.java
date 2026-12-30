@@ -213,6 +213,17 @@ public class TransferStatusRequest extends BankSystemGenericRequest<TransferStat
     public static <T> CompletableFuture<T> resolve(CompletableFuture<T> sent, Supplier<T> notApplied,
                                                    Function<Map<ItemID, Long>, T> onApplied,
                                                    @Nullable Supplier<CompletableFuture<OutputData>> askStatus) {
+        return resolve(sent, notApplied, onApplied, askStatus, () -> {}, () -> {});
+    }
+
+    /**
+     * @param beforeAsk    SM-542: runs once the reply is lost, before the status is asked (the wait can take minutes)
+     * @param afterOutcome runs after {@code beforeAsk}, once the result is complete and its callbacks have run
+     */
+    public static <T> CompletableFuture<T> resolve(CompletableFuture<T> sent, Supplier<T> notApplied,
+                                                   Function<Map<ItemID, Long>, T> onApplied,
+                                                   @Nullable Supplier<CompletableFuture<OutputData>> askStatus,
+                                                   Runnable beforeAsk, Runnable afterOutcome) {
         CompletableFuture<T> out = new CompletableFuture<>();
         final long startMs = System.currentTimeMillis();
         sent.whenComplete((reply, ex) -> {
@@ -230,6 +241,7 @@ public class TransferStatusRequest extends BankSystemGenericRequest<TransferStat
                     out.completeExceptionally(unknown(cause));
                     return;
                 }
+                beforeAsk.run();
                 check(new Retry(askStatus, startMs + Results.TTL_MS, st -> {
                     try {
                         byte state = st != null ? st.state() : UNKNOWN;
@@ -238,6 +250,8 @@ public class TransferStatusRequest extends BankSystemGenericRequest<TransferStat
                         else out.completeExceptionally(unknown(cause));
                     } catch (Throwable t) {
                         out.completeExceptionally(t);
+                    } finally {
+                        afterOutcome.run();
                     }
                 }));
             } catch (Throwable t) {

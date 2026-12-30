@@ -1106,7 +1106,7 @@ public class BankTerminalBlockEntity  extends BlockEntity implements MenuProvide
                                         n -> logTerminal(accountNr, playerID, net.kroia.banksystem.api.ledger.LedgerType.DEPOSIT, baseSlotId, n * units,
                                                 "coin " + itemID.getName() + " x" + n),
                                         (ex, n) -> net.kroia.banksystem.banking.ledger.AdminAudit.parkTransfer(accountNr, baseSlotId, n * units,
-                                                journal.transferId(), playerID, "terminal deposit", ex));
+                                                journal.transferId(), playerID, "terminal deposit", ex, false));
                             });
                             continue;
                         }
@@ -1156,7 +1156,7 @@ public class BankTerminalBlockEntity  extends BlockEntity implements MenuProvide
                                     n -> logTerminal(accountNr, playerID, net.kroia.banksystem.api.ledger.LedgerType.DEPOSIT, finalItemIdForLog, n * unit,
                                             isMoney ? "banknote " + itemID.getName() + " x" + n : null),
                                     (ex, n) -> net.kroia.banksystem.banking.ledger.AdminAudit.parkTransfer(accountNr, finalItemIdForLog, n * unit,
-                                            journal.transferId(), playerID, "terminal deposit", ex));
+                                            journal.transferId(), playerID, "terminal deposit", ex, false));
                         });
                     }
                     // mark the block entity for saving
@@ -1313,7 +1313,7 @@ public class BankTerminalBlockEntity  extends BlockEntity implements MenuProvide
                                                         // BS-267: unknown after the status check: treated as applied. The items stay in the
                                                         // terminal and the whole lock stays (no unlock, not even the remainder); parked for the admin.
                                                         net.kroia.banksystem.banking.ledger.AdminAudit.parkTransfer(accountNr, itemID, rawToWithdraw,
-                                                                journal.transferId(), playerID, "terminal withdraw", withdrawError);
+                                                                journal.transferId(), playerID, "terminal withdraw", withdrawError, true);
                                                         return;
                                                     }
                                                     if (withdraw != BankStatus.SUCCESS) {
@@ -1368,7 +1368,7 @@ public class BankTerminalBlockEntity  extends BlockEntity implements MenuProvide
                                             // BS-267: unknown after the status check: treated as applied. The items stay in the
                                             // terminal and the whole lock stays (no unlock, not even the remainder); parked for the admin.
                                             net.kroia.banksystem.banking.ledger.AdminAudit.parkTransfer(accountNr, itemID, rawToWithdraw,
-                                                    journal.transferId(), playerID, "terminal withdraw", withdrawError);
+                                                    journal.transferId(), playerID, "terminal withdraw", withdrawError, true);
                                             return;
                                         }
                                         if (withdraw != BankStatus.SUCCESS) {

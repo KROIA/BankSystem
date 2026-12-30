@@ -100,6 +100,8 @@
   "gui.banksystem.bank_account_management_item.locked_balance": "Reserviert",
   "gui.banksystem.bank_account_management_item.total_balance": "Gsammt",
   "gui.banksystem.bank_account_management_item.close_bank_button.tooltip": "Entfernt das Item us em\nKonto vom Spieler.\nDe Spieler verlürt's.",
+  "gui.banksystem.bank_account_management_item.close_bank_button.locked": "En Teil devo isch für offeni Ufträg\noder wartendi Zahlige reserviert.\nBrich die zerscht ab.",
+  "gui.banksystem.bank_account_management_item.close_bank_button.locked_refused": "S'Item chan nöd entfernt wärde, solang en Teil devo für offeni Ufträg oder wartendi Zahlige reserviert isch.",
   "gui.banksystem.bank_account_management_item.free_locked_balance_checkbox.tooltip": "Bewegt de reservierte\nBetrag zum normale Kontostand,\nso dass er wieder verfügbar isch für de Spieler.",
   "gui.banksystem.bank_account_management_item.balance_textbox.tooltip": "Ändert d Mängi vom Item uf em Konto vom Spieler.",
   "gui.banksystem.bank_account_management_item.balance_label.tooltip": "Frei verfüegbare Betrag für das Item.",

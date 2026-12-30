@@ -56,6 +56,7 @@ public class TransfersGuiTests extends TestSuite {
         addTest("one_time_transfer", this::oneTimeTransfer);
         addTest("refusal_names_the_item", this::refusalNamesItem); // BS-367
         addTest("close_bank_popup_names_the_item", this::closeBankPopup); // BS-364
+        addTest("remove_item_greyed_while_reserved", this::removeItemGreyed); // BS-396
         addTest("account_browser_picks_target", this::browserPicks);
         addTest("browse_dialogs_esc_returns_to_transfers", this::dialogsEscBack);
         addTest("standing_order_create_and_delete", this::standingOrder);
@@ -205,6 +206,27 @@ public class TransfersGuiTests extends TestSuite {
         if (showsRawItemId()) return fail("raw item ID in the Close Bank popup");
         Screenshots.take("banksystem/close_bank_popup.png");
         return pass("the popup names '" + item + "'");
+    }
+
+    /** BS-396: "Remove item" can't be clicked while part of the item is reserved, and says why. */
+    private TestResult removeItemGreyed() {
+        String skip = skipReason();
+        if (skip != null) return skip(skip);
+        Output fx = fixture(TransfersGuiFixtureRequest.Op.PREPARE);
+        if (fx.src() == 0) return fail("fixture not prepared");
+        String key = "gui." + BankSystemMod.MOD_ID + ".bank_account_management_item.close_bank_button";
+        String label = tr(key);
+        for (boolean reserved : new boolean[]{false, true}) {
+            if (reserved && fixture(TransfersGuiFixtureRequest.Op.RESERVE).srcLocked() != 100L) return fail("nothing reserved");
+            openManagement(fx.src());
+            // the previous screen may still be there for a moment, so wait for the button in the expected state
+            var button = (net.kroia.modutilities.gui.elements.Button) waitFor(n -> label.equals(n.text())
+                    && n.handle() instanceof net.kroia.modutilities.gui.elements.Button x && x.isClickable() != reserved,
+                    (reserved ? "greyed" : "clickable") + " '" + label + "'").handle();
+            String tip = Gui.onClient(() -> button.getHoverTooltipSupplier().get());
+            if (!tip.equals(tr(key + (reserved ? ".locked" : ".tooltip")))) return fail("reserved " + reserved + ": tooltip " + tip);
+        }
+        return pass("greyed out with the reason while reserved");
     }
 
     /** BS-340: the browse dialog finds the receiver by part of its name; clicking the row selects it. */
