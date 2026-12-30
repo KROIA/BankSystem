@@ -1179,7 +1179,7 @@ public class BankTerminalContainerMenu extends AbstractBankContainerMenu {
             bankFuture.exceptionally(ex -> null).thenAccept(bank -> {
                 if (bank == null) {
                     net.kroia.banksystem.util.MultiServerUtils.refuse(player.getUUID(),
-                            BankSystemTextMessages.getItemNotAllowedMessage(itemID.getName()));
+                            BankSystemTextMessages.getItemNotAllowedMessage(net.kroia.banksystem.util.ItemDisplayName.of(itemID)));
                     deliverDepositFallback(output, "item is not allowed for banking");
                     return;
                 }

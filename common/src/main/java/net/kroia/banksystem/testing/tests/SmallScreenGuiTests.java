@@ -46,6 +46,7 @@ public class SmallScreenGuiTests extends TestSuite {
         addTest("account_search_keeps_amount_order", this::searchKeepsOrder);
         addTest("terminal_search_keeps_could_not_load", this::terminalCouldNotLoad);
         addTest("audit_columns_do_not_overlap", this::auditColumns);
+        addTest("button_texts_fit_in_every_language", this::buttonTextsFit);
     }
 
     private TestResult downloadPermission() {
@@ -85,6 +86,40 @@ public class SmallScreenGuiTests extends TestSuite {
             return tooSmall.toString();
         });
         return assertEquals("", widths);
+    }
+
+    /** The Bank Terminal and the bank settings at 1920x1080, GUI scale 2: no button text is wider than its button. */
+    private TestResult buttonTextsFit() {
+        String clipped = Gui.onClient(() -> {
+            Minecraft mc = Minecraft.getInstance();
+            var before = net.minecraft.locale.Language.getInstance();
+            StringBuilder out = new StringBuilder();
+            try {
+                for (String code : List.of("en_us", "de_de", "de_ch", "zh_cn")) {
+                    net.minecraft.locale.Language.inject(net.minecraft.client.resources.language.ClientLanguage
+                            .loadFrom(mc.getResourceManager(), List.of("en_us", code), false));
+                    var terminal = new BankTerminalBlockEntity(BlockPos.ZERO,
+                            BankSystemBlocks.BANK_TERMINAL_BLOCK.get().defaultBlockState());
+                    clippedButtons(code, new BankTerminalScreen(new BankTerminalContainerMenu(9_502, mc.player.getInventory(), terminal),
+                            mc.player.getInventory(), Component.empty()), out);
+                    clippedButtons(code, new net.kroia.banksystem.screen.custom.BankSystemSettingScreen(), out);
+                }
+            } finally {
+                net.minecraft.locale.Language.inject(before);
+            }
+            return out.toString();
+        });
+        return assertEquals("", clipped);
+    }
+
+    private static void clippedButtons(String language, net.minecraft.client.gui.screens.Screen screen, StringBuilder out) {
+        net.kroia.modutilities.gui.client.ClientCompat.setScreen(screen);
+        try {
+            for (var p : Gui.layoutProblems(1920, 1080, 2))
+                if (p.kind() == net.kroia.testkit.gui.Layout.Kind.TEXT) out.append(language).append(' ').append(p).append("; ");
+        } finally {
+            screen.onClose();
+        }
     }
 
     /** Typing in the search box after a failed load must not bring "Loading..." back. */
