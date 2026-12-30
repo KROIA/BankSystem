@@ -14,13 +14,16 @@ import net.kroia.banksystem.testing.LiveStateGuard;
 import net.kroia.banksystem.util.BankSystemDataHandler;
 import net.kroia.banksystem.util.BankSystemEvents;
 import net.kroia.banksystem.util.BankSystemStartupAbortException;
+import net.kroia.banksystem.util.ItemID;
 import net.kroia.banksystem.util.ItemIDManager;
+import net.kroia.modutilities.NbtCompat;
 import net.kroia.testkit.TestCategory;
 import net.kroia.testkit.TestResult;
 import net.kroia.testkit.TestSuite;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.world.item.Items;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Field;
@@ -74,6 +77,21 @@ public class UnreadableSaveTests extends TestSuite {
             return refusedUnchanged(root, "Bank_data.dat");
         }));
         addTest("old_format_world_still_starts", () -> inScratchWorld(this::oldFormat));
+        addTest("old_format_first_session_saves_companies", () -> inScratchWorld(this::oldFormatFirstSession)); // BS-386
+        // BS-387
+        addTest("leftover_old_file_is_ignored", () -> inScratchWorld(root -> {
+            writeOldFormat(root);
+            TestResult r = expectLoaded(root);
+            return r.passed() ? assertTrue("the old file is left alone", Files.exists(data(root).resolve("Bank_data.dat"))) : r;
+        }));
+        addTest("failed_conversion_keeps_old_file", () -> inScratchWorld(root -> {
+            delete(data(root));
+            writeOldFormat(root);
+            Files.write(data(root).resolve("Bank_data"), garbage()); // a file where the folder must go: the save fails
+            String refusal = restart(root);
+            if (refusal != null) return fail("start refused: " + refusal);
+            return assertTrue("Bank_data.dat is still there", Files.exists(data(root).resolve("Bank_data.dat")));
+        }));
     }
 
     /** Damages the file (or the first chunk of the folder) {@code target}; the start must be refused and no byte may change. */
@@ -140,22 +158,58 @@ public class UnreadableSaveTests extends TestSuite {
         return pass(when + ": account, balance and company are there");
     }
 
-    /** A 1.x world: only Bank_data.dat. It is converted, not refused. */
+    /** What is created in the session that converts a 1.x world is saved. */
+    private TestResult oldFormatFirstSession(Path root) throws Exception {
+        delete(data(root));
+        writeOldFormat(root);
+        String refusal = restart(root);
+        if (refusal != null) return fail("start refused: " + refusal);
+        var handler = BankSystemModBackend.getInstances_forTesting().SERVER_DATA_HANDLER;
+        CompanyManager.get().createCompany("BS386 Company", manager().getPersonalBankAccount(PLAYER).getAccountNumber(), PLAYER, 100L);
+        TestResult r = assertTrue("save in the first session", handler.saveAll());
+        if (!r.passed()) return r;
+        r = assertTrue("account links are saved", handler.save_bankAccountBindings());
+        if (!r.passed()) return r;
+        refusal = restart(root);
+        if (refusal != null) return fail("second start refused: " + refusal);
+        return assertNotNull("the company after the restart", CompanyManager.get().getByName("BS386 Company"));
+    }
+
+    /** A 1.4 world: only Bank_data.dat, items by name. It is converted, not refused, and keeps its balances. */
     private TestResult oldFormat(Path root) throws Exception {
         delete(data(root));
+        writeOldFormat(root);
+        for (String start : new String[]{"conversion", "restart after it"}) {
+            String refusal = restart(root);
+            if (refusal != null) return fail(start + ": start refused: " + refusal);
+            ServerBankAccount account = (ServerBankAccount) manager().getPersonalBankAccount(PLAYER);
+            ServerBank bank = account == null ? null : account.getBank(ItemID.of(Items.DIAMOND.getDefaultInstance()));
+            if (bank == null || bank.getBalance() != 500 || bank.getLockedBalance() != 200)
+                return fail(start + ": expected 5 + 2 locked diamonds, got " + (bank == null ? "no bank" : bank.getBalance() + " + " + bank.getLockedBalance()));
+        }
+        TestResult r = assertTrue("Bank_data is written in the new format", Files.isDirectory(data(root).resolve("Bank_data")));
+        return r.passed() ? assertFalse("Bank_data.dat is converted and gone", Files.exists(data(root).resolve("Bank_data.dat"))) : r;
+    }
+
+    private static void writeOldFormat(Path root) throws java.io.IOException {
         Files.createDirectories(data(root));
+        CompoundTag diamonds = new CompoundTag();
+        diamonds.putString("itemID", "minecraft:diamond");
+        diamonds.putLong("balance", 5);
+        diamonds.putLong("lockedBalance", 2);
+        ListTag banks = new ListTag();
+        banks.add(diamonds);
+        CompoundTag player = new CompoundTag();
+        NbtCompat.putUUID(player, "userUUID", PLAYER);
+        player.putString("userName", "BS378Player");
+        player.put("bankMap", banks);
+        ListTag users = new ListTag();
+        users.add(player);
         CompoundTag banking = new CompoundTag();
-        banking.putInt("version", 1);
-        banking.putInt("nextAccountNumber", 7);
-        banking.put("users", new ListTag());
-        banking.put("bankAccounts", new ListTag());
+        banking.put("users", users);
         CompoundTag tag = new CompoundTag();
         tag.put("banking", banking);
         NbtIo.writeCompressed(tag, data(root).resolve("Bank_data.dat"));
-        String refusal = restart(root);
-        if (refusal != null) return fail("start refused: " + refusal);
-        TestResult r = assertTrue("Bank_data is written in the new format", Files.isDirectory(data(root).resolve("Bank_data")));
-        return r.passed() ? assertFalse("Bank_data.dat is converted and gone", Files.exists(data(root).resolve("Bank_data.dat"))) : r;
     }
 
     // ------------------------------------------------------------------ scratch world

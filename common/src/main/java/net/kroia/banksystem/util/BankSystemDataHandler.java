@@ -30,6 +30,8 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
 
     private final String ITEM_IDS_FILE_NAME = "ItemIDs.nbt";
     private final String BANK_DATA_FOLDER_NAME = "Bank_data";
+    /** Bank data of 1.x, converted once into {@link #BANK_DATA_FOLDER_NAME}. */
+    private final String OLD_BANK_DATA_FILE_NAME = "Bank_data.dat";
     private final String META_DATA_FILE_NAME = "Meta_data.nbt";
     private final String BANK_SETTINGS_FILE_NAME = "settings.json";
     /** Filename holding the external-currency binding table (Task #33, v2.0.5). */
@@ -222,8 +224,15 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
      * empty bank.
      */
     public boolean needsCompatibilityMode(boolean metadataLoaded) {
-        return fileExists(getAbsoluteSavePath("Bank_data.dat"))
-                || (!metadataLoaded && !folderExists(getAbsoluteSavePath(BANK_DATA_FOLDER_NAME)));
+        boolean oldFile = fileExists(getAbsoluteSavePath(OLD_BANK_DATA_FILE_NAME));
+        Path folder = getAbsoluteSavePath(BANK_DATA_FOLDER_NAME);
+        String[] saved = folderExists(folder) ? folder.toFile().list() : null; // null = can't be listed: load_bank refuses
+        if (folderExists(folder) && (saved == null || saved.length > 0)) {
+            if (oldFile)
+                warn("Ignoring the old " + OLD_BANK_DATA_FILE_NAME + ": the newer " + BANK_DATA_FOLDER_NAME + " folder is used. The old file can be removed.");
+            return false;
+        }
+        return oldFile || !metadataLoaded;
     }
 
     /** The {@code version} of the first {@code meta} entry of a chunked folder (Bank_data, Companies); 0 when absent. */
@@ -328,7 +337,7 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
         // BS-271: brand-new world (no metadata, no old or new bank data). Only the log lines
         // differ; the false return value still drives the backend's create-and-retry.
         boolean freshWorld = metadataLoadState == LoadState.FRESH
-                && !fileExists(getAbsoluteSavePath("Bank_data.dat"))
+                && !fileExists(getAbsoluteSavePath(OLD_BANK_DATA_FILE_NAME))
                 && !folderExists(getAbsoluteSavePath(BANK_DATA_FOLDER_NAME));
 
         // Load (or create) the global settings BEFORE the ItemID registry: the startup merge
@@ -410,11 +419,23 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
                     }
                 }
 
+                // BS-386: as in the normal path. Without it both stay NOT_LOADED and are not saved in this session.
+                success &= load_bankAccountBindings();
+                success &= load_companies();
+
                 if (success) {
                     // Consolidate any healing-merge aliases into the freshly migrated bank
                     // data (see ItemIDManager.consolidatePendingMerges) before re-saving.
                     ItemIDManager.consolidatePendingMerges();
-                    saveAll();
+                    // BS-387: the old file is the only copy until the new files are written
+                    // The item numbers first: Bank_data can't be read without them
+                    if (save_itemIDs() && saveAll()) {
+                        try {
+                            Files.deleteIfExists(getAbsoluteSavePath(OLD_BANK_DATA_FILE_NAME));
+                        } catch (IOException e) {
+                            error("Failed to delete old bank data file.", e);
+                        }
+                    }
                     debug("BankSystem Mod data loaded and saved in new format.");
                 } else if (freshWorld)
                     info("No saved BankSystem data yet, starting fresh.");
@@ -822,10 +843,10 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
 
     public boolean load_bank_compatibilityMode()
     {
-        CompoundTag data = readDataCompound(getAbsoluteSavePath("Bank_data.dat"));
-        if (data == null ? fileExists(getAbsoluteSavePath("Bank_data.dat")) : !data.contains("banking")) {
+        CompoundTag data = readDataCompound(getAbsoluteSavePath(OLD_BANK_DATA_FILE_NAME));
+        if (data == null ? fileExists(getAbsoluteSavePath(OLD_BANK_DATA_FILE_NAME)) : !data.contains("banking")) {
             bankLoadState = LoadState.NOT_LOADED;
-            refuseUnreadable("Bank_data.dat"); // BS-378
+            refuseUnreadable(OLD_BANK_DATA_FILE_NAME); // BS-378
         }
         ServerBankManager bankManager = (ServerBankManager) BACKEND_INSTANCES.SERVER_BANK_MANAGER.getSync();
         if(bankManager != null) {
@@ -843,12 +864,6 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
                 bankLoadState = LoadState.LOADED;
                 // BACKEND_INSTANCES.SERVER_EVENTS.BANK_DATA_LOADED_FROM_FILE.notifyListeners();
 
-                // delete the file
-                try {
-                    Files.deleteIfExists(getAbsoluteSavePath("Bank_data.dat"));
-                } catch (IOException e) {
-                    error("Failed to delete old bank data file.", e);
-                }
                 return true;
             }
         }
