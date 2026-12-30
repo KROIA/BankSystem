@@ -70,7 +70,6 @@ public class CardStamperScreen extends BankSystemGuiContainerScreen<CardStamperC
         }
         blankLabel.setHoverTooltipSupplier(() -> t("slot_blank_tooltip"));
         copyLabel.setHoverTooltipSupplier(() -> t("slot_copy_tooltip"));
-        stampButton.setHoverTooltipSupplier(() -> t("stamp_tooltip"));
 
         addElement(inventoryView);
         // children of the ContainerView, so they get the clicks (see ShareStamperScreen)
@@ -83,12 +82,12 @@ public class CardStamperScreen extends BankSystemGuiContainerScreen<CardStamperC
     }
 
     private void openForm() {
+        form.markClean();
         net.kroia.modutilities.gui.client.ClientCompat.setScreen(form);
     }
 
     private void onStamp() {
-        if (form.accountNr() == 0) { stampSkipped("no account chosen"); openForm(); return; }
-        if (form.refuseUntrusted()) { stampSkipped("untrusted slave"); openForm(); return; }
+        if (form.accountNr() == 0 || form.untrusted()) { stampSkipped("no account or untrusted slave"); return; }
         boolean link = form.cardId() != 0;
         net.kroia.banksystem.networking.general.PaymentRequest.CardEdit edit = link ? CardStamperFormScreen.emptyEdit() : form.toEdit();
         if (edit == null) { stampSkipped("a limit amount is unreadable"); openForm(); return; }
@@ -123,6 +122,10 @@ public class CardStamperScreen extends BankSystemGuiContainerScreen<CardStamperC
         }
         boolean link = form.cardId() != 0;
         stampButton.setLabel(link ? t("stamp_copy") + " #" + form.cardId() : t("stamp_new"));
+        String blocked = form.accountNr() == 0 ? t(form.noAccounts() ? "no_accounts" : "no_account")
+                : form.untrusted() ? BankAccountManagementScreen.UNTRUSTED_SERVER.getString() : null;
+        stampButton.setInteractive(blocked == null);
+        stampButton.setHoverTooltipSupplier(() -> blocked != null ? blocked : t("stamp_tooltip"));
         accountLineLabel.setText(form.accountNr() == 0 ? t(form.noAccounts() ? "no_accounts_short" : "no_account") : form.accountName());
         summaryLabel.setText(form.accountNr() == 0 ? "" : (link ? "#" + form.cardId() + " " : "") + form.cardName());
     }

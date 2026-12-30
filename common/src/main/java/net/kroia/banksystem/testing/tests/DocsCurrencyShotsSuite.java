@@ -121,7 +121,8 @@ public class DocsCurrencyShotsSuite extends DocsScreenshotSuite {
     }
 
     private static GuiNode spurRow() {
-        return Gui.find(n -> n.visible() && "BindingRow".equals(n.type()) && findIn(n, c -> SPUR.equals(c.text())) != null,
+        String name = Gui.onClient(() -> net.kroia.banksystem.util.ItemDisplayName.of(spur));
+        return Gui.find(n -> n.visible() && "BindingRow".equals(n.type()) && findIn(n, c -> name.equals(c.text())) != null,
                 "Spur row");
     }
 

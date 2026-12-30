@@ -22,21 +22,16 @@ import java.util.function.Consumer;
  *         pattern mirroring
  *         {@link net.kroia.banksystem.screen.custom.BankAccountSelectionScreen.AccountButton#setDisabledWithReason(String)}
  *         and {@link net.kroia.banksystem.screen.uiElements.BankUserWidget#setRemoveButtonEnabled(boolean)}.
- *         Row stays visible + hover-tooltipped; buttons hide (no {@code setClickable} exists
- *         on the amount widgets) and the text is dimmed to signal unavailability.</li>
+ *         Row stays visible + hover-tooltipped; box and buttons are greyed out.</li>
  * </ul>
  */
 public class MoneyElement extends BankSystemGuiElement {
-
-    private static final int DIMMED_TEXT_COLOR = 0xFF808080;
 
     private final ItemStack itemStack;
     private final ItemView itemView;
     private final TextBox amountTextBox;
     private final AmountButtonGroup addAmountButtonGroup;
     private final Consumer<MoneyElement> onAmountChangedCallback;
-
-    private final int defaultTextColor;
 
     private long maxAffordable = Long.MAX_VALUE;
     private boolean disabled = false;
@@ -50,7 +45,6 @@ public class MoneyElement extends BankSystemGuiElement {
         itemView = new ItemView(this.itemStack);
         amountTextBox = new TextBox();
         amountTextBox.setMatchRegex(TextBox.createRegex_onlyNumerical(true, false, 100, 0));
-        defaultTextColor = amountTextBox.getTextColor();
 
         addAmountButtonGroup = AmountButtonGroup.create(new long[]{1L, 10L, 32L, 64L},
                 this::addAmountFromButton,
@@ -80,7 +74,9 @@ public class MoneyElement extends BankSystemGuiElement {
     @Override
     protected void layoutChanged() {
         itemView.setBounds(0, 0, this.getHeight(), this.getHeight());
-        amountTextBox.setBounds(itemView.getWidth(), 0, this.getWidth()/2 - itemView.getWidth(), this.getHeight());
+        // half each, unless the amount buttons need more than that
+        int textBoxRight = Math.min(this.getWidth()/2, this.getWidth() - addAmountButtonGroup.preferredWidth());
+        amountTextBox.setBounds(itemView.getWidth(), 0, textBoxRight - itemView.getWidth(), this.getHeight());
         addAmountButtonGroup.setBounds(amountTextBox.getRight(), amountTextBox.getTop(), this.getWidth() - amountTextBox.getRight(), this.getHeight());
     }
 
@@ -161,8 +157,7 @@ public class MoneyElement extends BankSystemGuiElement {
     /**
      * Gray-out contract mirroring
      * {@link net.kroia.banksystem.screen.custom.BankAccountSelectionScreen.AccountButton#setDisabledWithReason(String)}.
-     * The row stays visible with a hover tooltip; buttons hide and the amount label is dimmed
-     * to signal unavailability. Any prior amount is zeroed.
+     * The row stays visible with a hover tooltip; box and buttons are greyed out. Any prior amount is zeroed.
      *
      * @param reason tooltip text explaining the disabled state (e.g. "Insufficient balance")
      */
@@ -174,8 +169,8 @@ public class MoneyElement extends BankSystemGuiElement {
             return;
         }
         disabled = true;
-        amountTextBox.setTextColor(DIMMED_TEXT_COLOR);
-        addAmountButtonGroup.setEnabled(false);
+        amountTextBox.setInteractive(false);
+        addAmountButtonGroup.setInteractive(false);
         setHoverTooltipSupplier(() -> reason);
     }
 
@@ -186,8 +181,8 @@ public class MoneyElement extends BankSystemGuiElement {
         if(!disabled)
             return;
         disabled = false;
-        amountTextBox.setTextColor(defaultTextColor);
-        addAmountButtonGroup.setEnabled(true);
+        amountTextBox.setInteractive(true);
+        addAmountButtonGroup.setInteractive(true);
         setHoverTooltipSupplier(() -> "");
     }
 
