@@ -22,6 +22,7 @@ import net.kroia.testkit.TestResult;
 import net.kroia.testkit.TestSuite;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.world.item.Items;
 import org.jetbrains.annotations.Nullable;
@@ -92,6 +93,32 @@ public class UnreadableSaveTests extends TestSuite {
             if (refusal != null) return fail("start refused: " + refusal);
             return assertTrue("Bank_data.dat is still there", Files.exists(data(root).resolve("Bank_data.dat")));
         }));
+        for (String missing : new String[]{"meta", "users", "bankAccounts"})
+            addTest("missing_" + missing + "_folder_refuses_start", () -> inScratchWorld(root -> {
+                delete(data(root).resolve("Bank_data").resolve(missing));
+                return refusedUnchanged(root, "Bank_data is not complete");
+            }));
+        for (String emptied : new String[]{"users", "bankAccounts"})
+            addTest("emptied_" + emptied + "_folder_refuses_start", () -> inScratchWorld(root -> {
+                Files.delete(data(root).resolve("Bank_data").resolve(emptied).resolve("chunk_0.nbt"));
+                return refusedUnchanged(root, "Bank_data is not complete");
+            }));
+        addTest("empty_bank_still_starts", () -> inScratchWorld(root -> {
+            delete(data(root));
+            for (int i = 0; i < 3; i++) {
+                String refusal = restart(root);
+                if (refusal != null) return fail("start " + i + " refused: " + refusal);
+                BankSystemModBackend.getInstances_forTesting().SERVER_DATA_HANDLER.saveAll();
+            }
+            return pass("a world without any account starts again");
+        }));
+        addTest("refused_start_writes_no_item_ids", () -> inScratchWorld(root -> {
+            editItemIDs(root, tag -> tag.remove("formatVersion")); // an older file: it is saved again after the load
+            Files.delete(data(root).resolve("Meta_data.nbt"));
+            Files.write(data(root).resolve("Companies/companies/chunk_0.nbt"), garbage());
+            return refusedUnchanged(root, "Companies");
+        }));
+        addTest("refused_start_keeps_removal_confirmation", () -> inScratchWorld(this::removalConfirmation));
     }
 
     /** Damages the file (or the first chunk of the folder) {@code target}; the start must be refused and no byte may change. */
@@ -156,6 +183,51 @@ public class UnreadableSaveTests extends TestSuite {
             return fail(when + ": balance " + (bank == null ? "gone" : bank.getBalance()) + " instead of " + BALANCE);
         if (CompanyManager.get().getByName("BS378 Company") == null) return fail(when + ": the company is gone");
         return pass(when + ": account, balance and company are there");
+    }
+
+    private static void editItemIDs(Path root, java.util.function.Consumer<CompoundTag> edit) throws java.io.IOException {
+        Path file = data(root).resolve("ItemIDs.nbt");
+        CompoundTag tag = NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap());
+        edit.accept(tag);
+        NbtIo.writeCompressed(tag, file);
+    }
+
+    /** The confirmed removal of a missing mod's items is used up by the start that succeeds, not by a refused one. */
+    private TestResult removalConfirmation(Path root) throws Exception {
+        var inst = BankSystemModBackend.getInstances_forTesting();
+        var confirm = inst.SERVER_SETTINGS.BANK.CONFIRM_ITEMID_REMOVE_MISSING;
+        boolean before = confirm.get();
+        try {
+            editItemIDs(root, tag -> {
+                CompoundTag number = new CompoundTag(), stack = new CompoundTag(), entry = new CompoundTag();
+                number.putShort("id", (short) 31000);
+                stack.putString("id", "bs378missing:thing");
+                stack.putInt("count", 1);
+                entry.put("itemID", number);
+                entry.put("itemStack", stack);
+                NbtCompat.getList(tag, "itemIDs", 10).add(entry);
+            });
+            confirm.set(true);
+            if (!inst.SERVER_DATA_HANDLER.save_globalSettings()) return fail("setup: settings not saved");
+            Path chunk = data(root).resolve("Bank_data/bankAccounts/chunk_0.nbt");
+            byte[] good = Files.readAllBytes(chunk);
+            Files.write(chunk, garbage());
+            Map<String, String> files = snapshot(root);
+            String refusal = restart(root);
+            if (refusal == null || !refusal.contains("Bank_data")) return fail("not refused for Bank_data: " + refusal);
+            Map<String, String> after = snapshot(root); // the backup copy before the removal is allowed
+            if (!after.entrySet().containsAll(files.entrySet())) return fail("the refused start changed files");
+            Files.write(chunk, good);
+            refusal = restart(root);
+            if (refusal != null) return fail("start refused after the repair: " + refusal);
+            TestResult r = assertEquals("items removed by the start that succeeds", 1, ItemIDManager.getLastRemovedMissing().size());
+            if (!r.passed()) return r;
+            refusal = restart(root);
+            if (refusal != null) return fail("next start refused: " + refusal);
+            return assertFalse("the confirmation is used up", confirm.get());
+        } finally {
+            confirm.set(before);
+        }
     }
 
     /** What is created in the session that converts a 1.x world is saved. */

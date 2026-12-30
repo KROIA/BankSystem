@@ -34,6 +34,7 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
     private final String OLD_BANK_DATA_FILE_NAME = "Bank_data.dat";
     private final String META_DATA_FILE_NAME = "Meta_data.nbt";
     private final String BANK_SETTINGS_FILE_NAME = "settings.json";
+    private static final String PRE_REPAIR_BACKUP = "pre-repair backup";
     /** Filename holding the external-currency binding table (Task #33, v2.0.5). */
     private final String BANK_ACCOUNT_BINDINGS_FILE_NAME = "BankAccountBindings.nbt";
     /** Task #43 (v2.1.0): chunked-NBT folder for Company persistence (master only). */
@@ -206,9 +207,12 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
      * this session is prohibited and nothing is moved, so a file that was only locked loads again at the next start.
      */
     private void refuseUnreadable(String name) {
+        refuse(name, "exists but could not be read completely; the error above in the log names the damaged part. ");
+    }
+
+    private void refuse(String name, String problem) {
         savingProhibited = true;
-        throw new BankSystemStartupAbortException(name + " exists but could not be read completely; the error above in the "
-                + "log names the damaged part. Loading the world without it would delete bank data for good. "
+        throw new BankSystemStartupAbortException(name + " " + problem + "Loading the world without it would delete bank data for good. "
                 + "This data was not changed or moved, and nothing is saved in this session: " + getAbsoluteSavePath(name).toAbsolutePath().normalize() + "\n"
                 + "What to do: if another program (backup, virus scanner, sync tool) may have locked the file, start again. "
                 + "Otherwise restore the BankSystem data folder of this world from a backup. "
@@ -323,6 +327,44 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
     @Override
     public boolean loadAll()
     {
+        deferredLoadSaves.clear();
+        try {
+            return loadAllFiles();
+        } finally {
+            loadSavesDeferred = false;
+        }
+    }
+
+    /**
+     * BS-378: loading the ItemIDs can write files (a format conversion, the record of a confirmed merge, repair or removal,
+     * the reset of its one-time confirmation). They wait until the bank data, bindings and companies are loaded too: when
+     * one of those refuses the start, nothing on disk has changed and the confirmation still counts at the next start.
+     */
+    private boolean loadSavesDeferred = false;
+    private final java.util.LinkedHashSet<String> deferredLoadSaves = new java.util.LinkedHashSet<>();
+
+    /** @return true when the file must not be written now; it is written after the load */
+    private boolean deferLoadSave(String file) {
+        if (loadSavesDeferred)
+            deferredLoadSaves.add(file);
+        return loadSavesDeferred;
+    }
+
+    private void writeDeferredLoadSaves() {
+        loadSavesDeferred = false;
+        if (deferredLoadSaves.contains(PRE_REPAIR_BACKUP)) // a copy of the old ItemIDs.nbt: before it is written
+            backupPreRepairItemIDs(getAbsoluteSavePath(ITEM_IDS_FILE_NAME));
+        if (deferredLoadSaves.contains(ITEM_IDS_FILE_NAME))
+            save_itemIDs();
+        if (deferredLoadSaves.contains(META_DATA_FILE_NAME))
+            save_metadata();
+        if (deferredLoadSaves.contains(BANK_SETTINGS_FILE_NAME))
+            save_globalSettings();
+        deferredLoadSaves.clear();
+    }
+
+    private boolean loadAllFiles()
+    {
         debug("Loading BankSystem Mod data...");
 
         // Snapshot the datapack-tag part of the volatile/deposit-gated component sets.
@@ -361,6 +403,7 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
 
         if(!BACKEND_INSTANCES.isSlaveServer) {
             boolean loadInCompatibilityMode = needsCompatibilityMode(metadataLoaded);
+            loadSavesDeferred = true;
             success &= load_itemIDs();
             // BS-378: without the item numbers no balance in Bank_data resolves; all would be dropped and saved like that
             if (itemIDsLoadState == LoadState.NOT_LOADED && folderExists(getAbsoluteSavePath(BANK_DATA_FOLDER_NAME)))
@@ -422,6 +465,7 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
                 // BS-386: as in the normal path. Without it both stay NOT_LOADED and are not saved in this session.
                 success &= load_bankAccountBindings();
                 success &= load_companies();
+                writeDeferredLoadSaves();
 
                 if (success) {
                     // Consolidate any healing-merge aliases into the freshly migrated bank
@@ -456,6 +500,7 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
             // can resolve their bank-account references (missing bank accounts are logged
             // and the company is dropped rather than crashing the load).
             success &= load_companies();
+            writeDeferredLoadSaves();
             // The startup merge pass inside load_itemIDs() ran BEFORE the bank data existed
             // in memory, so its alias→canonical pairs were queued. Now that the banks are
             // loaded, consolidate balances/locked balances/allowed items under the canonical
@@ -498,6 +543,8 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
         // session (see LoadState / savingProhibited).
         if (!canSave("ItemIDs", itemIDsLoadState))
             return false;
+        if (deferLoadSave(ITEM_IDS_FILE_NAME))
+            return true;
         // Task #55: timer path skips a clean registry. A forced save always writes.
         if (!forced && !ItemIDManager.isPersistDirty())
             return true;
@@ -530,7 +577,8 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
                 // — the live file must remain in place until the new one is written, so a
                 // crash between here and the save leaves a loadable file either way.
                 if (ItemIDManager.consumeRepairWasApplied()) {
-                    backupPreRepairItemIDs(filePath);
+                    if (!deferLoadSave(PRE_REPAIR_BACKUP))
+                        backupPreRepairItemIDs(filePath);
                     // Deferred one-shot flag persist: the repair guard consumed
                     // CONFIRM_ITEMID_REPAIR in memory only — persisting the reset is
                     // deliberately delayed until HERE, after the whole load (including the
@@ -681,6 +729,21 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
             refuseUnreadable(BANK_DATA_FOLDER_NAME); // BS-378
         }
         refuseIfNewer(BANK_DATA_FOLDER_NAME, metaVersion(bankData), ServerBankManager.SAVE_VERSION);
+        // Every save writes these three, also without any account. Before the first account an empty one may be missing
+        // (some copy tools leave out empty folders). BS-378: later its loss means a cut-off copy.
+        if (!bankData.isEmpty() && !(bankData.containsKey("meta") && bankData.containsKey("users") && bankData.containsKey("bankAccounts"))
+                && (!bankData.containsKey("meta") || NbtCompat.getInt(NbtCompat.getCompound(bankData.get("meta"), 0), "nextAccountNumber") > 1)) {
+            bankLoadState = LoadState.NOT_LOADED;
+            refuse(BANK_DATA_FOLDER_NAME, "is not complete: one of its folders meta, users and bankAccounts is missing. "
+                    + (fileExists(getAbsoluteSavePath(OLD_BANK_DATA_FILE_NAME)) ? "The old " + OLD_BANK_DATA_FILE_NAME + " is still there: if the "
+                    + "update of this world from version 1.x was interrupted, remove the " + BANK_DATA_FOLDER_NAME + " folder and start again. " : ""));
+        }
+        for (String list : new String[]{"users", "bankAccounts"}) // more than empty is not compared: a crash can leave lists of two saves
+            if (bankData.containsKey("meta") && NbtCompat.getInt(NbtCompat.getCompound(bankData.get("meta"), 0), list + "Count") > 0
+                    && bankData.getOrDefault(list, new ListTag()).isEmpty()) {
+                bankLoadState = LoadState.NOT_LOADED;
+                refuse(BANK_DATA_FOLDER_NAME, "is not complete: the files in its folder " + list + " are missing. ");
+            }
         ServerBankManager bankManager = (ServerBankManager) BACKEND_INSTANCES.SERVER_BANK_MANAGER.getSync();
         if(bankData.isEmpty() || !bankData.containsKey("itemCentScaleFactors")) {
 
@@ -879,6 +942,8 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
         // (see LoadState). Fresh worlds (state FRESH) may still create the default file.
         if (!canSave("settings", settingsLoadState))
             return false;
+        if (deferLoadSave(BANK_SETTINGS_FILE_NAME))
+            return true;
         return BACKEND_INSTANCES.SERVER_SETTINGS.saveSettings(filePath.toString());
     }
     @Override
@@ -1020,6 +1085,8 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
         // (its appliedComponentSet record steers the merge guard — see LoadState).
         if (!canSave("Meta_data", metadataLoadState))
             return false;
+        if (deferLoadSave(META_DATA_FILE_NAME))
+            return true;
         // Task #55: Meta_data.nbt has no manager of its own, so its dirtiness is derived from
         // (a) a handler-local flag flipped by the component-set / repair-record setters and
         // (b) the ItemIDManager dirty flag — the persisted short→name digest is a projection

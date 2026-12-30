@@ -2519,6 +2519,9 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
             accountsList.add(accountTag);
         }
         listTags.put("bankAccounts", accountsList);
+        // Read by BankSystemDataHandler.load_bank: a folder emptied from outside reads as an empty list
+        metaData.putInt("usersCount", userList.size());
+        metaData.putInt("bankAccountsCount", accountsList.size());
 
 
         ListTag trustedSlaves = new ListTag();
