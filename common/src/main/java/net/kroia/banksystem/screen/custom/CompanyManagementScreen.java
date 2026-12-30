@@ -4,13 +4,13 @@ import dev.architectury.platform.Platform;
 import net.kroia.banksystem.BankSystemMod;
 import net.kroia.banksystem.banking.company.AsyncCompanyManager;
 import net.kroia.banksystem.client.cache.CompanyInfoCache;
-import net.kroia.banksystem.screen.uiElements.AskPopupScreen;
 import net.kroia.banksystem.util.BankSystemGuiScreen;
 import net.kroia.modutilities.gui.Gui;
 import net.kroia.modutilities.gui.elements.CloseButton;
 import net.kroia.modutilities.gui.elements.Label;
 import net.kroia.modutilities.gui.elements.TabElement;
 import net.kroia.modutilities.gui.elements.base.GuiElement;
+import net.kroia.modutilities.gui.screens.QuestionScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
@@ -179,8 +179,7 @@ public class CompanyManagementScreen extends BankSystemGuiScreen {
                     String myName = safeCallerName();
                     isFounder = info.founderNames() != null && info.founderNames().contains(myName);
                     if (titleLabel != null) {
-                        titleLabel.setText(TITLE_KEY.getString() + ": " + info.name()
-                                + " (ID=" + info.companyId() + ")");
+                        titleLabel.setText(title(info.name(), info.companyId()));
                     }
                 }
                 rebuildTabs();
@@ -212,10 +211,14 @@ public class CompanyManagementScreen extends BankSystemGuiScreen {
     // Header + tab tree
     // ------------------------------------------------------------------
 
+    private static String title(String name, int id) {
+        return TITLE_KEY.getString() + " - " + name + " (#" + id + ")";
+    }
+
     private void buildHeader() {
         String initialName = companyName.isEmpty() ? "?" : companyName;
-        titleLabel = new Label(TITLE_KEY.getString() + ": "
-                + initialName + " (ID=" + companyId + ")");
+        titleLabel = new Label(title(initialName, companyId));
+        titleLabel.setAlignment(Label.Alignment.LEFT);
         closeButton = new CloseButton(this::onClose);
         closeButton.setBackgroundColor(0xFFf55a42);
         closeButton.setHoverColor(0xFFe03d24);
@@ -243,9 +246,9 @@ public class CompanyManagementScreen extends BankSystemGuiScreen {
                 // Leaving the Overview tab with an unsaved description asks first.
                 if (index != getSelectedTab() && overviewBody != null && overviewBody.hasUnsavedChanges()
                         && getSelectedTabElement() == overviewBody) {
-                    AskPopupScreen.openUnsavedChangesPopup(CompanyManagementScreen.this,
+                    switchScreen(QuestionScreen.unsavedChanges(CompanyManagementScreen.this,
                             () -> { overviewBody.discardChanges(); tabs.selectTab(index); },
-                            () -> overviewBody.save(() -> tabs.selectTab(index)));
+                            () -> overviewBody.save(() -> tabs.selectTab(index))));
                     return;
                 }
                 super.selectTab(index);
@@ -313,9 +316,9 @@ public class CompanyManagementScreen extends BankSystemGuiScreen {
     public void onClose() {
         if (overviewBody != null && overviewBody.hasUnsavedChanges()) {
             // Save closes only once the server accepted the description.
-            AskPopupScreen.openUnsavedChangesPopup(this,
+            switchScreen(QuestionScreen.unsavedChanges(this,
                     () -> { overviewBody.discardChanges(); onClose(); },
-                    () -> overviewBody.save(this::onClose));
+                    () -> overviewBody.save(this::onClose)));
             return;
         }
         screenIsOpen = false;

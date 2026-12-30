@@ -99,6 +99,11 @@ public enum LedgerType {
         for (LedgerType t : values()) BY_CODE[t.code] = t;
     }
 
+    /** @return the lang key of the readable name on screens; exports, files and logs keep {@link #name()}. */
+    public String translationKey() {
+        return "gui.banksystem.audit_screen.type." + name().toLowerCase(java.util.Locale.ROOT);
+    }
+
     /** @return the type for {@code code}, or {@link #UNKNOWN_LEGACY} for an unknown code. Never null. */
     public static LedgerType fromCode(int code) {
         LedgerType t = code >= 0 && code < BY_CODE.length ? BY_CODE[code] : null;

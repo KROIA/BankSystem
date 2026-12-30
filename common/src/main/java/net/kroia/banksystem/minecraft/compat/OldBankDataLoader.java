@@ -142,7 +142,8 @@ public class OldBankDataLoader {
                 if(user != null) {
                     userMap.put(user.getUUID(), user);
                 } else {
-                    BACKEND_INSTANCES.LOGGER.warn("Failed to load user from tag: " + userTag);
+                    BACKEND_INSTANCES.LOGGER.error("Damaged user: " + userTag);
+                    return false; // BS-383
                 }
             }
         }
@@ -158,7 +159,8 @@ public class OldBankDataLoader {
                 if(account != null) {
                     bankAccounts.put(account.getAccountNumber(), account);
                 } else {
-                    BACKEND_INSTANCES.LOGGER.warn("Failed to load bank account from tag: " + accountTag);
+                    BACKEND_INSTANCES.LOGGER.error("Damaged bank account: " + accountTag);
+                    return false; // BS-383: the file would be deleted after the conversion
                 }
             }
         }
