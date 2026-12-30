@@ -979,14 +979,15 @@ public class DocsScreenshotSuite extends TestSuite {
         return null;
     }
 
-    /** The audit list of Savings, Last 24h. */
+    /** The audit list of Savings, 24h. */
     private @Nullable String auditScreen() {
         open(() -> new AuditScreen(null, fixture.savings()), AuditScreen.class);
         // the label of a drop-down menu does not take clicks, its arrow button does: open the menu directly
-        GuiNode menu = Gui.find(n -> n.handle() instanceof DropDownMenu d && "All time".equals(d.getLabelText()), "range menu");
+        String all = tr("gui.banksystem.balance_history.timescale.all"), day = tr("gui.banksystem.balance_history.timescale.24h");
+        GuiNode menu = Gui.find(n -> n.handle() instanceof DropDownMenu d && all.equals(d.getLabelText()), "range menu");
         Gui.onClient(() -> ((DropDownMenu) menu.handle()).expand());
         Gui.waitTicks(5);
-        click(n -> "Last 24h".equals(n.text()), "Last 24h", true);
+        click(n -> day.equals(n.text()), day, true);
         Gui.waitTicks(DATA_TICKS);
         return null;
     }
