@@ -1067,11 +1067,7 @@ public class BankTerminalContainerMenu extends AbstractBankContainerMenu {
                         + ", raw amount " + rawAmount + ") from bank account " + craftingAccountNumber
                         + " for player " + player.getUUID() + " (" + player.getName().getString() + ") : " + status
                         + " — the crafted output was already delivered; the bank was not debited.");
-                // Task #126: never sent / not applied on a slave. The output is already delivered, so keep the
-                // ingredients locked (frozen for the admin) instead of releasing a free craft.
-                if (status == BankStatus.FAILED_NO_MASTER_CONNECTION)
-                    return;
-                releaseOwnCraftLock(bank, rawAmount);
+                settleRefusedCraft(bank, rawAmount, status, ledgerAccount, journal.transferId());
             });
         }
 
@@ -1098,6 +1094,23 @@ public class BankTerminalContainerMenu extends AbstractBankContainerMenu {
         craftInProgress = false;
         updateCraftingResult();
         refreshBankSnapshot();
+    }
+
+    /**
+     * The master refused a craft withdraw after the output was delivered. Task #126: without a connection it was never
+     * sent / not applied, so the ingredients stay locked for the admin instead of releasing a free craft. SM-542: every
+     * case that leaves our lock behind raises the parked flag. Public for the in-game test.
+     */
+    public static void settleRefusedCraft(IAsyncBank bank, long ownLock, BankStatus status, int accountNumber, String transferId) {
+        if (ownLock <= 0) return;
+        if (status == BankStatus.FAILED_NO_MASTER_CONNECTION) {
+            net.kroia.banksystem.banking.ledger.AdminAudit.parkUndebited(accountNumber, bank.getItemIDAsync(), ownLock, transferId, "craft ingredient withdraw");
+            return;
+        }
+        releaseOwnCraftLock(bank, ownLock).whenComplete((freed, error) -> {
+            if (error != null || freed == null || freed == 0L)
+                net.kroia.banksystem.banking.ledger.AdminAudit.parkUndebited(accountNumber, bank.getItemIDAsync(), ownLock, transferId, "craft ingredient withdraw");
+        });
     }
 
     /**

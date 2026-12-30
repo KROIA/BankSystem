@@ -121,13 +121,20 @@ public final class AdminAudit {
      */
     public static void raise(int accountNumber, int flagType, int severity, long amount,
                              @Nullable String ref, @Nullable String details) {
+        raise(accountNumber, flagType, severity, amount, ref, details, ItemID.INVALID_ID);
+    }
+
+    /** @param item what the flag is about, {@link ItemID#INVALID_ID} if it names no item */
+    public static void raise(int accountNumber, int flagType, int severity, long amount,
+                             @Nullable String ref, @Nullable String details, ItemID item) {
         try {
             if (BACKEND_INSTANCES == null || BACKEND_INSTANCES.isSlaveServer) return;
             long now = System.currentTimeMillis();
+            if (flagType == SuspicionChecks.TRANSFER_PARKED) KeptReserves.add(accountNumber, item.getShort());
             SuspicionFlagManager mgr = BACKEND_INSTANCES.SUSPICION_FLAG_MANAGER;
             if (mgr != null)
                 mgr.save(new SuspicionFlagRecord(SuspicionFlagRecord.UNSAVED_ID, now, accountNumber, flagType,
-                        severity, amount, ref, details, false)).exceptionally(t -> null);
+                        severity, amount, ref, details, false, item.getShort())).exceptionally(t -> null);
             String line = "FLAG " + flagType + " account " + accountNumber + " severity " + severity
                     + (amount != 0 ? " amount " + amount : "") + (ref != null ? " ref " + ref : "")
                     + (details != null ? " \"" + details + "\"" : "");
@@ -170,10 +177,26 @@ public final class AdminAudit {
         }
     }
 
+    /**
+     * SM-542: a withdraw the master refused (or never got) after the items were already handed out: {@code raw} stays
+     * locked on purpose, so nobody has the value twice. Raises the same flag as {@link #parkTransfer}, here or through
+     * the master; the caller writes the error log. Never throws.
+     */
+    public static void parkUndebited(int accountNumber, ItemID item, long raw, @Nullable String transferId, String what) {
+        try {
+            String details = what + " refused after the items were handed out, not debited (amount kept locked): " + itemAmount(item.getShort(), raw);
+            if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.isSlaveServer)
+                net.kroia.banksystem.networking.multi_server.TransferParkedRequest.report(accountNumber, item, raw, transferId, details);
+            else raiseParked(accountNumber, item, raw, transferId, details);
+        } catch (RuntimeException ignored) {
+            // best-effort
+        }
+    }
+
     /** BS-267: the TRANSFER_PARKED flag of a parked transfer (amount = raw money, 0 for other items). Master only. */
     public static void raiseParked(int accountNumber, ItemID item, long raw, @Nullable String transferId, String details) {
         raise(accountNumber, SuspicionChecks.TRANSFER_PARKED, 2,
-                net.kroia.banksystem.minecraft.item.custom.money.MoneyItem.isMoney(item) ? raw : 0, transferId, details);
+                net.kroia.banksystem.minecraft.item.custom.money.MoneyItem.isMoney(item) ? raw : 0, transferId, details, item);
     }
 
     /** @return the audit file of {@code day} (server time zone), or null without a world. */
