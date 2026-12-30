@@ -223,9 +223,27 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
     }
 
     /**
-     * Old 1.x data ({@code Bank_data.dat}) or a world without any bank data loads in compatibility mode. BS-378: a missing
-     * or unreadable Meta_data.nbt alone does not: Bank_data is there, and the compatibility path would replace it with an
-     * empty bank.
+     * BS-384: true when a balance in Bank_data is stored by item number. Without ItemIDs.nbt the numbers would be given to
+     * other items. Older data stored the item itself. (The folder is read a second time, only when ItemIDs.nbt is missing.)
+     */
+    private boolean bankNeedsItemIDs() {
+        Path folder = getAbsoluteSavePath(BANK_DATA_FOLDER_NAME);
+        Map<String, ListTag> data = folderExists(folder) ? readDataCompoundListMap(folder) : null;
+        if (data == null) return false; // no data, or unreadable: load_bank refuses that
+        ListTag accounts = data.getOrDefault("bankAccounts", new ListTag());
+        for (int i = 0; i < accounts.size(); i++) {
+            ListTag banks = NbtCompat.getList(NbtCompat.getCompound(accounts, i), "banks", Tag.TAG_COMPOUND);
+            for (int j = 0; j < banks.size(); j++)
+                if (ItemID.isNumberTag(NbtCompat.getCompound(NbtCompat.getCompound(banks, j), "itemID")))
+                    return true;
+        }
+        return false;
+    }
+
+    /**
+     * Old 1.x data ({@code Bank_data.dat}) or a world without any bank data loads in compatibility mode. Never while the
+     * Bank_data folder is there, it would be replaced: by an empty bank when only Meta_data.nbt is missing (BS-378), or by
+     * the older state of a leftover Bank_data.dat (BS-387).
      */
     public boolean needsCompatibilityMode(boolean metadataLoaded) {
         boolean oldFile = fileExists(getAbsoluteSavePath(OLD_BANK_DATA_FILE_NAME));
@@ -408,6 +426,8 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
             // BS-378: without the item numbers no balance in Bank_data resolves; all would be dropped and saved like that
             if (itemIDsLoadState == LoadState.NOT_LOADED && folderExists(getAbsoluteSavePath(BANK_DATA_FOLDER_NAME)))
                 refuseUnreadable(ITEM_IDS_FILE_NAME);
+            if (itemIDsLoadState == LoadState.FRESH && bankNeedsItemIDs()) // BS-384
+                refuse(ITEM_IDS_FILE_NAME, "is missing, but the balances in " + BANK_DATA_FOLDER_NAME + " need it. ");
 
             // Register default/registry ItemIDs AFTER the persisted map has loaded so
             // existing items keep their saved shorts (register-if-absent) and only new

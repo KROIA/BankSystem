@@ -73,6 +73,11 @@ public class UnreadableSaveTests extends TestSuite {
             String refusal = restart(root);
             return refusal == null ? pass("started without the balance of an item that no longer exists") : fail("start refused: " + refusal);
         }));
+        // BS-384
+        addTest("missing_item_ids_refuses_start", () -> inScratchWorld(root -> {
+            Files.delete(data(root).resolve("ItemIDs.nbt"));
+            return refusedUnchanged(root, "ItemIDs.nbt is missing");
+        }));
         addTest("missing_metadata_keeps_accounts", () -> inScratchWorld(root -> {
             Files.delete(data(root).resolve("Meta_data.nbt"));
             return expectLoaded(root);
