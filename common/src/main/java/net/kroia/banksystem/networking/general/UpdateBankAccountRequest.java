@@ -361,6 +361,8 @@ public class UpdateBankAccountRequest extends BankSystemGenericRequest<UpdateBan
         if(!account.hasAnyUser())
         {
             // If the account has no users, we remove it
+            if (!net.kroia.banksystem.integration.stockmarket.StockMarketBridge.isAccountDataReadable()) // BS-382: refused below
+                ClientConsoleMessagePacket.sendRefusalFromMaster(sender, BankSystemTextMessages.getDeleteStockMarketUnreadMessage(input.accountNumber));
             TransactionLedger.withActor(actor, () -> bankManager.deleteBankAccount(input.accountNumber));
             future.complete(null);
             return future; // The account was deleted
