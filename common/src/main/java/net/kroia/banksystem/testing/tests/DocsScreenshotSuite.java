@@ -202,8 +202,7 @@ public class DocsScreenshotSuite extends TestSuite {
         addTest("fixture", this::test_fixture);
         addTest("no_dropped_items_in_pictures", this::test_noDroppedItems);
         addTest("account_management", () -> shot("banksystem/account-management.png", this::accountManagement));
-        addTest("account_permissions", () -> shot("banksystem/account-permissions.png", SCENE, this::accountPermissions,
-                DocsScreenshotSuite::visibleControls));
+        addTest("account_permissions", () -> shot("banksystem/account-permissions.png", this::accountPermissions));
         addTest("atm_withdraw", () -> shot("banksystem/atm-withdraw.png", this::atmWithdraw));
         addTest("atm_convert", () -> {
             TestResult r = shot("banksystem/atm-convert.png", this::atmConvert);
@@ -815,20 +814,6 @@ public class DocsScreenshotSuite extends TestSuite {
         Gui.click(edit);
         Gui.waitTicks(20);
         return null;
-    }
-
-    /** The visible check boxes and buttons with a margin, in window pixels (the permission screen is mostly empty). */
-    static Rectangle visibleControls() {
-        List<GuiNode> nodes = Gui.findAll(n -> n.visible() && (n.handle() instanceof CheckBox
-                || n.handle() instanceof net.kroia.modutilities.gui.elements.Button));
-        int scale = Gui.onClient(() -> (int) Minecraft.getInstance().getWindow().getGuiScale()), margin = 16;
-        Rectangle r = null;
-        for (GuiNode n : nodes) {
-            Rectangle b = new Rectangle(n.x(), n.y(), n.width(), n.height());
-            r = r == null ? b : r.union(b);
-        }
-        if (r == null) return new Rectangle(0, 0, SCENE.windowWidth(), SCENE.windowHeight());
-        return new Rectangle((r.x - margin) * scale, (r.y - margin) * scale, (r.width + 2 * margin) * scale, (r.height + 2 * margin) * scale);
     }
 
     private @Nullable String atm() {
