@@ -123,6 +123,7 @@ public class AdminAuditTests extends TestSuite {
         addTest("alerts_toggle_persists_and_defaults", this::alertsToggle);
         addTest("alert_is_sent_as_admin_line", this::alertAdminLine); // BS-381
         addTest("suspicion_flag_raise_and_read", this::flagRaise);
+        addTest("undelivered_parked_report_survives_restart", this::parkedReportFile); // SM-542
         addTest("suspicion_flag_migration_idempotent", this::flagMigration);
         addTest("audit_page_refuses_non_admin", this::pageAccess);
         addTest("suspicion_flagged_event_once", this::flagEvent); // Task #119
@@ -506,6 +507,37 @@ public class AdminAuditTests extends TestSuite {
         }
     }
 
+    /** SM-542: a report the master never got is written down and read back unchanged; the delivered one is taken out. */
+    private TestResult parkedReportFile() {
+        java.nio.file.Path dir = null;
+        try {
+            dir = java.nio.file.Files.createTempDirectory("banksystem-parked-report-test");
+            java.nio.file.Path file = dir.resolve(TransferParkedRequest.FILE);
+            ItemID item = new ItemID((short) 3);
+            String tid = TransferJournal.newTransferId();
+            var first = new TransferParkedRequest.Input(7, item, 500L, tid, "two\tparts\nand lines");
+            var second = new TransferParkedRequest.Input(8, item, 1L, null, "no id");
+            TransferParkedRequest.change(file, l -> { l.add(TransferParkedRequest.toLine(first)); l.add("broken line"); l.add(TransferParkedRequest.toLine(second)); });
+            var read = TransferParkedRequest.read(file);
+            var expected = new TransferParkedRequest.Input(7, item, 500L, tid, "two parts and lines");
+            if (!read.equals(List.of(expected, second))) return fail("read " + read);
+            // what a restarted slave does once the master has answered
+            for (var in : read) TransferParkedRequest.change(file, l -> l.remove(TransferParkedRequest.toLine(in)));
+            if (!TransferParkedRequest.read(file).isEmpty()) return fail("delivered reports still there");
+            TransferParkedRequest.change(file, List::clear);
+            return assertTrue("empty file is deleted", !java.nio.file.Files.exists(file));
+        } catch (java.io.IOException e) {
+            return fail("threw: " + e);
+        } finally {
+            try {
+                if (dir != null) {
+                    java.nio.file.Files.deleteIfExists(dir.resolve(TransferParkedRequest.FILE));
+                    java.nio.file.Files.deleteIfExists(dir);
+                }
+            } catch (java.io.IOException ignored) {}
+        }
+    }
+
     private TestResult flagMigration() {
         Connection c = null;
         try {
@@ -519,7 +551,7 @@ public class AdminAuditTests extends TestSuite {
             List<String> first = DatabaseManager.migrateSuspicionFlag(c);
             List<String> second = DatabaseManager.migrateSuspicionFlag(c);
             c.commit();
-            if (first.size() != 5 || !second.isEmpty()) return fail("added " + first + " then " + second);
+            if (first.size() != 6 || !second.isEmpty()) return fail("added " + first + " then " + second);
             SuspicionFlagManager mgr = new SuspicionFlagManager(new TransactionLedgerTests.MemoryDb(c));
             List<SuspicionFlagRecord> rows = mgr.getRecent(7, 0, 0).get(10, TimeUnit.SECONDS);
             if (rows.size() != 1 || rows.get(0).severity() != 0 || rows.get(0).acknowledged()) return fail("old row " + rows);
