@@ -13,7 +13,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * SM-542: which accounts have an open {@link SuspicionChecks#TRANSFER_PARKED} flag, per item. While one is open, money
+ * SM-542: which accounts have an open {@link SuspicionChecks#TRANSFER_PARKED} flag that keeps a lock, per item. While one is open, money
  * may be kept locked on purpose (the items were handed out, the debit is unknown or was refused), so nobody may treat
  * the lock as left over. Memory copy of the flag table, because the answer is needed at once on the server thread.
  * Master only; thread-safe (flags are raised on network threads too).
@@ -38,7 +38,8 @@ public final class KeptReserves {
                 return;
             }
             synchronized (OPEN) {
-                for (SuspicionFlagRecord r : rows) add(r.accountNumber(), r.itemId());
+                for (SuspicionFlagRecord r : rows)
+                    if (r.keepsLock()) add(r.accountNumber(), r.itemId());
                 loaded = true;
             }
         });

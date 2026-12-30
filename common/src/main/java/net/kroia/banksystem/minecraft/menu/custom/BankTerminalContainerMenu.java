@@ -1056,7 +1056,7 @@ public class BankTerminalContainerMenu extends AbstractBankContainerMenu {
                     // BS-267: outcome unknown after the status check: treated as applied (the output is delivered),
                     // lock state unknown, left untouched; parked for the admin.
                     net.kroia.banksystem.banking.ledger.AdminAudit.parkTransfer(ledgerAccount, bank.getItemIDAsync(), rawAmount,
-                            journal.transferId(), ledgerPlayer, "craft ingredient withdraw", throwable);
+                            journal.transferId(), ledgerPlayer, "craft ingredient withdraw", throwable, true);
                     return;
                 }
                 // Un-debited craft: the output has already been delivered and may
@@ -1198,7 +1198,7 @@ public class BankTerminalContainerMenu extends AbstractBankContainerMenu {
                         // BS-267: outcome unknown after the status check: treated as credited, the output stays
                         // gone (no fallback hand-back); parked for the admin.
                         net.kroia.banksystem.banking.ledger.AdminAudit.parkTransfer(ledgerAccount, bank.getItemIDAsync(), finalAmountToDeposit,
-                                journal.transferId(), player.getUUID(), "craft output deposit", ex);
+                                journal.transferId(), player.getUUID(), "craft output deposit", ex, false);
                         return;
                     }
                     if (status != BankStatus.SUCCESS)

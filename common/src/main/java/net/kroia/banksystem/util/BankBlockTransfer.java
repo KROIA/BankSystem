@@ -310,7 +310,7 @@ public final class BankBlockTransfer {
         sent.whenComplete((status, ex) -> {
             if (ex != null)
                 AdminAudit.parkTransfer(accountNumber, item, raw, journal.transferId(), site.owner(),
-                        note(site, null) + " deposit", ex);
+                        note(site, null) + " deposit", ex, false);
         });
     }
 
@@ -410,7 +410,7 @@ public final class BankBlockTransfer {
                             // counter; a blind unlock could free other holders' locks). Parked for the admin.
                             AdminAudit.parkTransfer(accountNumber, item, amountToWithdraw,
                                     journal.transferId(), site.owner(), note(site, null)
-                                            + " withdraw (lock of " + amountToReserveFinal + " kept)", withdrawError);
+                                            + " withdraw (lock of " + amountToReserveFinal + " kept)", withdrawError, true);
                             site.changed();
                             result.complete(filledAmount); // the items are in the block, as after a success
                         } else {
