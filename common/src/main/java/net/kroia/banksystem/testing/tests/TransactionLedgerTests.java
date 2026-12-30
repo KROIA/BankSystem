@@ -150,6 +150,7 @@ public class TransactionLedgerTests extends TestSuite {
         addTest("block_position_on_block_rows_null_elsewhere", () -> threw(this::blockPosition));
         // BS-267 — reset locked balance on an account with a parked transfer
         addTest("reset_locked_balance_warns_on_parked_transfer", () -> threw(this::resetLockWarnsParked));
+        addTest("reserved_amount_unknown_while_parked_until_admin_reset", () -> threw(this::reservedUnknownWhileParked)); // SM-542
         addTest("drop_refund_to_gone_account_writes_refund_lost", () -> threw(this::dropRefundLost)); // BS-267
         // BS-317 — investment account ledger types and the close call
         addTest("investment_types_blocked_on_locked_account", this::investmentTypesBlockedWhenLocked);
@@ -1680,6 +1681,60 @@ public class TransactionLedgerTests extends TestSuite {
         if (bank.getLockedBalance() != 0) return fail("reset did not run: locked " + bank.getLockedBalance());
         if (normalLines.stream().anyMatch(m -> m.contains(tid))) return fail("BS-381: the warning went out as a normal line, not admins only");
         return assertTrue("admin warned with the parked transfer id, got " + sent, sent.stream().anyMatch(m -> m.contains(tid)));
+    }
+
+    /**
+     * SM-542: while money may be kept locked on purpose (outcome unknown; refused after the items were handed out; a flag
+     * that names no item), the reserved amount can't be told. The admin's reset settles it: flag closed, answered again.
+     */
+    private TestResult reservedUnknownWhileParked() throws Exception {
+        if (!ready()) return fail("live setup missing");
+        ItemID diamond = allow(Items.DIAMOND.getDefaultInstance()), emerald = allow(Items.EMERALD.getDefaultInstance());
+        IServerBank bank = manager.getBankAccount(otherAccountNr).getOrCreateBank(diamond);
+        IServerBank other = manager.getBankAccount(otherAccountNr).getOrCreateBank(emerald);
+        bank.deposit(1_000L);
+        other.deposit(100L);
+        var flags = net.kroia.banksystem.BankSystemModBackend.getInstances_forTesting().SUSPICION_FLAG_MANAGER;
+        reset(diamond);
+        reset(emerald);
+        String[] cases = {"unknown", "refused", "no item"};
+        for (String kind : cases) {
+            other.lockAmount(10L); // so the diamond reset alone doesn't settle everything
+            bank.lockAmount(100L);
+            var before = manager.getReservedByBankSystem(otherAccountNr, diamond);
+            if (!before.equals(java.util.OptionalLong.of(0L))) return fail(kind + ": before " + before);
+            String tid = TransferJournal.newTransferId();
+            switch (kind) {
+                case "unknown" -> AdminAudit.parkTransfer(otherAccountNr, diamond, 100L, tid, null, "sm542 test", null);
+                case "refused" -> AdminAudit.parkUndebited(otherAccountNr, diamond, 100L, tid, "sm542 test");
+                default -> AdminAudit.raise(otherAccountNr, SuspicionChecks.TRANSFER_PARKED, 2, 0, tid, "sm542 test");
+            }
+            boolean any = kind.equals("no item");
+            if (manager.getReservedByBankSystem(otherAccountNr, diamond).isPresent()) return fail(kind + ": answered with an open flag");
+            if (manager.getReservedByBankSystem(otherAccountNr, emerald).isPresent() == any) return fail(kind + ": wrong answer for the other item");
+            // as after a server restart: read from the table
+            net.kroia.banksystem.banking.ledger.KeptReserves.load(flags);
+            flags.getOpen(SuspicionChecks.TRANSFER_PARKED).get(DB_WAIT_S, TimeUnit.SECONDS);
+            if (manager.getReservedByBankSystem(otherAccountNr, diamond).isPresent()) return fail(kind + ": forgotten after a restart");
+            if (manager.getReservedByBankSystem(otherAccountNr, emerald).isPresent() == any) return fail(kind + ": restart: wrong answer for the other item");
+            reset(diamond);
+            if (any) {
+                if (manager.getReservedByBankSystem(otherAccountNr, diamond).isPresent()) return fail("no item: settled while another item is still locked");
+                reset(emerald);
+            }
+            var after = manager.getReservedByBankSystem(otherAccountNr, diamond);
+            if (!after.equals(java.util.OptionalLong.of(0L))) return fail(kind + ": after the reset " + after);
+            var row = flags.getRecent(otherAccountNr, 0, 0).get(DB_WAIT_S, TimeUnit.SECONDS).stream().filter(f -> tid.equals(f.ref())).findFirst();
+            if (row.isEmpty() || !row.get().acknowledged()) return fail(kind + ": flag not closed: " + row);
+            reset(emerald);
+        }
+        return pass("no answer while a flag is open, also after a restart; answered after the admin's reset");
+    }
+
+    private void reset(ItemID item) {
+        List<UpdateBankAccountRequest.InputData.BankData> data = new ArrayList<>();
+        data.add(new UpdateBankAccountRequest.InputData.BankData(item, 0L, false, true, false, false));
+        new UpdateBankAccountRequest().handleOnMasterServer(new UpdateBankAccountRequest.InputData(otherAccountNr, "", null, data, null), "", ADMIN).join();
     }
 
     /** BS-267: notes not dropped whose refund account is gone: one REFUND_LOST row (ref = transfer id, amount = money), no refund. */
