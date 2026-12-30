@@ -28,7 +28,7 @@ import java.util.UUID;
  * withdraws a requested banknote combination from the per-player converter
  * cache. Server validates that the sum of {@code requested[ItemID] × worth} is
  * &le; the cache balance, decrements the cache atomically, then dispenses the
- * items to the player's inventory (with drop-at-feet fallback for overflow).
+ * items to the player's inventory (what does not fit goes back into the cache).
  *
  * <p><b>No bank transaction.</b> This is the crucial "conversion is transaction-
  * free" branch — the packet must NOT touch any {@code ISyncServerBank} state.
@@ -104,11 +104,11 @@ public class ConverterWithdrawPacket extends BankSystemNetworkPacket {
             return;
         }
 
-        // Dispense items. Any items that don't fit are re-credited to the cache so
-        // the player never loses value. dropItems returns the map of NOT-dispensed
+        // Dispense items. Nothing is dropped on the ground (one large note is thousands of 1.00 stacks):
+        // items that don't fit are re-credited to the cache, so the player never loses value. dropItems returns the map of NOT-dispensed
         // amounts.
         MinecraftServer server = UtilitiesPlatform.getServer();
-        Map<ItemID, Long> notDispensed = DropItemsInPlayerInventoryRequest.dropItems(server, playerUUID, validated, true);
+        Map<ItemID, Long> notDispensed = DropItemsInPlayerInventoryRequest.dropItems(server, playerUUID, validated, false);
         // Task #124: NoteFlow converter_out for what actually came out.
         Map<ItemID, Long> dispensed = new HashMap<>(validated);
         notDispensed.forEach((id, n) -> dispensed.computeIfPresent(id, (k, v) -> v - n > 0 ? v - n : null));

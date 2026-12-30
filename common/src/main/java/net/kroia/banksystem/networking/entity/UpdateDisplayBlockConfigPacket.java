@@ -64,17 +64,21 @@ public class UpdateDisplayBlockConfigPacket extends BankSystemNetworkPacket {
                 return;
             }
             if (player.level().getBlockEntity(this.pos) instanceof BankSystemDisplayBlockEntity displayEntity)
-                displayEntity.setConfig(type, this.accountNumber);
+                displayEntity.setConfig(type, this.accountNumber, player.getUUID());
         }));
     }
 
     /** True if {@code player} is a member or a BankSystem admin of the account. Works on master and slaves. */
     public static CompletableFuture<Boolean> mayShowAccount(UUID player, int accountNumber) {
+        return checkShowAccount(player, accountNumber).exceptionally(ex -> false);
+    }
+
+    /** {@link #mayShowAccount}, but a failed lookup stays a failure (the display's poll keeps what it shows). */
+    public static CompletableFuture<Boolean> checkShowAccount(UUID player, int accountNumber) {
         IAsyncBankManager manager = BACKEND_INSTANCES.SERVER_BANK_MANAGER.getAsync();
         return manager.getBankAccountNumbersAsync(player)
                 .thenCombine(manager.isBanksystemAdminAsync(player),
-                        (accounts, admin) -> Boolean.TRUE.equals(admin) || (accounts != null && accounts.contains(accountNumber)))
-                .exceptionally(ex -> false);
+                        (accounts, admin) -> Boolean.TRUE.equals(admin) || (accounts != null && accounts.contains(accountNumber)));
     }
 
     @Override

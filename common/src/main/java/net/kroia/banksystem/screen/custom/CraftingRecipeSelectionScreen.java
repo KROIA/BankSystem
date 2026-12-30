@@ -5,7 +5,9 @@ import net.kroia.banksystem.BankSystemMod;
 import net.kroia.banksystem.util.BankCraftingMatcher;
 import net.kroia.banksystem.util.BankSystemGuiScreen;
 import net.kroia.modutilities.gui.Gui;
+import net.kroia.modutilities.gui.GuiColors;
 import net.kroia.modutilities.gui.elements.Button;
+import net.kroia.modutilities.gui.elements.CloseButton;
 import net.kroia.modutilities.gui.elements.ItemView;
 import net.kroia.modutilities.gui.elements.Label;
 import net.kroia.modutilities.gui.elements.VerticalListView;
@@ -45,7 +47,6 @@ public class CraftingRecipeSelectionScreen extends BankSystemGuiScreen {
     public static class TEXT {
         public static final String PREFIX = "gui." + BankSystemMod.MOD_ID + ".recipe_selection_screen.";
         public static final Component TITLE = Component.translatable(PREFIX + "title");
-        public static final Component TITLE_LABEL = Component.translatable(PREFIX + "title_label");
         public static final Component MISSING_INGREDIENTS = Component.translatable(PREFIX + "missing_ingredients");
         public static final Component NO_RECIPE = Component.translatable(PREFIX + "no_recipe");
     }
@@ -69,8 +70,8 @@ public class CraftingRecipeSelectionScreen extends BankSystemGuiScreen {
             resultView.setItemStack(result);
             nameLabel = new Label(result.getHoverName().getString()
                     + (result.getCount() > 1 ? (" x" + result.getCount()) : ""));
-            missingLabel = new Label(candidate.satisfiable() ? "" : MISSING_LABEL_TEXT);
-            missingLabel.setTextColor(0xFFFF5555);
+            missingLabel = new Label(candidate.satisfiable() ? "" : TEXT.MISSING_INGREDIENTS.getString());
+            missingLabel.setTextColor(GuiColors.ERROR_TEXT);
             missingLabel.setTextFontScale(0.7f);
 
             // Ingredient preview: representative stacks of the recipe layout.
@@ -93,7 +94,6 @@ public class CraftingRecipeSelectionScreen extends BankSystemGuiScreen {
             setHeight(2 * ICON_SIZE + 4);
         }
 
-        private static final String MISSING_LABEL_TEXT = TEXT.MISSING_INGREDIENTS.getString();
 
         @Override
         protected void layoutChanged() {
@@ -114,6 +114,7 @@ public class CraftingRecipeSelectionScreen extends BankSystemGuiScreen {
     }
 
     private final Label titleLabel;
+    private final CloseButton closeButton;
     private final Label noRecipeLabel;
     private final ListView recipeListView;
 
@@ -121,9 +122,10 @@ public class CraftingRecipeSelectionScreen extends BankSystemGuiScreen {
                                          Consumer<RecipeHolder<CraftingRecipe>> onSelected) {
         super(TEXT.TITLE, parent);
 
-        titleLabel = new Label(TEXT.TITLE_LABEL.getString() + ": " + product.getHoverName().getString());
-        titleLabel.setAlignment(GuiElement.Alignment.CENTER);
+        titleLabel = new Label(TEXT.TITLE.getString() + " - " + product.getHoverName().getString());
         addElement(titleLabel);
+        closeButton = new CloseButton(this::onClose);
+        addElement(closeButton);
 
         noRecipeLabel = new Label(TEXT.NO_RECIPE.getString()
                 .replace("{item_name}", product.getHoverName().getString()));
@@ -145,7 +147,7 @@ public class CraftingRecipeSelectionScreen extends BankSystemGuiScreen {
                 break;
             ItemStack result = BankCraftingRecipes.resultOf(candidate.recipe(), clientLevel.registryAccess());
             RecipeButton row = new RecipeButton(candidate, result);
-            row.setOnRisingEdge(() -> {
+            row.setOnFallingEdge(() -> { // on release: dragging off cancels
                 onSelected.accept(candidate.recipe());
                 this.onClose();
             });
@@ -160,9 +162,10 @@ public class CraftingRecipeSelectionScreen extends BankSystemGuiScreen {
         int padding = 5;
         int spacing = 5;
 
-        titleLabel.setBounds(width / 4, padding, width / 2, 20);
-        noRecipeLabel.setBounds(width / 4, titleLabel.getBottom() + spacing, titleLabel.getWidth(), 20);
-        recipeListView.setBounds(width / 4, titleLabel.getBottom() + spacing, titleLabel.getWidth(),
+        closeButton.setBounds(width - padding - 20, padding, 20, 20);
+        titleLabel.setBounds(padding, padding, closeButton.getLeft() - spacing - padding, 20);
+        noRecipeLabel.setBounds(width / 4, titleLabel.getBottom() + spacing, width / 2, 20);
+        recipeListView.setBounds(width / 4, titleLabel.getBottom() + spacing, width / 2,
                 height - titleLabel.getBottom() - padding - spacing);
     }
 }

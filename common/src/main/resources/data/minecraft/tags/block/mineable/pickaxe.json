@@ -9,6 +9,7 @@
     "banksystem:share_stamper",
     "banksystem:card_stamper",
     "banksystem:shop_counter",
-    "banksystem:metal_case_block"
+    "banksystem:metal_case_block",
+    {"id": "banksystem:bank_interface_block", "required": false}
   ]
 }

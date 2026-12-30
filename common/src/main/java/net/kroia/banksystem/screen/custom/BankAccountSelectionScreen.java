@@ -8,6 +8,7 @@ import net.kroia.modutilities.gui.Gui;
 import net.kroia.modutilities.gui.elements.Button;
 import net.kroia.modutilities.gui.elements.ItemView;
 import net.kroia.modutilities.gui.elements.Label;
+import net.kroia.modutilities.gui.elements.QuestionWindow;
 import net.kroia.modutilities.gui.elements.TextBox;
 import net.kroia.modutilities.gui.elements.VerticalListView;
 import net.kroia.modutilities.gui.elements.base.GuiElement;
@@ -30,7 +31,7 @@ public class BankAccountSelectionScreen extends BankSystemGuiScreen {
         public static final Component SELECT_ACCOUNT_BUTTON = Component.translatable(PREFIX+"select_account_button");
         public static final String INSUFFICIENT_RIGHTS = PREFIX + "insufficient_rights";
         public static final String ACCOUNT_TOOLTIP = PREFIX + "account_tooltip";
-        public static final Component FILTER_LABEL = Component.translatable("gui." + BankSystemMod.MOD_ID + ".filter");
+        public static final Component FILTER_LABEL = Component.translatable("gui.modutilities.search");
     }
     public static class AccountButton extends Button
     {
@@ -95,7 +96,6 @@ public class BankAccountSelectionScreen extends BankSystemGuiScreen {
          */
         public void setDisabledWithReason(String reason) {
             setClickable(false);
-            accountNameLabel.setTextColor(0xFF808080);
             setHoverTooltipSupplier(() -> reason);
         }
     }
@@ -105,7 +105,9 @@ public class BankAccountSelectionScreen extends BankSystemGuiScreen {
     private final Label filterLabel;
     private final TextBox filterBox;
     private final ListView accountsListView;
-    private List<BankAccountData> accounts = List.of();
+    private final Button cancelButton;
+    private List<BankAccountData> accounts = null; // null until the server answered
+    private boolean loadFailed = false;
 
 
     private final UUID playerUUID;
@@ -167,6 +169,7 @@ public class BankAccountSelectionScreen extends BankSystemGuiScreen {
         filterLabel = new Label(TEXT.FILTER_LABEL.getString());
         addElement(filterLabel);
         filterBox = new TextBox();
+        filterBox.setMaxChars(50);
         filterBox.setOnTextChanged(text -> rebuildList());
         addElement(filterBox);
 
@@ -175,11 +178,17 @@ public class BankAccountSelectionScreen extends BankSystemGuiScreen {
         layout.stretchX = true;
         accountsListView.setLayout(layout);
         addElement(accountsListView);
-
+        cancelButton = new Button(QuestionWindow.word("cancel"), this::onClose);
+        addElement(cancelButton);
+        rebuildList(); // "Loading..."
 
         if(listAllAccounts)
             getBankManager().getBankManagerDataAsync().thenAccept(data -> {
-                List<BankAccountData> all = data == null ? new ArrayList<>() : new ArrayList<>(data.bankAccountsData().bankAccountMap().values());
+                if (data == null) {
+                    onBankAccountsReceived(null);
+                    return;
+                }
+                List<BankAccountData> all = new ArrayList<>(data.bankAccountsData().bankAccountMap().values());
                 all.sort(Comparator.comparingInt(a -> a.accountNumber));
                 onBankAccountsReceived(all);
             });
@@ -188,6 +197,11 @@ public class BankAccountSelectionScreen extends BankSystemGuiScreen {
 
     }
 
+
+    /** Permission bits an account must have to be listed (for the GUI test). */
+    public int permissionFilter() {
+        return permissionFilter;
+    }
 
     @Override
     protected void updateLayout(Gui gui) {
@@ -200,11 +214,13 @@ public class BankAccountSelectionScreen extends BankSystemGuiScreen {
         int filterLabelWidth = filterLabel.getTextWidth(filterLabel.getText()) + filterLabel.getPadding() * 2;
         filterLabel.setBounds(titleLabel.getLeft(), titleLabel.getBottom()+spacing, filterLabelWidth, 20);
         filterBox.setBounds(filterLabel.getRight(), filterLabel.getTop(), titleLabel.getWidth() - filterLabelWidth, 20);
-        accountsListView.setBounds(width/4, filterBox.getBottom()+spacing, titleLabel.getWidth(), height-filterBox.getBottom()-padding-spacing);
+        cancelButton.setBounds(titleLabel.getRight() - 60, height - padding - 20, 60, 20);
+        accountsListView.setBounds(width/4, filterBox.getBottom()+spacing, titleLabel.getWidth(), cancelButton.getTop()-filterBox.getBottom()-2*spacing);
     }
 
     private void onBankAccountsReceived(List<BankAccountData> bankAccounts) {
-        accounts = bankAccounts;
+        loadFailed = bankAccounts == null;
+        accounts = loadFailed ? List.of() : bankAccounts;
         rebuildList();
     }
 
@@ -223,6 +239,11 @@ public class BankAccountSelectionScreen extends BankSystemGuiScreen {
 
     private void rebuildList() {
         accountsListView.removeChilds();
+        if (accounts == null || loadFailed) {
+            addNote(loadFailed ? "request.could_not_load" : "loading");
+            return;
+        }
+        int shown = 0;
         String query = filterBox.getText().trim().toLowerCase();
         for(BankAccountData accountData : accounts) {
             if(!matchesSearch(accountData, query))
@@ -254,6 +275,16 @@ public class BankAccountSelectionScreen extends BankSystemGuiScreen {
                 element.setDisabledWithReason(reason);
             }
             accountsListView.addChild(element);
+            shown++;
         }
+        if (shown == 0)
+            addNote("bank_account_selection_screen.empty");
+    }
+
+    private void addNote(String key) {
+        Label note = new Label(Component.translatable("gui." + BankSystemMod.MOD_ID + "." + key).getString());
+        note.setId("account_list_note");
+        note.setHeight(20);
+        accountsListView.addChild(note);
     }
 }

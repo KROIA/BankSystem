@@ -2,6 +2,7 @@ package net.kroia.banksystem.util;
 
 import net.kroia.banksystem.BankSystemModBackend;
 import net.kroia.banksystem.api.bankmanager.IClientBankManager;
+import net.kroia.modutilities.gui.GuiColors;
 import net.kroia.modutilities.gui.client.GuiScreen;
 import net.kroia.modutilities.gui.elements.TextBox;
 import net.minecraft.client.Minecraft;
@@ -60,48 +61,10 @@ public abstract class BankSystemGuiScreen extends GuiScreen {
         Minecraft.getInstance().schedule(task); // mc>=1.21.2
     }
 
-    /**
-     * Tooltip auto-flip — elements hovered on the right half of the screen show
-     * their tooltip to the LEFT of the cursor so it never runs off-screen.
-     * ModUtilities only supports a static per-element alignment
-     * (see MC_ModUtilities bugreport "tooltip auto-flip"), so we retarget the
-     * alignment every frame based on the mouse position before the tooltip pass.
-     */
-    /**
-     * Elements whose tooltip side is fixed by the caller. {@link #applyTooltipAutoFlip}
-     * leaves these alone instead of re-deciding the side from the mouse position — used
-     * for controls that sit at the right edge of a narrow row, where the auto-flip
-     * heuristic (screen halves) picks the wrong side.
-     */
-    private static final java.util.Map<net.kroia.modutilities.gui.elements.base.GuiElement,
-            net.kroia.modutilities.gui.elements.base.GuiElement.Alignment> PINNED_TOOLTIPS =
-            new java.util.WeakHashMap<>();
-
+    /** Fixes the side of an element's tooltip; without it ModUtilities picks the side by the mouse position. */
     public static void pinTooltipAlignment(net.kroia.modutilities.gui.elements.base.GuiElement element,
                                            net.kroia.modutilities.gui.elements.base.GuiElement.Alignment alignment) {
-        PINNED_TOOLTIPS.put(element, alignment);
         element.setHoverTooltipMousePositionAlignment(alignment);
-    }
-
-    protected static void applyTooltipAutoFlip(net.kroia.modutilities.gui.Gui gui, int mouseX, int screenWidth) {
-        if (gui == null) return;
-        net.kroia.modutilities.gui.elements.base.GuiElement.Alignment alignment =
-                mouseX > screenWidth / 2
-                        ? net.kroia.modutilities.gui.elements.base.GuiElement.Alignment.TOP_RIGHT
-                        : net.kroia.modutilities.gui.elements.base.GuiElement.Alignment.TOP_LEFT;
-        for (net.kroia.modutilities.gui.elements.base.GuiElement element : gui.getElements()) {
-            applyTooltipAlignmentRecursive(element, alignment);
-        }
-    }
-
-    private static void applyTooltipAlignmentRecursive(
-            net.kroia.modutilities.gui.elements.base.GuiElement element,
-            net.kroia.modutilities.gui.elements.base.GuiElement.Alignment alignment) {
-        net.kroia.modutilities.gui.elements.base.GuiElement.Alignment pinned = PINNED_TOOLTIPS.get(element);
-        element.setHoverTooltipMousePositionAlignment(pinned != null ? pinned : alignment);
-        for (net.kroia.modutilities.gui.elements.base.GuiElement child : element.getChilds()) {
-            applyTooltipAlignmentRecursive(child, alignment);
-        }
     }
 
     protected IClientBankManager getBankManager() {
@@ -109,18 +72,14 @@ public abstract class BankSystemGuiScreen extends GuiScreen {
     }
 
     /** Amber of a Save button while there are unsaved edits. */
-    public static final int UNSAVED_COLOR = 0xFFD99A26;
+    public static final int UNSAVED_COLOR = GuiColors.UNSAVED;
 
     /**
      * Recolors a button including its hover/pressed shades. {@code color} 0 restores the default
-     * button colors (same formula as ModUtilities EmptyButton). Cheap enough to call every frame.
+     * button colors. Cheap enough to call every frame.
      */
     public static void setButtonColor(net.kroia.modutilities.gui.elements.EmptyButton button, int color) {
-        int base = color != 0 ? color : net.kroia.modutilities.ColorUtilities.setBrightness(
-                net.kroia.modutilities.gui.elements.base.GuiElement.DEFAULT_BACKGROUND_COLOR, 0.8f);
-        button.setBackgroundColor(base);
-        button.setHoverColor(net.kroia.modutilities.ColorUtilities.setBrightness(base, 0.8f));
-        button.setPressedColor(net.kroia.modutilities.ColorUtilities.setBrightness(base, 0.6f));
+        GuiColors.setButtonColor(button, color);
     }
 
     /**
@@ -147,7 +106,6 @@ public abstract class BankSystemGuiScreen extends GuiScreen {
     public void render(GuiGraphics pGuiGraphics, int pMouseX, int pMouseY, float pPartialTick) { // mc<=1.21.11
     //public void render(GuiGraphicsExtractor pGuiGraphics, int pMouseX, int pMouseY, float pPartialTick) { // mc>=26.1
         modTextInputFocusProxy.setFocused(getGui().getFocusedElement() instanceof TextBox);
-        applyTooltipAutoFlip(getGui(), pMouseX, this.width);
         super.render(pGuiGraphics, pMouseX, pMouseY, pPartialTick);
     }
 

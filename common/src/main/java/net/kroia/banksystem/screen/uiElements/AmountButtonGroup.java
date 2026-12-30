@@ -195,6 +195,15 @@ public class AmountButtonGroup extends BankSystemGuiElement {
             currentX += textWidth;
         }
     }
+    /** Width at which every button shows its whole text. */
+    public int preferredWidth() {
+        int sum = zeroButton == null ? 0 : getTextWidth(zeroButton.getText()) + 3;
+        for (ButtonData b : addRemoveButtons)
+            sum += Math.max(b.addButton == null ? 0 : getTextWidth(b.addButton.getText()),
+                    b.removeButton == null ? 0 : getTextWidth(b.removeButton.getText())) + 3;
+        return sum + padding * 2;
+    }
+
     public void updateButtons()
     {
         long newValue = getCurrentAmountFunc.get();

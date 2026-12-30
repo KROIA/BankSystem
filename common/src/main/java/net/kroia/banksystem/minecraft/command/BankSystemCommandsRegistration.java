@@ -57,7 +57,7 @@ public class BankSystemCommandsRegistration {
     {
         return BACKEND_INSTANCES.COMMAND_HANDLER.getSync() != null;
     }
-    private static final String MASTER_ONLY_MESSAGE = "This command can only be used on the master server!";
+    private static final String MASTER_ONLY_KEY = "message.banksystem.command_master_only";
     /** SM-312: same wording as StockMarket's message.stockmarket.command_slave_untrusted. */
     public static final String UNTRUSTED_SLAVE_KEY = "message.banksystem.command_slave_untrusted";
     
@@ -94,7 +94,7 @@ public class BankSystemCommandsRegistration {
                                     if(isMaster())
                                         masterHandler().banksystem_setSlaveServerTrusted(player.getUUID(), slaveID, true);
                                     else
-                                        source.sendFailure(Component.literal(MASTER_ONLY_MESSAGE));
+                                        source.sendFailure(Component.translatable(MASTER_ONLY_KEY));
 
                                     return Command.SINGLE_SUCCESS;
                                 })
@@ -110,7 +110,7 @@ public class BankSystemCommandsRegistration {
                                     if(isMaster())
                                         masterHandler().banksystem_setSlaveServerTrusted(player.getUUID(), slaveID, false);
                                     else
-                                        source.sendFailure(Component.literal(MASTER_ONLY_MESSAGE));
+                                        source.sendFailure(Component.translatable(MASTER_ONLY_KEY));
 
                                     return Command.SINGLE_SUCCESS;
                                 })
@@ -124,7 +124,7 @@ public class BankSystemCommandsRegistration {
                             if(isMaster())
                                 masterHandler().banksystem_setBankSystemAdminMode(player.getUUID(), true);
                             else
-                                source.sendFailure(Component.literal(MASTER_ONLY_MESSAGE));
+                                source.sendFailure(Component.translatable(MASTER_ONLY_KEY));
                             return Command.SINGLE_SUCCESS;
                         })
                         .then(Commands.argument("username", StringArgumentType.string()).suggests((context, builder) -> getPlayerNamesSuggestion(builder))
@@ -135,7 +135,7 @@ public class BankSystemCommandsRegistration {
                                             if(isMaster())
                                                 masterHandler().banksystem_setBankSystemAdminMode_user(player.getUUID(), toPlayer, true);
                                             else
-                                                source.sendFailure(Component.literal(MASTER_ONLY_MESSAGE));
+                                                source.sendFailure(Component.translatable(MASTER_ONLY_KEY));
 
                                             return Command.SINGLE_SUCCESS;
                                         })
@@ -149,7 +149,7 @@ public class BankSystemCommandsRegistration {
                             if(isMaster())
                                 masterHandler().banksystem_setBankSystemAdminMode(player.getUUID(), false);
                             else
-                                source.sendFailure(Component.literal(MASTER_ONLY_MESSAGE));
+                                source.sendFailure(Component.translatable(MASTER_ONLY_KEY));
 
                             return Command.SINGLE_SUCCESS;
                         })
@@ -161,7 +161,7 @@ public class BankSystemCommandsRegistration {
                                     if(isMaster())
                                         masterHandler().banksystem_setBankSystemAdminMode_user(player.getUUID(), toPlayer, false);
                                     else
-                                        source.sendFailure(Component.literal(MASTER_ONLY_MESSAGE));
+                                        source.sendFailure(Component.translatable(MASTER_ONLY_KEY));
                                     return Command.SINGLE_SUCCESS;
                                 })
                         )
@@ -810,11 +810,11 @@ public class BankSystemCommandsRegistration {
                                 String id = StringArgumentType.getString(ctx, "id");
                                 String err = BACKEND_INSTANCES.SHARE_SYMBOL_STORE.adminAdd(id);
                                 if (err != null) {
-                                    ctx.getSource().sendFailure(Component.literal("[symbols] " + err));
+                                    ctx.getSource().sendFailure(Component.literal("[BankSystem] " + err));
                                     return 0;
                                 }
                                 ctx.getSource().sendSuccess(() -> Component.literal(
-                                        "[symbols] Added symbol '" + id + "'."), true);
+                                        "[BankSystem] Added symbol '" + id + "'."), true);
                                 return Command.SINGLE_SUCCESS;
                             }))
                         )
@@ -834,11 +834,11 @@ public class BankSystemCommandsRegistration {
                                 String id = StringArgumentType.getString(ctx, "id");
                                 String err = BACKEND_INSTANCES.SHARE_SYMBOL_STORE.adminRemove(id);
                                 if (err != null) {
-                                    ctx.getSource().sendFailure(Component.literal("[symbols] " + err));
+                                    ctx.getSource().sendFailure(Component.literal("[BankSystem] " + err));
                                     return 0;
                                 }
                                 ctx.getSource().sendSuccess(() -> Component.literal(
-                                        "[symbols] Removed symbol '" + id + "'. Ordinals compacted."), true);
+                                        "[BankSystem] Removed symbol '" + id + "'. Ordinals compacted."), true);
                                 return Command.SINGLE_SUCCESS;
                             }))
                         )
@@ -849,7 +849,7 @@ public class BankSystemCommandsRegistration {
                             if (!isMasterSymbols(ctx.getSource())) return 0;
                             String result = BACKEND_INSTANCES.SHARE_SYMBOL_STORE.adminReload();
                             String msg = result != null ? result : "Reloaded — no changes.";
-                            ctx.getSource().sendSuccess(() -> Component.literal("[symbols] " + msg), true);
+                            ctx.getSource().sendSuccess(() -> Component.literal("[BankSystem] " + msg), true);
                             return Command.SINGLE_SUCCESS;
                         }))
                     )
@@ -859,11 +859,11 @@ public class BankSystemCommandsRegistration {
 
     private static boolean isMasterSymbols(CommandSourceStack src) {
         if (BACKEND_INSTANCES == null || BACKEND_INSTANCES.SHARE_SYMBOL_STORE == null) {
-            src.sendFailure(Component.literal("[symbols] Store not initialized."));
+            src.sendFailure(Component.literal("[BankSystem] Store not initialized."));
             return false;
         }
         if (BACKEND_INSTANCES.isSlaveServer) {
-            src.sendFailure(Component.literal("[symbols] Must run on the master server."));
+            src.sendFailure(Component.literal("[BankSystem] Must run on the master server."));
             return false;
         }
         return true;
@@ -949,7 +949,7 @@ public class BankSystemCommandsRegistration {
                     } else if (player.hasDisconnected()) {
                         ran.complete(false); // logged off while waiting for the master
                     } else if (!Boolean.TRUE.equals(isAdmin)) {
-                        source.sendFailure(Component.literal(ServerBankSystemCommandHandler.NO_ADMIN_MESSAGE));
+                        source.sendFailure(Component.translatable("message.banksystem.only_for_admins"));
                         ran.complete(false);
                     } else {
                         action.run();
