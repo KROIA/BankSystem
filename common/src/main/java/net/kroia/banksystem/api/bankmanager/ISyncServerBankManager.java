@@ -667,11 +667,19 @@ public interface ISyncServerBankManager {
 
     /**
      * The part of a slot's locked balance that BankSystem itself holds for good: the queued payments this account
-     * sent. Locks of other mods and the short locks of a running withdrawal (Bank Terminal, Download block,
-     * crafting) are not included. Master, server thread.
+     * sent. Not included, so a higher locked balance is not proof of a left over lock:
+     * <ul>
+     *     <li>locks of other mods,</li>
+     *     <li>the short locks of a running withdrawal (Bank Terminal, Download block, crafting), also of slaves,</li>
+     *     <li>an amount kept locked on purpose by a slave that can't reach the master right now: the master hears of it
+     *     when the connection is back. Don't release anything while a slave is disconnected.</li>
+     * </ul>
+     * Master, server thread.
      *
-     * @return the raw amount, or empty when it can't be told: no such account or slot, or the slot is bound to an
-     *         external currency that is suspended or unavailable
+     * @return the raw amount, or empty when it can't be told: no such account or slot; the slot is bound to an external
+     *         currency that is suspended or unavailable; or an amount of this item may be kept locked on purpose, because
+     *         items were handed out and the debit failed or is unknown (open TRANSFER_PARKED flag). That case ends when
+     *         an admin resets the item's reserved balance in the account screen
      * @since 2.4.0
      */
     java.util.OptionalLong getReservedByBankSystem(int accountNumber, ItemID itemID);
