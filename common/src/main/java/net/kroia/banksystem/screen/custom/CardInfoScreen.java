@@ -263,7 +263,8 @@ public class CardInfoScreen extends BankSystemGuiScreen {
     private static String formatDuration(long ms) {
         long s = Math.max(0, ms) / 1000;
         long d = s / 86400, h = s / 3600 % 24, m = s / 60 % 60, sec = s % 60;
-        return d > 0 ? String.format("%dd %02d:%02d:%02d", d, h, m, sec) : String.format("%02d:%02d:%02d", h, m, sec);
+        return d > 0 ? String.format(java.util.Locale.ROOT, "%dd %02d:%02d:%02d", d, h, m, sec)
+                : String.format(java.util.Locale.ROOT, "%02d:%02d:%02d", h, m, sec);
     }
 
     /** Remaining time of the period, counted from the server clock reading the data came with. */

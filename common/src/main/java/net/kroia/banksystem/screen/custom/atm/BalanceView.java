@@ -22,8 +22,14 @@ class BalanceView extends BankSystemGuiElement {
 
     private final int defaultTextColor;
 
-    BalanceView() {
+    private final String availableKey;
+    private final String sumKey;
+
+    /** The lang keys of the two texts, each with an {@code {amount}} placeholder: the two tabs word them differently. */
+    BalanceView(String availableKey, String sumKey) {
         super();
+        this.availableKey = availableKey;
+        this.sumKey = sumKey;
         coinItemView = new ItemView(BankSystemItems.MONEY.get().getDefaultInstance());
         balanceLabel = new Label();
         balanceLabel.setAlignment(Alignment.CENTER);
@@ -50,11 +56,11 @@ class BalanceView extends BankSystemGuiElement {
     }
 
     void updateBalance(long amount) {
-        balanceLabel.setText(BankSystemTextMessages.getATMAvailableTextMessage(amount));
+        balanceLabel.setText(BankSystemTextMessages.getATMText(availableKey, amount));
     }
 
     void updateSum(long amount) {
-        sumLabel.setText(BankSystemTextMessages.getATMSumTextMessage(amount));
+        sumLabel.setText(BankSystemTextMessages.getATMText(sumKey, amount));
     }
 
     void enableWarning(boolean enabled) {

@@ -6,6 +6,7 @@ import net.kroia.banksystem.screen.custom.CompanyManagementScreen;
 import net.kroia.banksystem.screen.custom.ShareLookEditor;
 import net.kroia.banksystem.screen.uiElements.AskPopupScreen;
 import net.kroia.banksystem.screen.uiElements.InfoPopupScreen;
+import net.kroia.banksystem.screen.uiElements.WrappedLabel;
 import net.kroia.modutilities.gui.elements.Button;
 import net.kroia.modutilities.gui.elements.Label;
 import net.kroia.modutilities.gui.elements.VerticalListView;
@@ -23,7 +24,7 @@ public class SharesTabBody extends TabBody {
 
     private static final String PREFIX = "gui." + BankSystemMod.MOD_ID + ".company_management_screen.";
 
-    private final Label introLabel;
+    private final WrappedLabel introLabel;
     private final Button editLayersButton;
     private final Label stamperHeader;
     private final Button refreshButton;
@@ -35,8 +36,7 @@ public class SharesTabBody extends TabBody {
         super(screen);
         this.editable = screen.canManageNow() || screen.isFounderNow();
 
-        introLabel = new Label(Component.translatable(PREFIX + "shares_intro").getString());
-        introLabel.setAlignment(Label.Alignment.LEFT);
+        introLabel = new WrappedLabel(Component.translatable(PREFIX + "shares_intro").getString());
 
         editLayersButton = new Button(
                 Component.translatable(PREFIX + "edit_layers").getString(),
@@ -144,8 +144,9 @@ public class SharesTabBody extends TabBody {
         int w = getWidth();
         int h = getHeight();
         int y = PADDING;
-        introLabel.setBounds(PADDING, y, w - 2 * PADDING, ROW_HEIGHT);
-        y += ROW_HEIGHT + ROW_SPACING;
+        int introH = Math.max(ROW_HEIGHT, introLabel.heightFor(w - 2 * PADDING));
+        introLabel.setBounds(PADDING, y, w - 2 * PADDING, introH);
+        y += introH + ROW_SPACING;
         int btnW = Math.min(200, w - 2 * PADDING);
         editLayersButton.setBounds(PADDING, y, btnW, ROW_HEIGHT);
         y += ROW_HEIGHT + SECTION_SPACING;

@@ -51,6 +51,7 @@ public final class DevBootstrap {
                 TestRegistry.register(new net.kroia.banksystem.testing.tests.ShopCounterGuiTests()); // BS-330 C6
                 TestRegistry.register(new net.kroia.banksystem.testing.tests.InterfaceSettingsGuiTests()); // BS-318
                 TestRegistry.register(new net.kroia.banksystem.testing.tests.BankDisplayDrawingGuiTests()); // BS-319
+                TestRegistry.register(new net.kroia.banksystem.testing.tests.UxScreensGuiTests()); // BS-389
                 TestRegistry.register(new net.kroia.banksystem.testing.tests.DisplayDrawingClientBenchmark()); // BS-319 (on demand)
                 // BS-288/BS-291: docs screenshots, on demand (--only banksystem/bs_docs_shots)
                 TestRegistry.register(new net.kroia.banksystem.testing.tests.DocsScreenshotSuite());

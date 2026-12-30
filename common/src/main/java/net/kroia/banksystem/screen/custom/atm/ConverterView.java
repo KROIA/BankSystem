@@ -37,11 +37,11 @@ import java.util.HashMap;
  *         {@link ConverterDepositPacket#sendPacket(HashMap)}. The server removes
  *         them and sums them into the per-player cache.</li>
  *     <li>Player picks a combination of denominations (rows use the same
- *         {@link MoneyElement} as the withdraw tab), then clicks <b>Withdraw</b> →
+ *         {@link MoneyElement} as the withdraw tab), then clicks <b>Convert</b> →
  *         {@link ConverterWithdrawPacket#sendPacket(HashMap)} dispenses the items and
  *         decrements the cache. Bank untouched.</li>
- *     <li>Alternatively, <b>Drop remainder</b> auto-splits the whole cache and drops
- *         it at the player, and <b>Deposit to bank</b> commits to the account
+ *     <li>Alternatively, <b>Drop the rest</b> auto-splits the whole cache and drops
+ *         it at the player, and <b>Put the rest into the bank</b> commits to the account
  *         currently chosen in the shared top selector via
  *         {@link ConverterCommitToBankPacket#sendPacket(int)}. Server enforces the
  *         DEPOSIT permission; a chat nudge fires when no account is selected.</li>
@@ -60,7 +60,7 @@ public class ConverterView extends BankSystemGuiElement {
     public static final String COMPONENT_STR_START = "gui." + BankSystemMod.MOD_ID + ".atm_screen.";
     public static final String INSUFFICIENT_BALANCE_KEY = COMPONENT_STR_START + "insufficient_balance";
     public static final String DEPOSIT_BUTTON_KEY = COMPONENT_STR_START + "converter_deposit_button";
-    public static final String WITHDRAW_BUTTON_KEY = COMPONENT_STR_START + "receive_button";
+    public static final String CONVERT_BUTTON_KEY = COMPONENT_STR_START + "converter_convert_button";
     public static final String DROP_REMAINDER_BUTTON_KEY = COMPONENT_STR_START + "converter_drop_remainder_button";
     public static final String DEPOSIT_TO_BANK_BUTTON_KEY = COMPONENT_STR_START + "converter_deposit_to_bank_button";
     public static final String NO_ACCOUNT_SELECTED_KEY = COMPONENT_STR_START + "no_account_selected";
@@ -126,7 +126,8 @@ public class ConverterView extends BankSystemGuiElement {
         moneyListView = new VerticalListView();
         moneyListView.setLayout(layout);
 
-        balanceView = new BalanceView();
+        balanceView = new BalanceView(COMPONENT_STR_START + "converter_available_text",
+                COMPONENT_STR_START + "converter_sum_text");
         balanceView.setHeight(20);
 
         for (ItemStack moneyItem : BankSystemItems.getMoneyItems()) {
@@ -137,7 +138,7 @@ public class ConverterView extends BankSystemGuiElement {
 
         depositMoneyButton = new Button(Component.translatable(DEPOSIT_BUTTON_KEY).getString(), this::onDepositMoneyPressed);
         depositMoneyButton.setHeight(20);
-        withdrawButton = new Button(Component.translatable(WITHDRAW_BUTTON_KEY).getString(), this::onWithdrawPressed);
+        withdrawButton = new Button(Component.translatable(CONVERT_BUTTON_KEY).getString(), this::onWithdrawPressed);
         withdrawButton.setHeight(20);
         dropRemainderButton = new Button(Component.translatable(DROP_REMAINDER_BUTTON_KEY).getString(), this::onDropRemainderPressed);
         dropRemainderButton.setHeight(20);
@@ -339,7 +340,7 @@ public class ConverterView extends BankSystemGuiElement {
         if (sum <= 0 || sum > cache) {
             Player player = Minecraft.getInstance().player;
             if (player != null && sum > cache) {
-                String text = BankSystemTextMessages.getATMNotEnoughBalance(sum);
+                String text = BankSystemTextMessages.getATMText(COMPONENT_STR_START + "converter_not_enough", sum);
                 net.kroia.modutilities.PlayerCompat.sendMessage(player, Component.translatable(text), false);
             }
             return;

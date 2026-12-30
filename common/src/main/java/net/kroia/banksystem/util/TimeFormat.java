@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 
 /**
  * Spec A.4 / A.7 (v2.1.0) — human-readable durations from game ticks and
@@ -12,7 +13,11 @@ import java.time.format.DateTimeFormatter;
 public final class TimeFormat {
 
     private static final DateTimeFormatter TIMESTAMP_FORMAT =
-            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT);
+    private static final DateTimeFormatter SECONDS_FORMAT =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT);
+    private static final DateTimeFormatter AXIS_DAY = DateTimeFormatter.ofPattern("dd.MM.", Locale.ROOT);
+    private static final DateTimeFormatter AXIS_TIME = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT);
 
     private TimeFormat() {}
 
@@ -33,11 +38,40 @@ public final class TimeFormat {
         return seconds + "s";
     }
 
-    /** Format epoch millis as {@code yyyy-MM-dd HH:mm:ss} in the local time zone. */
+    /** Lists and labels: {@code yyyy-MM-dd HH:mm} in the local time zone. */
     public static String formatTimestamp(long epochMillis) {
+        return format(TIMESTAMP_FORMAT, epochMillis);
+    }
+
+    /** Audit list and exports only: {@code yyyy-MM-dd HH:mm:ss} in the local time zone. */
+    public static String formatTimestampSeconds(long epochMillis) {
+        return format(SECONDS_FORMAT, epochMillis);
+    }
+
+    /**
+     * One chart axis tick, numbers only: {@code HH:mm}, with a {@code dd.MM.} line above it when the day differs from
+     * the previous tick.
+     *
+     * @param previousMillis the tick left of this one, {@link Long#MIN_VALUE} for the first
+     * @param oneDay         the whole axis lies inside one day: the time alone
+     */
+    public static String[] axisLabels(long epochMillis, long previousMillis, boolean oneDay) {
+        String time = format(AXIS_TIME, epochMillis);
+        String day = format(AXIS_DAY, epochMillis);
+        if (oneDay || previousMillis != Long.MIN_VALUE && day.equals(format(AXIS_DAY, previousMillis)))
+            return new String[]{time};
+        return new String[]{day, time};
+    }
+
+    /** Whether both instants fall on the same local day. */
+    public static boolean sameDay(long a, long b) {
+        ZoneId zone = ZoneId.systemDefault();
+        return Instant.ofEpochMilli(a).atZone(zone).toLocalDate().equals(Instant.ofEpochMilli(b).atZone(zone).toLocalDate());
+    }
+
+    private static String format(DateTimeFormatter format, long epochMillis) {
         try {
-            return TIMESTAMP_FORMAT.format(
-                    LocalDateTime.ofInstant(Instant.ofEpochMilli(epochMillis), ZoneId.systemDefault()));
+            return format.format(LocalDateTime.ofInstant(Instant.ofEpochMilli(epochMillis), ZoneId.systemDefault()));
         } catch (Exception e) {
             return String.valueOf(epochMillis);
         }

@@ -697,22 +697,11 @@ public class BankSystemTextMessages {
     }
 
 
-    private static final Component ATM_SUM_TEXT = Component.translatable(ATMScreen.COMPONENT_STR_START + "sum_text");
-    public static String getATMSumTextMessage(long sum)
+    /** An ATM text with its {@code {amount}} placeholder filled. */
+    public static String getATMText(String key, long amount)
     {
-        String msg = ATM_SUM_TEXT.getString();
-        String normalized = ServerBank.getFormattedAmountStatic(sum);
-        msg = replaceVariable(msg, Variables.AMOUNT, normalized);
-        return msg;
-    }
-
-    private static final Component ATM_AVAILABLE_TEXT = Component.translatable(ATMScreen.COMPONENT_STR_START + "available_text");
-    public static String getATMAvailableTextMessage(long sum)
-    {
-        String msg = ATM_AVAILABLE_TEXT.getString();
-        String normalized = ServerBank.getFormattedAmountStatic(sum);
-        msg = replaceVariable(msg, Variables.AMOUNT, normalized);
-        return msg;
+        return replaceVariable(Component.translatable(key).getString(), Variables.AMOUNT,
+                ServerBank.getFormattedAmountStatic(amount));
     }
 
     private static final Component ATM_NOT_ENOUGH_BALANCE_TEXT = Component.translatable(ATMScreen.COMPONENT_STR_START + "not_enough_money_in_bank");

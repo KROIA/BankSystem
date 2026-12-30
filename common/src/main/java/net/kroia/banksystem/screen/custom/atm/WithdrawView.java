@@ -66,7 +66,7 @@ public class WithdrawView extends BankSystemGuiElement {
         moneyListView = new VerticalListView();
         moneyListView.setLayout(layout);
 
-        balanceView = new BalanceView();
+        balanceView = new BalanceView(COMPONENT_STR_START + "available_text", COMPONENT_STR_START + "sum_text");
         balanceView.setHeight(20);
 
         ArrayList<ItemStack> moneyItems = BankSystemItems.getMoneyItems();

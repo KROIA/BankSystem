@@ -2882,15 +2882,18 @@ public final class AsyncCompanyManager {
     private static CompletableFuture<OutputData> handleGetCompanyStats(GetCompanyStatsInput in, IServerBankManager bm, Company company) {
         long nowMs = System.currentTimeMillis();
         long fromMs = switch (in.timeframeIndex) {
-            case 0  -> nowMs - 86_400_000L;
-            case 1  -> nowMs - 7L * 86_400_000L;
-            case 2  -> nowMs - 30L * 86_400_000L;
-            case 3  -> nowMs - 90L * 86_400_000L;
+            case 0  -> nowMs - 3_600_000L;
+            case 1  -> nowMs - 86_400_000L;
+            case 2  -> nowMs - 7L * 86_400_000L;
+            case 3  -> nowMs - 30L * 86_400_000L;
             default -> 0L;
         };
-        long bucketMs = in.timeframeIndex == 0 ? 3_600_000L
-                : in.timeframeIndex <= 2      ? 86_400_000L
-                : 7L * 86_400_000L;
+        long bucketMs = switch (in.timeframeIndex) {
+            case 0  -> 300_000L;
+            case 1  -> 3_600_000L;
+            case 2, 3 -> 86_400_000L;
+            default -> 7L * 86_400_000L;
+        };
 
         // Current balance — use company currency (default: money).
         long currentBalance = 0L;

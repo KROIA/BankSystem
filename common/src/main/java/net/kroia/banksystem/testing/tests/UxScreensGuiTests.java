@@ -1,0 +1,94 @@
+package net.kroia.banksystem.testing.tests;
+
+import net.kroia.banksystem.screen.custom.ATMScreen;
+import net.kroia.banksystem.screen.custom.AuditScreen;
+import net.kroia.banksystem.screen.uiElements.tabbody.StatisticsTabBody;
+import net.kroia.banksystem.testing.BankSystemTestCategories;
+import net.kroia.modutilities.gui.elements.Button;
+import net.kroia.testkit.TestCategory;
+import net.kroia.testkit.TestResult;
+import net.kroia.testkit.TestSuite;
+import net.kroia.testkit.gui.Gui;
+import net.minecraft.network.chat.Component;
+
+import java.util.List;
+
+/** BS-389: the ATM's tab bar and Convert words, the audit page arrows, the statistics bar sections. Client only. */
+public class UxScreensGuiTests extends TestSuite {
+
+    private static final String ATM = "gui.banksystem.atm_screen.";
+
+    @Override
+    public TestCategory getCategory() {
+        return BankSystemTestCategories.GUI;
+    }
+
+    @Override
+    public Side side() {
+        return Side.CLIENT;
+    }
+
+    @Override
+    public void registerTests() {
+        addTest("atm_tabs_and_convert_words", this::atmTabs);
+        addTest("audit_arrows_greyed_out", this::auditArrows);
+        addTest("statistics_bar_sections", this::barSections);
+    }
+
+    @Override
+    public void teardown() {
+        if (Gui.screen() instanceof ATMScreen || Gui.screen() instanceof AuditScreen) Gui.close();
+    }
+
+    private static String text(String key, Object... args) {
+        return Gui.onClient(() -> Component.translatable(key, args).getString());
+    }
+
+    private static int shown(String text) {
+        // labels only: a button has its text too, and holds a label with it
+        return Gui.findAll(n -> n.visible() && n.handle() instanceof net.kroia.modutilities.gui.elements.Label && text.equals(n.text())).size();
+    }
+
+    private TestResult atmTabs() {
+        Gui.onClient(ATMScreen::openScreen);
+        Gui.waitForScreen(ATMScreen.class, 100);
+        Gui.waitTicks(10);
+        String convert = text(ATM + "tab_convert"), receive = text(ATM + "receive_button");
+        if (shown(receive) != 1) return fail("Withdraw tab is not selected on open");
+        Gui.click(convert); // the tab title: the only "Convert" while the Withdraw tab is selected
+        Gui.waitTicks(10);
+        String machine = text(ATM + "converter_available_text").replace("{amount}", "");
+        boolean words = shown(text(ATM + "converter_convert_button")) >= 1
+                && shown(text(ATM + "converter_drop_remainder_button")) == 1
+                && shown(text(ATM + "converter_deposit_to_bank_button")) == 1
+                && !Gui.findAll(n -> n.visible() && n.text() != null && n.text().startsWith(machine)).isEmpty();
+        if (!words) return fail("Convert tab words missing");
+        if (shown(receive) != 0) return fail("Withdraw button still shown on the Convert tab");
+        Gui.click(text(ATM + "tab_withdraw"));
+        Gui.waitTicks(10);
+        return assertTrue("back on the Withdraw tab", shown(receive) == 1);
+    }
+
+    private TestResult auditArrows() {
+        Gui.onClient(() -> AuditScreen.openScreen(Integer.MAX_VALUE)); // no such account: one empty page
+        Gui.waitForScreen(AuditScreen.class, 100);
+        Gui.waitTicks(20);
+        for (String key : List.of("prev", "next")) {
+            String arrow = text("gui.banksystem.audit_screen." + key);
+            var nodes = Gui.findAll(n -> n.visible() && n.handle() instanceof Button && arrow.equals(n.text()));
+            if (nodes.size() != 1) return fail(key + " arrow not shown");
+            if (Gui.onClient(() -> ((Button) nodes.get(0).handle()).isInteractive()))
+                return fail(key + " arrow not greyed out on the only page");
+        }
+        return assertTrue("page number", shown(text("gui.banksystem.audit_screen.page", 1)) == 1);
+    }
+
+    private TestResult barSections() {
+        // chart height 60: earnings above row 30, spendings below it
+        int[] earn = StatisticsTabBody.barSection(50, 100, 60, true);
+        int[] spend = StatisticsTabBody.barSection(100, 100, 60, false);
+        int[] none = StatisticsTabBody.barSection(0, 100, 60, true);
+        String got = earn[0] + "-" + earn[1] + " " + spend[0] + "-" + spend[1] + " " + (none[1] - none[0]);
+        return assertEquals("sections", "15-30 30-59 0", got);
+    }
+}

@@ -2,6 +2,7 @@ package net.kroia.banksystem.screen.custom;
 
 import net.kroia.banksystem.BankSystemMod;
 import net.kroia.banksystem.BankSystemModSettings;
+import net.kroia.banksystem.api.ledger.LedgerActor;
 import net.kroia.banksystem.api.ledger.LedgerType;
 import net.kroia.banksystem.minecraft.item.custom.money.MoneyItem;
 import net.kroia.banksystem.networking.BankSystemNetworking;
@@ -43,12 +44,18 @@ public class AuditScreen extends BankSystemGuiScreen {
     private static final Component ALL_TYPES = Component.translatable(PREFIX + "all_types");
     private static final Component PREV = Component.translatable(PREFIX + "prev");
     private static final Component NEXT = Component.translatable(PREFIX + "next");
+    private static final Component PREV_TIP = Component.translatable(PREFIX + "prev_tooltip");
+    private static final Component NEXT_TIP = Component.translatable(PREFIX + "next_tooltip");
+    private static final Component NO_PREV_TIP = Component.translatable(PREFIX + "no_prev_tooltip");
+    private static final Component NO_NEXT_TIP = Component.translatable(PREFIX + "no_next_tooltip");
     private static final Component DENIED = Component.translatable(PREFIX + "denied");
     private static final Component EMPTY = Component.translatable(PREFIX + "empty");
     private static final Component EXPORT = Component.translatable(PREFIX + "export");
     private static final Component COULD_NOT_LOAD = Component.translatable("gui.banksystem.request.could_not_load");
-    private static final String[] RANGE_KEYS = {"range_1h", "range_24h", "range_7d", "range_all"};
-    private static final long[] RANGE_MS = {3_600_000L, 86_400_000L, 7 * 86_400_000L, 0L};
+    /** Same set and writing as the chart range buttons. */
+    private static final String RANGE_PREFIX = "gui." + BankSystemMod.MOD_ID + ".balance_history.timescale.";
+    private static final String[] RANGE_KEYS = {"1h", "24h", "7d", "30d", "all"};
+    private static final long[] RANGE_MS = {3_600_000L, 86_400_000L, 7 * 86_400_000L, 30 * 86_400_000L, 0L};
     static final int PAGE_SIZE = 100;
     /** Issue #166: the export fetches every page of the filter, up to this many rows. */
     static final int MAX_EXPORT_ROWS = 10_000;
@@ -71,7 +78,7 @@ public class AuditScreen extends BankSystemGuiScreen {
 
     private final int accountNumber;
     private int typeCode = -1;
-    private int rangeIndex = 3;
+    private int rangeIndex = 4;
     private int page = 0;
     private boolean hasMore = false;
     private int generation = 0;
@@ -106,17 +113,19 @@ public class AuditScreen extends BankSystemGuiScreen {
             reload(0);
         }));
         typeMenu.addOption(ALL_TYPES.getString());
-        for (LedgerType t : LedgerType.values()) typeMenu.addOption(t.name());
+        for (LedgerType t : LedgerType.values()) typeMenu.addOption(typeName(t));
         typeMenu.setMaxExpandedHeight(200);
 
-        rangeMenu = new DropDownMenu(Component.translatable(PREFIX + RANGE_KEYS[rangeIndex]).getString(), (i, el) -> runLater(() -> {
+        rangeMenu = new DropDownMenu(Component.translatable(RANGE_PREFIX + RANGE_KEYS[rangeIndex]).getString(), (i, el) -> runLater(() -> {
             rangeIndex = i;
             reload(0);
         }));
-        for (String k : RANGE_KEYS) rangeMenu.addOption(Component.translatable(PREFIX + k).getString());
+        for (String k : RANGE_KEYS) rangeMenu.addOption(Component.translatable(RANGE_PREFIX + k).getString());
 
         prevButton = new Button(PREV.getString(), () -> reload(page - 1));
         nextButton = new Button(NEXT.getString(), () -> reload(page + 1));
+        prevButton.setHoverTooltipSupplier(() -> (prevButton.isInteractive() ? PREV_TIP : NO_PREV_TIP).getString());
+        nextButton.setHoverTooltipSupplier(() -> (nextButton.isInteractive() ? NEXT_TIP : NO_NEXT_TIP).getString());
         // Task #116: the account's balance history with its suspicion flags as markers
         historyButton = new Button(Component.translatable(PREFIX + "history").getString(), () ->
                 net.kroia.modutilities.gui.client.ClientCompat.setScreen(new BalanceHistoryScreen(this, accountNumber, true)));
@@ -162,23 +171,23 @@ public class AuditScreen extends BankSystemGuiScreen {
         page = newPage;
         int gen = ++generation;
         since = RANGE_MS[rangeIndex] == 0 ? 0 : System.currentTimeMillis() - RANGE_MS[rangeIndex];
-        prevButton.setEnabled(false);
-        nextButton.setEnabled(false);
+        prevButton.setInteractive(false);
+        nextButton.setInteractive(false);
+        pageLabel.setText(pageText(page)); // the server sends no total, only whether there is more
         BankSystemNetworking.AUDIT_PAGE_REQUEST.sendRequestToServer(
                         new AuditPageRequest.Query(accountNumber, typeCode, since, page * PAGE_SIZE, PAGE_SIZE))
                 .whenComplete((p, ex) -> runLater(() -> {
                     if (gen != generation) return; // a newer filter/page is loading
                     listView.removeChilds();
-                    pageLabel.setText(String.valueOf(page + 1));
                     if (ex != null || p == null) { // Issue #95: no answer; keep the old paging so the user can retry
-                        prevButton.setEnabled(page > 0);
-                        nextButton.setEnabled(hasMore);
+                        prevButton.setInteractive(page > 0);
+                        nextButton.setInteractive(hasMore);
                         listView.addChild(textRow(COULD_NOT_LOAD.getString()));
                         return;
                     }
                     hasMore = p.hasMore();
-                    prevButton.setEnabled(page > 0);
-                    nextButton.setEnabled(hasMore);
+                    prevButton.setInteractive(page > 0);
+                    nextButton.setInteractive(hasMore);
                     if (p.denied()) listView.addChild(textRow(DENIED.getString()));
                     else if (p.rows().isEmpty()) listView.addChild(textRow(EMPTY.getString()));
                     else for (AuditPageRequest.Row r : p.rows()) listView.addChild(new RowElement(r));
@@ -213,7 +222,7 @@ public class AuditScreen extends BankSystemGuiScreen {
                     return;
                 }
                 List<String[]> lines = new ArrayList<>(rows.size());
-                for (AuditPageRequest.Row r : rows.values()) lines.add(cells(r));
+                for (AuditPageRequest.Row r : rows.values()) lines.add(cells(r, false));
                 String csv = AuditExport.csv(headerTexts(), lines);
                 String done = Component.translatable(PREFIX + (rows.size() >= MAX_EXPORT_ROWS ? "export_truncated" : "export_saved"),
                         rows.size(), path.toString()).getString();
@@ -263,12 +272,29 @@ public class AuditScreen extends BankSystemGuiScreen {
         return h;
     }
 
-    /** One row's cell texts, in {@link #COL_KEYS} order. */
-    private static String[] cells(AuditPageRequest.Row r) {
+    /** One row's cell texts, in {@link #COL_KEYS} order; {@code readable} = for the screen, false = internal codes (export). */
+    private static String[] cells(AuditPageRequest.Row r, boolean readable) {
         LedgerType type = LedgerType.fromCode(r.typeCode());
-        return new String[]{TimeFormat.formatTimestamp(r.time()), type.name(), itemName(r.itemId()),
-                formatAmount(type, r.itemId(), r.amount()), r.otherAccount() == null ? "" : "#" + r.otherAccount(),
-                r.actor(), r.note() == null ? "" : r.note(), r.ref() == null ? "" : r.ref()};
+        return new String[]{TimeFormat.formatTimestampSeconds(r.time()), readable ? typeName(type) : type.name(),
+                itemName(r.itemId()), formatAmount(type, r.itemId(), r.amount()),
+                r.otherAccount() == null ? "" : "#" + r.otherAccount(), readable ? actorName(r.actor()) : r.actor(),
+                r.note() == null ? "" : r.note(), r.ref() == null ? "" : r.ref()};
+    }
+
+    private static String typeName(LedgerType type) {
+        return Component.translatable(type.translationKey()).getString();
+    }
+
+    /** A row without an actor name carries the source code ("SYSTEM"); that one is translated. */
+    private static String actorName(String actor) {
+        for (LedgerActor.Source s : LedgerActor.Source.values())
+            if (s.name().equals(actor))
+                return Component.translatable(PREFIX + "actor." + actor.toLowerCase(java.util.Locale.ROOT)).getString();
+        return actor;
+    }
+
+    private static String pageText(int page) {
+        return Component.translatable(PREFIX + "page", page + 1).getString();
     }
 
     /**
@@ -320,7 +346,7 @@ public class AuditScreen extends BankSystemGuiScreen {
 
         RowElement(AuditPageRequest.Row r) {
             setHeight(12);
-            text = cells(r);
+            text = cells(r, true);
             cells = new Label[text.length];
             for (int i = 0; i < text.length; i++) {
                 cells[i] = new Label(text[i]);
@@ -362,9 +388,9 @@ public class AuditScreen extends BankSystemGuiScreen {
         x += w / 4 + s;
         rangeMenu.setBounds(x, p, w / 6, h);
         x += w / 6 + s;
-        prevButton.setBounds(x, p, 30, h);
-        pageLabel.setBounds(x + 30 + s, p, 30, h);
-        nextButton.setBounds(x + 60 + 2 * s, p, 30, h);
+        prevButton.setBounds(x, p, 20, h);
+        pageLabel.setBounds(x + 20 + s, p, 50, h);
+        nextButton.setBounds(x + 70 + 2 * s, p, 20, h);
         historyButton.setBounds(x + 90 + 3 * s, p, 60, h);
         exportButton.setBounds(x + 150 + 4 * s, p, 60, h);
         int y = p + h + s;
@@ -373,8 +399,8 @@ public class AuditScreen extends BankSystemGuiScreen {
         Label m = headerCells[0];
         String widestType = "";
         for (LedgerType t : LedgerType.values())
-            if (m.getTextWidth(t.name()) > m.getTextWidth(widestType)) widestType = t.name();
-        String[] samples = {TimeFormat.formatTimestamp(System.currentTimeMillis()), widestType, "", "",
+            if (m.getTextWidth(typeName(t)) > m.getTextWidth(widestType)) widestType = typeName(t);
+        String[] samples = {TimeFormat.formatTimestampSeconds(System.currentTimeMillis()), widestType, "", "",
                 SAMPLE_ACCOUNT, "", "", ""};
         String[] header = headerTexts();
         int[] fixed = new int[COL_KEYS.length];

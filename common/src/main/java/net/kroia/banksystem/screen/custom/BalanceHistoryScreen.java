@@ -173,11 +173,10 @@ public class BalanceHistoryScreen extends BankSystemGuiScreen {
                 .sendRequestToServer(isServerWide() ? 0 : accountNumber)
                 .thenAccept(r -> Minecraft.getInstance().execute(() -> {
                     if (r == null || r.denied()) return;
-                    java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm");
                     List<BalanceHistoryChart.Marker> list = new ArrayList<>();
                     for (var m : r.markers())
                         list.add(new BalanceHistoryChart.Marker(m.time(),
-                                m.typeName() + "\n" + fmt.format(new Date(m.time()))
+                                m.typeName() + "\n" + net.kroia.banksystem.util.TimeFormat.formatTimestamp(m.time())
                                         + (m.details() == null || m.details().isBlank() ? "" : "\n" + m.details())));
                     chart.setMarkers(list);
                 }));
