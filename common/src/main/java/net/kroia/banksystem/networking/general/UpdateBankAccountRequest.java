@@ -222,6 +222,9 @@ public class UpdateBankAccountRequest extends BankSystemGenericRequest<UpdateBan
                             TransactionLedger.logBank(bank, LedgerType.ADMIN_UNLOCK, locked, adminActor, "unlocked " + locked);
                             warnParkedTransfers(sender, input.accountNumber);
                         }
+                        if (bank.getLockedBalance() == 0) // SM-542: after the warning, which lists the open flags
+                            TransactionLedger.withActor(adminActor, () -> net.kroia.banksystem.banking.ledger.KeptReserves.settle(input.accountNumber,
+                                    data.itemID, account.getAllBanks().values().stream().allMatch(b -> b.getLockedBalance() == 0)));
                     }
                     if (data.setBalance && shareCompany != null) {
                         // BS-234: a share balance can only go down (to no less than the locked part)
@@ -484,7 +487,7 @@ public class UpdateBankAccountRequest extends BankSystemGenericRequest<UpdateBan
     /**
      * BS-267: after an admin reset a locked balance, warns that admin (wherever they are online) when the account has
      * open (unacknowledged) TRANSFER_PARKED flags: the freed lock may have been a parked transfer's. The reset is not
-     * blocked. Source: the master's SuspicionFlag table (per account; the flag has no item column).
+     * blocked. Source: the master's SuspicionFlag table (per account).
      */
     private static void warnParkedTransfers(UUID admin, int accountNumber) {
         var flags = BACKEND_INSTANCES.SUSPICION_FLAG_MANAGER;
