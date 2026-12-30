@@ -697,22 +697,6 @@ public class BankSystemTextMessages {
     }
 
 
-    /** An ATM text with its {@code {amount}} placeholder filled. */
-    public static String getATMText(String key, long amount)
-    {
-        return replaceVariable(Component.translatable(key).getString(), Variables.AMOUNT,
-                ServerBank.getFormattedAmountStatic(amount));
-    }
-
-    private static final Component ATM_NOT_ENOUGH_BALANCE_TEXT = Component.translatable(ATMScreen.COMPONENT_STR_START + "not_enough_money_in_bank");
-    public static String getATMNotEnoughBalance(long sum)
-    {
-        String msg = ATM_NOT_ENOUGH_BALANCE_TEXT.getString();
-        String normalized = ServerBank.getFormattedAmountStatic(sum);
-        msg = replaceVariable(msg, Variables.AMOUNT, normalized);
-        return msg;
-    }
-
 
 
     //--------------------------------------------------------------------------------------------------------

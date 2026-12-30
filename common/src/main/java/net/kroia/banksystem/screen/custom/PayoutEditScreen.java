@@ -278,7 +278,6 @@ public class PayoutEditScreen extends BankSystemGuiScreen {
         pickTargetButton.setEnabled(canManage);
         pickTargetButton.setHoverTooltipSupplier(
                 Component.translatable(PREFIX + "pick_target_tooltip")::getString);
-        pickTargetButton.setHoverTooltipMousePositionAlignment(GuiElement.Alignment.LEFT);
 
         historyLabel = new Label(HISTORY.getString());
         totalPaidLabel = new Label(Component.translatable(TOTAL_PAID_KEY, "0.00").getString());

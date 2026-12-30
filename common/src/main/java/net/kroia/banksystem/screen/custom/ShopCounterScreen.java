@@ -434,15 +434,15 @@ public class ShopCounterScreen extends BankSystemGuiScreen {
 
     private void layoutConfig(int x, int y, int iw, int bottom) {
         // labels beside their value, in one column
-        int labelW = Math.min(iw / 2, Math.max(closeButton.getTextWidth(accountLabel.getText()),
-                closeButton.getTextWidth(itemLabel.getText())) + 4);
+        int labelW = Math.min(iw / 2, closeButton.getTextWidth(accountLabel.getText()) + 4);
         int vx = x + labelW + SP, vw = iw - labelW - SP;
         accountLabel.setBounds(x, y, labelW, ROW);
         accountButton.setBounds(vx, y, vw, ROW);
         y += ROW + SP;
-        itemLabel.setBounds(x, y, labelW, 16);
-        itemIcon.setBounds(vx, y, 16, 16);
-        itemNameLabel.setBounds(vx + 18, y, vw - 18, 16);
+        itemLabel.setBounds(x, y, iw, LABEL_H); // above: item names need the whole row
+        y += LABEL_H;
+        itemIcon.setBounds(x, y, 16, 16);
+        itemNameLabel.setBounds(x + 18, y, iw - 18, 16);
         y += 16 + 2;
         int half = (iw - SP) / 2;
         itemChooseButton.setBounds(x, y, half, ROW);

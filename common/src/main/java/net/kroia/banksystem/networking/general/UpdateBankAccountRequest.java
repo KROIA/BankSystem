@@ -519,12 +519,13 @@ public class UpdateBankAccountRequest extends BankSystemGenericRequest<UpdateBan
         if (senderUUID == null) {
             return;
         }
-        for (ServerPlayer player : ServerPlayerUtilities.getOnlinePlayers()) {
-            if (player.getUUID().equals(senderUUID)) {
-                player.sendSystemMessage(Component.translatable(translationKey));
-                return;
-            }
+        ServerPlayer player = ServerPlayerUtilities.getOnlinePlayer(senderUUID);
+        if (player == null) { // on a slave
+            ClientConsoleMessagePacket.sendRefusalFromMaster(senderUUID, Component.translatable(translationKey).getString());
+            return;
         }
+        player.sendSystemMessage(Component.translatable(translationKey));
+        net.kroia.modutilities.gui.ScreenNotice.send(player, Component.translatable(translationKey));
     }
 
     @Override

@@ -225,13 +225,8 @@ public class ConverterCommitToBankPacket extends BankSystemNetworkPacket {
      */
     public static CompletableFuture<Boolean> notifyRefused(UUID playerUUID, long refund) {
         return MultiServerUtils.notifyIfUntrustedSlave(playerUUID).thenApply(untrusted -> {
-            if (!untrusted) {
-                String line = "Converter deposit to bank refused by master; " + refund + " cents returned to converter cache.";
-                ServerPlayerUtilities.printToClientConsole(playerUUID, line);
-                net.minecraft.server.level.ServerPlayer online = ServerPlayerUtilities.getOnlinePlayer(playerUUID);
-                if (online != null) // the chat is hidden behind the open ATM
-                    net.kroia.modutilities.gui.ScreenNotice.send(online, net.minecraft.network.chat.Component.literal(line));
-            }
+            if (!untrusted)
+                MultiServerUtils.refuse(playerUUID, "Converter deposit to bank refused by master; " + refund + " cents returned to converter cache.");
             return untrusted;
         });
     }

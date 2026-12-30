@@ -186,27 +186,23 @@ public class WorkersTabBody extends TabBody {
 
     private void onAddUser() {
         if (!canManage) return;
-        BankSystemGuiScreen.switchScreen(new PlayerPickerPopup(screen, this::addWorker));
+        BankSystemGuiScreen.switchScreen(PlayerPickerPopup.forUsers(screen,
+                u -> !userWidgets.containsKey(u.userUUID()), this::addWorker));
     }
 
-    private void addWorker(String name) {
-        screen.clientBankManager().getBankManagerDataAsync().thenAccept(data -> onClientThread(() -> {
-            if (data == null) return;
-            UserData user = data.userMapData().userMap().values().stream()
-                    .filter(u -> u.userName().equals(name)).findFirst().orElse(null);
-            if (user == null || userWidgets.containsKey(user.userUUID())) return;
-            BankUserData bud = new BankUserData(user.userUUID(), user.userName(), BankPermission.DEPOSIT.getValue());
-            BankUserWidget widget = new BankUserWidget(bud, this::scheduleRemove, canManage, screen);
-            widget.setOnPermissionChanged(this::save);
-            userWidgets.put(user.userUUID(), widget);
-            userList.addChild(widget);
-            var info = screen.info();
-            List<String> founders = (info != null && info.founderNames() != null)
-                    ? info.founderNames() : List.of();
-            refreshRemoveButtonStates(founders);
-            layoutChangedInternal();
-            save();
-        }));
+    private void addWorker(UserData user) {
+        if (userWidgets.containsKey(user.userUUID())) return;
+        BankUserData bud = new BankUserData(user.userUUID(), user.userName(), BankPermission.DEPOSIT.getValue());
+        BankUserWidget widget = new BankUserWidget(bud, this::scheduleRemove, canManage, screen);
+        widget.setOnPermissionChanged(this::save);
+        userWidgets.put(user.userUUID(), widget);
+        userList.addChild(widget);
+        var info = screen.info();
+        List<String> founders = (info != null && info.founderNames() != null)
+                ? info.founderNames() : List.of();
+        refreshRemoveButtonStates(founders);
+        layoutChangedInternal();
+        save();
     }
 
     /** Pushes the current worker roster + permissions to the server. Fired by every edit. */

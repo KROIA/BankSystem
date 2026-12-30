@@ -27,7 +27,6 @@ public class CompanySelectionButton extends Button {
             // Alignment.TOP + positive mouse offset renders it BELOW the cursor,
             // centered horizontally on the mouse X.
             setHoverTooltipSupplier(() -> description);
-            setHoverTooltipMousePositionAlignment(GuiElement.Alignment.TOP);
         }
     }
 }

@@ -1016,7 +1016,7 @@ public class BankTerminalBlockEntity  extends BlockEntity implements MenuProvide
                 for (ItemStack rejected : rejectedDeposits)
                     rejectedNames.add(rejected.getHoverName().getString());
                 for (String itemName : rejectedNames)
-                    ServerPlayerUtilities.printToClientConsole(playerID,
+                    net.kroia.banksystem.util.MultiServerUtils.refuse(playerID,
                             BankSystemTextMessages.getDepositRejectedItemConditionMessage(itemName));
             }
             // Master-unknown items must never be silent either: tell the player, per attempt,
@@ -1028,7 +1028,7 @@ public class BankTerminalBlockEntity  extends BlockEntity implements MenuProvide
                 for (ItemStack unresolvable : unresolvableDeposits)
                     unresolvableNames.add(unresolvable.getHoverName().getString());
                 for (String itemName : unresolvableNames)
-                    ServerPlayerUtilities.printToClientConsole(playerID,
+                    net.kroia.banksystem.util.MultiServerUtils.refuse(playerID,
                             BankSystemTextMessages.getDepositItemUnknownOnMasterMessage(itemName));
             }
             CompletableFuture<IAsyncBankAccount> bankAccountFuture = bankManager.getBankAccountAsync(accountNr);
@@ -1037,7 +1037,7 @@ public class BankTerminalBlockEntity  extends BlockEntity implements MenuProvide
                     CompletableFuture<User> userFuture = bankManager.getUserByUUIDAsync(playerID);
                     userFuture.thenAccept(user -> {
                         String userName = user != null ? user.getName() : "Unknown User";
-                        ServerPlayerUtilities.printToClientConsole(playerID, BankSystemTextMessages.getBankAccountNotFoundMessage(userName));
+                        net.kroia.banksystem.util.MultiServerUtils.refuse(playerID, BankSystemTextMessages.getBankAccountNotFoundMessage(userName));
                     });
                     return;
                 }
@@ -1048,7 +1048,7 @@ public class BankTerminalBlockEntity  extends BlockEntity implements MenuProvide
                         MultiServerUtils.notifyIfUntrustedSlave(playerID).thenAccept(untrusted -> {
                             if (untrusted) return;
                             bankAccount.getAccountNameAsync().thenAccept(accountName ->
-                                    ServerPlayerUtilities.printToClientConsole(playerID, BankSystemTextMessages.getNoBankPermissionMessage(accountName, BankPermission.DEPOSIT)));
+                                    net.kroia.banksystem.util.MultiServerUtils.refuse(playerID, BankSystemTextMessages.getNoBankPermissionMessage(accountName, BankPermission.DEPOSIT)));
                         });
                         return;
                     }
@@ -1087,14 +1087,14 @@ public class BankTerminalBlockEntity  extends BlockEntity implements MenuProvide
                             try {
                                 Math.multiplyExact(amount, variantBaseUnits);
                             } catch (ArithmeticException overflow) {
-                                ServerPlayerUtilities.printToClientConsole(playerID,
+                                net.kroia.banksystem.util.MultiServerUtils.refuse(playerID,
                                         BankSystemTextMessages.getItemNotAllowedMessage(itemID.getName()));
                                 continue;
                             }
                             long units = variantBaseUnits; // n <= amount, so n * units cannot overflow (checked above)
                             bankAccount.getOrCreateBankAsync(baseSlotId).thenAccept(baseBank -> {
                                 if (baseBank == null) {
-                                    ServerPlayerUtilities.printToClientConsole(playerID,
+                                    net.kroia.banksystem.util.MultiServerUtils.refuse(playerID,
                                             BankSystemTextMessages.getItemNotAllowedMessage(itemID.getName()));
                                     return;
                                 }
@@ -1143,7 +1143,7 @@ public class BankTerminalBlockEntity  extends BlockEntity implements MenuProvide
                         }
                         bankFuture.thenAccept(bank -> {
                             if (bank == null) {
-                                ServerPlayerUtilities.printToClientConsole(playerID, BankSystemTextMessages.getItemNotAllowedMessage(itemID.getName()));
+                                net.kroia.banksystem.util.MultiServerUtils.refuse(playerID, BankSystemTextMessages.getItemNotAllowedMessage(itemID.getName()));
                                 return;
                             }
                             final long unit = isMoney ? ((MoneyItem) Objects.requireNonNull(itemID.getStack()).getItem()).worth()
@@ -1242,7 +1242,7 @@ public class BankTerminalBlockEntity  extends BlockEntity implements MenuProvide
                 CompletableFuture<User> userFuture = bankManager.getUserByUUIDAsync(playerID);
                 userFuture.thenAccept(user -> {
                     String userName = user != null ? user.getName() : "Unknown User";
-                    ServerPlayerUtilities.printToClientConsole(playerID, BankSystemTextMessages.getBankAccountNotFoundMessage(userName));
+                    net.kroia.banksystem.util.MultiServerUtils.refuse(playerID, BankSystemTextMessages.getBankAccountNotFoundMessage(userName));
                 });
                 return;
             }
@@ -1253,7 +1253,7 @@ public class BankTerminalBlockEntity  extends BlockEntity implements MenuProvide
                     MultiServerUtils.notifyIfUntrustedSlave(playerID).thenAccept(untrusted -> {
                         if (untrusted) return;
                         bankAccount.getAccountNameAsync().thenAccept(accountName ->
-                                ServerPlayerUtilities.printToClientConsole(playerID, BankSystemTextMessages.getNoBankPermissionMessage(accountName, BankPermission.WITHDRAW)));
+                                net.kroia.banksystem.util.MultiServerUtils.refuse(playerID, BankSystemTextMessages.getNoBankPermissionMessage(accountName, BankPermission.WITHDRAW)));
                     });
                     return;
                 }
@@ -1267,7 +1267,7 @@ public class BankTerminalBlockEntity  extends BlockEntity implements MenuProvide
                     CompletableFuture<@Nullable IAsyncBank> bankFuture = bankAccount.getOrCreateBankAsync(itemID);
                     bankFuture.thenAccept(bank -> {
                         if (bank == null) {
-                            ServerPlayerUtilities.printToClientConsole(playerID, BankSystemTextMessages.getItemNotAllowedMessage(itemID.getName()));
+                            net.kroia.banksystem.util.MultiServerUtils.refuse(playerID, BankSystemTextMessages.getItemNotAllowedMessage(itemID.getName()));
                             return;
                         }
 

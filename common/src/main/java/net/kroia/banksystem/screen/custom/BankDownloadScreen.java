@@ -74,7 +74,6 @@ public class BankDownloadScreen extends BankSystemGuiContainerScreen<BankDownloa
     private static void rowTooltip(GuiElement el, Supplier<String> text)
     {
         el.setHoverTooltipSupplier(() -> isCoveredByOpenDropDown(el) ? null : text.get());
-        el.setHoverTooltipMousePositionAlignment(GuiElement.Alignment.LEFT); // vertically centred; autoSide picks left/right
         GuiElement.HoverTooltipData data = el.getHoverTooltipData();
         data.autoSide = true;
         data.maxWidthFraction = 0.35f;
@@ -272,10 +271,6 @@ public class BankDownloadScreen extends BankSystemGuiContainerScreen<BankDownloa
             });
             conditionValueLabel.setHoverTooltipSupplier(TEXT.CONDITION_VALUE_TOOLTIP::getString);
 
-            bankBalanceLabel.setHoverTooltipMousePositionAlignment(Alignment.LEFT);
-            targetAmountLabel.setHoverTooltipMousePositionAlignment(Alignment.LEFT);
-            conditionLabel.setHoverTooltipMousePositionAlignment(Alignment.LEFT);
-            conditionValueLabel.setHoverTooltipMousePositionAlignment(Alignment.LEFT);
 
             spacer = new Frame();
             spacer.setEnableBackground(false);

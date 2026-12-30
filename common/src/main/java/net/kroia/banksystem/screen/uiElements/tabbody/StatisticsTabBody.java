@@ -84,16 +84,12 @@ public class StatisticsTabBody extends TabBody {
 
         balanceLabel.setHoverTooltipSupplier(
                 () -> Component.translatable(PREFIX + "stats_balance_tooltip").getString());
-        balanceLabel.setHoverTooltipMousePositionAlignment(GuiElement.Alignment.TOP_LEFT);
         netCashflowLabel.setHoverTooltipSupplier(
                 () -> Component.translatable(PREFIX + "stats_net_cashflow_tooltip").getString());
-        netCashflowLabel.setHoverTooltipMousePositionAlignment(GuiElement.Alignment.TOP_LEFT);
         insolvencyLabel.setHoverTooltipSupplier(
                 () -> Component.translatable(PREFIX + "stats_insolvency_tooltip").getString());
-        insolvencyLabel.setHoverTooltipMousePositionAlignment(GuiElement.Alignment.TOP_RIGHT);
         missedPayoutsLabel.setHoverTooltipSupplier(
                 () -> Component.translatable(PREFIX + "stats_missed_payouts_tooltip").getString());
-        missedPayoutsLabel.setHoverTooltipMousePositionAlignment(GuiElement.Alignment.TOP_RIGHT);
 
         chart = new CashflowChartWidget();
         addChild(chart);

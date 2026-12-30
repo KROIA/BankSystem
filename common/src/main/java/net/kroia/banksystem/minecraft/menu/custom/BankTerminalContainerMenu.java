@@ -773,7 +773,7 @@ public class BankTerminalContainerMenu extends AbstractBankContainerMenu {
                     // locking: the withdraw runs after the output was delivered.
                     craftStep(BACKEND_INSTANCES.SERVER_BANK_MANAGER.getAsync().isAccountFrozenAsync(craftAccountNr), List.of(), frozen -> {
                         if (Boolean.TRUE.equals(frozen)) {
-                            ServerPlayerUtilities.printToClientConsole(playerUUID, BankSystemTextMessages.getAccountFrozenMessage(craftAccountNr));
+                            net.kroia.banksystem.util.MultiServerUtils.refuse(playerUUID, BankSystemTextMessages.getAccountFrozenMessage(craftAccountNr));
                             runOnMainThread(() -> craftInProgress = false);
                             return;
                         }
@@ -798,7 +798,7 @@ public class BankTerminalContainerMenu extends AbstractBankContainerMenu {
         net.kroia.banksystem.util.MultiServerUtils.notifyIfUntrustedSlave(playerUUID).thenAccept(untrusted -> {
             if (untrusted) return;
             account.getAccountNameAsync().thenAccept(accountName ->
-                    ServerPlayerUtilities.printToClientConsole(playerUUID,
+                    net.kroia.banksystem.util.MultiServerUtils.refuse(playerUUID,
                             BankSystemTextMessages.getNoBankPermissionMessage(accountName, missing)));
         });
         runOnMainThread(() -> craftInProgress = false);
@@ -932,7 +932,7 @@ public class BankTerminalContainerMenu extends AbstractBankContainerMenu {
         for (Map.Entry<IAsyncBank, Long> lock : acquiredLocks)
             lock.getKey().unlockAmountAsync(lock.getValue());
         if (missingItem != null) {
-            ServerPlayerUtilities.printToClientConsole(player.getUUID(),
+            net.kroia.banksystem.util.MultiServerUtils.refuse(player.getUUID(),
                     BankSystemTextMessages.getCraftingMissingBankItemsMessage(missingItem.getName()));
         }
         runOnMainThread(() -> {
@@ -1165,7 +1165,7 @@ public class BankTerminalContainerMenu extends AbstractBankContainerMenu {
             // Issue #79: a failed bank lookup sent no deposit yet, so it falls back like "not created" (null)
             bankFuture.exceptionally(ex -> null).thenAccept(bank -> {
                 if (bank == null) {
-                    ServerPlayerUtilities.printToClientConsole(player.getUUID(),
+                    net.kroia.banksystem.util.MultiServerUtils.refuse(player.getUUID(),
                             BankSystemTextMessages.getItemNotAllowedMessage(itemID.getName()));
                     deliverDepositFallback(output, "item is not allowed for banking");
                     return;
@@ -1215,7 +1215,7 @@ public class BankTerminalContainerMenu extends AbstractBankContainerMenu {
     private void deliverDepositFallback(ItemStack output, String reason, @Nullable net.kroia.banksystem.data.TransferJournal.Ref journal) {
         warn("Auto-deposit of crafted output " + output + " for player " + player.getUUID()
                 + " fell back to the player inventory: " + reason);
-        ServerPlayerUtilities.printToClientConsole(player.getUUID(),
+        net.kroia.banksystem.util.MultiServerUtils.refuse(player.getUUID(),
                 BankSystemTextMessages.getCraftingDepositFallbackMessage(output.getHoverName().getString()));
         runOnMainThread(() -> {
             if (player.isRemoved() || (player instanceof ServerPlayer gone && gone.hasDisconnected())) {
