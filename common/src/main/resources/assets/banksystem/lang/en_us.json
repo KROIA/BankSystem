@@ -100,6 +100,8 @@
   "gui.banksystem.bank_account_management_item.locked_balance": "Reserved",
   "gui.banksystem.bank_account_management_item.total_balance": "Total",
   "gui.banksystem.bank_account_management_item.close_bank_button.tooltip": "Removes this item from the\nplayer's account.\nThe player will lose it.",
+  "gui.banksystem.bank_account_management_item.close_bank_button.locked": "Part of this item is reserved for\nopen orders or waiting payments.\nCancel those first.",
+  "gui.banksystem.bank_account_management_item.close_bank_button.locked_refused": "This item can't be removed while part of it is reserved for open orders or waiting payments.",
   "gui.banksystem.bank_account_management_item.free_locked_balance_checkbox.tooltip": "Moves the reserved\namount back to the normal balance,\nmaking it available to the player again.",
   "gui.banksystem.bank_account_management_item.balance_textbox.tooltip": "Changes the amount of this item on the player's account.",
   "gui.banksystem.bank_account_management_item.balance_label.tooltip": "Amount you can use freely.",
