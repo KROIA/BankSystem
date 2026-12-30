@@ -24,6 +24,7 @@ public class BankAccountManagementItem extends BankSystemGuiElement {
     private static final Component TOTAL_BALANCE = Component.translatable(PREFIX+"total_balance");
 
     private static final Component CLOSE_BANK_BUTTON_TOOLTIP = Component.translatable(PREFIX+"close_bank_button.tooltip");
+    private static final Component CLOSE_BANK_BUTTON_LOCKED = Component.translatable(PREFIX+"close_bank_button.locked");
     private static final Component FREE_LOCKED_BALANCE_CHECKBOX_TOOLTIP = Component.translatable(PREFIX+"free_locked_balance_checkbox.tooltip");
     private static final Component BALANCE_TEXTBOX_TOOLTIP = Component.translatable(PREFIX+"balance_textbox.tooltip");
     private static final Component BALANCE_LABEL_TOOLTIP = Component.translatable(PREFIX+"balance_label.tooltip");
@@ -118,7 +119,7 @@ public class BankAccountManagementItem extends BankSystemGuiElement {
                         net.kroia.modutilities.gui.client.ClientCompat.screen(), askTitle, askMessage,
                         CLOSE_BANK_BUTTON.getString(), this::onCloseAccountButtonClicked).danger());
             });
-            closeBankButton.setHoverTooltipSupplier(CLOSE_BANK_BUTTON_TOOLTIP::getString);
+            closeBankButton.setHoverTooltipSupplier(() -> (closeBlocked() ? CLOSE_BANK_BUTTON_LOCKED : CLOSE_BANK_BUTTON_TOOLTIP).getString());
             addChild(closeBankButton);
 
         }
@@ -290,6 +291,7 @@ public class BankAccountManagementItem extends BankSystemGuiElement {
     {
         lastLocked = lockedBalance;
         lockedBalanceValueLabel.setText(formatAmount(itemID, lockedBalance));
+        updateCloseButton();
     }
     public void setTotalBalance(long totalBalance)
     {
@@ -303,6 +305,18 @@ public class BankAccountManagementItem extends BankSystemGuiElement {
     private void onFreeLockedBalanceCheckBoxClicked(Boolean checked)
     {
         freeLockedBalance = checked;
+        updateCloseButton();
+    }
+
+    /** BS-396: an item with a reserved amount can't be removed (the server refuses too), unless this save releases it. */
+    private boolean closeBlocked()
+    {
+        return lastLocked != 0 && !freeLockedBalance;
+    }
+    private void updateCloseButton()
+    {
+        if (closeBankButton != null)
+            closeBankButton.setClickable(!closeBlocked());
     }
 
 }

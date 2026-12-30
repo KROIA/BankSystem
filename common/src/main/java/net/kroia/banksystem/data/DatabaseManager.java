@@ -234,6 +234,7 @@ public class DatabaseManager {
         wanted.put("details", "TEXT");
         wanted.put("acknowledged", "INTEGER NOT NULL DEFAULT 0");
         wanted.put("item_id", "INTEGER NOT NULL DEFAULT 0"); // SM-542
+        wanted.put("keeps_lock", "INTEGER NOT NULL DEFAULT 1"); // SM-542: unknown for old rows, so they count
         java.util.List<String> added = new java.util.ArrayList<>();
         try (Statement stmt = c.createStatement()) {
             java.util.Set<String> existing = new java.util.HashSet<>();
