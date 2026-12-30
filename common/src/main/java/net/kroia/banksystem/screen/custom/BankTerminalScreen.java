@@ -456,15 +456,25 @@ public class BankTerminalScreen extends BankSystemGuiContainerScreen<BankTermina
         int inventoryHeight = inventoryView.getHeight();
         int columnX = width - inventoryWidth - padding;
 
-        int historyButtonWidth = balanceHistoryButton.getTextWidth(balanceHistoryButton.getText()) + 10;
-        sendItemsToBankButton.setBounds(columnX, padding, inventoryWidth - historyButtonWidth - spacing, 20);
-        balanceHistoryButton.setBounds(sendItemsToBankButton.getRight() + spacing, padding, historyButtonWidth, 20);
-
-        // Crafting checkboxes + container view, vertically centered in the space
-        // below the buttons row.
+        // The two buttons stand below each other when their texts don't fit side by side,
+        // except in a window that is too low for a second row.
         int checkboxHeight = 14;
         int columnContentHeight = checkboxHeight * 2 + 2 + spacing + inventoryHeight;
-        int columnTop = sendItemsToBankButton.getBottom() + spacing;
+        int historyButtonWidth = balanceHistoryButton.getTextWidth(balanceHistoryButton.getText()) + 10;
+        int sendButtonWidth = sendItemsToBankButton.getTextWidth(sendItemsToBankButton.getText()) + 10;
+        boolean stacked = sendButtonWidth + spacing + historyButtonWidth > inventoryWidth
+                && height >= padding * 2 + (20 + spacing) * 2 + columnContentHeight;
+        if (stacked) {
+            sendItemsToBankButton.setBounds(columnX, padding, inventoryWidth, 20);
+            balanceHistoryButton.setBounds(columnX, sendItemsToBankButton.getBottom() + spacing, inventoryWidth, 20);
+        } else {
+            sendItemsToBankButton.setBounds(columnX, padding, inventoryWidth - historyButtonWidth - spacing, 20);
+            balanceHistoryButton.setBounds(sendItemsToBankButton.getRight() + spacing, padding, historyButtonWidth, 20);
+        }
+
+        // Crafting checkboxes + container view, vertically centered in the space
+        // below the buttons.
+        int columnTop = balanceHistoryButton.getBottom() + spacing;
         int freeSpace = height - columnTop - padding - columnContentHeight;
         int y = columnTop + Math.max(0, freeSpace / 2);
         useBankItemsCheckBox.setBounds(columnX, y, inventoryWidth, checkboxHeight);

@@ -1061,7 +1061,7 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
         int yesChoice = companyAccount ? UpdateBankAccountRequest.SHARE_DESTROY : UpdateBankAccountRequest.SHARE_RETURN_TO_COMPANY;
         String count = String.valueOf(removedShares(item) / BankSystemModSettings.ITEM_FRACTION_SCALE_FACTOR);
         QuestionScreen popup = new QuestionScreen(this,
-                Component.translatable(SHARE_PREFIX+"title", id.getName()).getString(),
+                Component.translatable(SHARE_PREFIX+"title", net.kroia.banksystem.util.ItemDisplayName.of(id)).getString(),
                 Component.translatable(SHARE_PREFIX+(companyAccount ? "message_company" : "message"), count).getString(),
                 Component.translatable(SHARE_PREFIX+(companyAccount ? "destroy" : "return")).getString(),
                 () -> { choices.put(id, yesChoice); askShareRemoval(todo, choices); })
