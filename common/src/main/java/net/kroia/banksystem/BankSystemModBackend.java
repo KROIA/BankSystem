@@ -493,6 +493,7 @@ public class BankSystemModBackend implements BankSystemAPI {
             slaveLatchWatchTicks = 0;
             slaveLatchTimeoutWarned = false;
             TickEvent.SERVER_POST.register(ON_SLAVE_LATCH_TICK);
+            net.kroia.banksystem.networking.multi_server.TransferParkedRequest.resendSaved(); // reports the master never got
             // Task #54 (v2.1.0) — share symbol store (slave: mirror mode, populated by S2S sync).
             INSTANCES.SHARE_SYMBOL_STORE = new net.kroia.banksystem.banking.company.ShareSymbolStore(INSTANCES.LOGGER);
             INSTANCES.SHARE_SYMBOL_STORE.open(server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT), true);
@@ -517,6 +518,7 @@ public class BankSystemModBackend implements BankSystemAPI {
                     new net.kroia.banksystem.data.table.TransactionLogManager(INSTANCES.DATABASE_MANAGER);
             INSTANCES.SUSPICION_FLAG_MANAGER =
                     new net.kroia.banksystem.data.table.SuspicionFlagManager(INSTANCES.DATABASE_MANAGER);
+            net.kroia.banksystem.banking.ledger.KeptReserves.load(INSTANCES.SUSPICION_FLAG_MANAGER);
             // Task #45 (v2.1.0) — payout history writer + IPayoutManager impl.
             INSTANCES.PAYOUT_HISTORY_MANAGER =
                     new net.kroia.banksystem.data.table.PayoutHistoryManager(INSTANCES.DATABASE_MANAGER);
@@ -739,6 +741,7 @@ public class BankSystemModBackend implements BankSystemAPI {
         INSTANCES.BALANCE_HISTORY_MANAGER = null;
         INSTANCES.TRANSACTION_LOG_MANAGER = null;
         INSTANCES.SUSPICION_FLAG_MANAGER = null;
+        net.kroia.banksystem.banking.ledger.KeptReserves.reset();
         INSTANCES.PAYOUT_HISTORY_MANAGER = null;
         INSTANCES.PAYOUT_MANAGER = null;
         INSTANCES.DIVIDEND_PAYER = null;
