@@ -858,7 +858,7 @@ public final class FixtureSteps {
         long sixFrom = now(), flag0 = flagMax(slave);
         if (await(slave, bank.lockAmountAsync(5 * SCALE)) != BankStatus.SUCCESS) throw new IllegalStateException("D #6: lock refused");
         Sent six = faulted(slave, "THROW_BEFORE_APPLY", () -> send(slave, LedgerType.WITHDRAW, y.uuid(), "terminal", bank, 5 * SCALE, false));
-        AdminAudit.parkTransfer(y.account(), diamondId, 5 * SCALE, six.transferId(), y.uuid(), "terminal withdraw", six.future().exceptionNow());
+        AdminAudit.parkTransfer(y.account(), diamondId, 5 * SCALE, six.transferId(), y.uuid(), "terminal withdraw", six.future().exceptionNow(), true);
         expectStep(slave, six.transferId(), TransferJournal.TIMED_OUT);
         JsonObject park6 = awaitFlag(slave, flag0, SuspicionChecks.TRANSFER_PARKED, y.account(), WAIT_MS);
         // AT-48: keyed as a real terminal: it hands the 5 out, the master never debits, 6a frees the lock → twice
@@ -936,7 +936,7 @@ public final class FixtureSteps {
         long twoFrom = now();
         flag0 = flagMax(slave);
         Sent two = faulted(slave, "THROW_BEFORE_APPLY", () -> send(slave, LedgerType.CRAFT_OUTPUT, y.uuid(), "terminal", bank, 2 * SCALE, true));
-        AdminAudit.parkTransfer(y.account(), diamondId, 2 * SCALE, two.transferId(), y.uuid(), "craft output deposit", two.future().exceptionNow());
+        AdminAudit.parkTransfer(y.account(), diamondId, 2 * SCALE, two.transferId(), y.uuid(), "craft output deposit", two.future().exceptionNow(), false);
         expectStep(slave, two.transferId(), TransferJournal.TIMED_OUT);
         JsonObject park2 = awaitFlag(slave, flag0, SuspicionChecks.TRANSFER_PARKED, y.account(), WAIT_MS);
         transferCase(key, cases, "D-2-transfer-parked-flag", two.transferId(), toM, async, "parked", diamond, 2 * SCALE, 0, twoFrom, List.of(),
@@ -1136,7 +1136,7 @@ public final class FixtureSteps {
                     sent.add(f);
                     return f;
                 }, n -> {},
-                (ex, n) -> AdminAudit.parkTransfer(account, bankItem, n * unit, journal.transferId(), player, "terminal deposit", ex));
+                (ex, n) -> AdminAudit.parkTransfer(account, bankItem, n * unit, journal.transferId(), player, "terminal deposit", ex, false));
         if (sent.size() != 1) throw new IllegalStateException("terminal deposit sent " + sent.size() + "x");
         settle(s, sent.get(0));
         return new Sent(journal.transferId(), sent.get(0));
