@@ -195,6 +195,16 @@ public final class PaymentService {
         return n;
     }
 
+    /** @return raw amount of {@code item} the queued payments {@code senderAccount} sent hold in its locked balance. */
+    public static long queuedOutgoing(int senderAccount, ItemID item) {
+        long sum = 0;
+        ItemID bankItem = ItemIDManager.resolveAlias(item);
+        for (ServerBankAccount receiver : allAccounts())
+            for (QueuedPayment p : receiver.getQueuedPayments())
+                if (p.senderAccountNr() == senderAccount && ItemIDManager.resolveAlias(p.itemID()).equals(bankItem)) sum += p.amount();
+        return sum;
+    }
+
     /**
      * Account deletion (called before the account is removed): queued payments to or from it are cancelled
      * and the reserve released to the sender; standing orders from or to it are removed.
