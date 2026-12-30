@@ -352,7 +352,8 @@ public class PayDividendScreen extends BankSystemGuiScreen {
             for (net.kroia.banksystem.banking.company.DividendEvent e : events) {
                 String ts = net.kroia.banksystem.util.TimeFormat.formatTimestamp(e.timestampMs());
                 String total = net.kroia.banksystem.util.MoneyFormat.format(e.totalRaw());
-                String row = ts + "  +" + total + "  (" + e.holderCount() + "×)  " + e.sourceKind();
+                String row = ts + "  +" + total + "  (" + e.holderCount() + "×)  " + Component.translatable("gui." + BankSystemMod.MOD_ID + ".pay_dividend_screen.history.source_"
+                        + e.sourceKind().toLowerCase(java.util.Locale.ROOT)).getString();
                 Label rowLabel = new Label(row);
                 historyListView.addChild(rowLabel);
             }

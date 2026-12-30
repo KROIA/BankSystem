@@ -347,6 +347,7 @@ public class BankTerminalScreen extends BankSystemGuiContainerScreen<BankTermina
 
         searchLabel = new Label(FILTER_LABEL_TEXT.getString());
         searchField = new TextBox();
+        searchField.setMaxChars(50);
         searchField.setOnTextChanged(this::onSearchChanged);
 
         itemListView = new VerticalListView(0, 0, 100, 100);

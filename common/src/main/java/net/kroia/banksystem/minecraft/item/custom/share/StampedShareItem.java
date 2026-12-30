@@ -153,7 +153,7 @@ public class StampedShareItem extends Item {
         // Trigger a cache lookup on miss; tooltip re-runs each frame and self-heals.
         boolean missing = !ShareVisualCache.has(companyId);
         if (missing) {
-            tooltip.accept(Component.literal("company#" + companyId).withStyle(ChatFormatting.DARK_GRAY));
+            tooltip.accept(Component.translatable("tooltip." + BankSystemMod.MOD_ID + ".stamped_share.company_id", companyId).withStyle(ChatFormatting.DARK_GRAY));
             ShareVisualCache.tryLookup(companyId);
             return;
         }

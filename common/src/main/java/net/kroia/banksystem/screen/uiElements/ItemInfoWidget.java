@@ -80,6 +80,7 @@ public class ItemInfoWidget extends BankSystemGuiElement {
 
         searchLabel = new Label(SEARCH_PLAYER.getString());
         searchTextBox = new TextBox();
+        searchTextBox.setMaxChars(50);
         searchTextBox.setOnTextChanged(this::applyPlayerFiler);
 
 

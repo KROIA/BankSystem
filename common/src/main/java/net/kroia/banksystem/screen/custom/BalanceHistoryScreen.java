@@ -59,7 +59,7 @@ public class BalanceHistoryScreen extends BankSystemGuiScreen {
     private static final String DISABLED_ITEMS_KEY = "disabledItems";
     private static final String VIEWPORT_KEY = "viewport";
 
-    private static final Component FILTER_LABEL_TEXT = Component.translatable("gui." + BankSystemMod.MOD_ID + ".filter");
+    private static final Component FILTER_LABEL_TEXT = Component.translatable("gui.modutilities.search");
     private static final Component TITLE_TEXT = Component.translatable("gui." + BankSystemMod.MOD_ID + ".balance_history.title");
     private static final Component TOTAL_WEALTH_TEXT = Component.translatable("gui." + BankSystemMod.MOD_ID + ".balance_history.total_wealth");
 
@@ -169,6 +169,7 @@ public class BalanceHistoryScreen extends BankSystemGuiScreen {
         addElement(searchLabel);
 
         searchField = new TextBox();
+        searchField.setMaxChars(50);
         searchField.setOnTextChanged(this::onSearchChanged);
         addElement(searchField);
 
@@ -781,7 +782,7 @@ public class BalanceHistoryScreen extends BankSystemGuiScreen {
         if (stack != null && !stack.isEmpty()) {
             return net.kroia.banksystem.util.ItemDisplayName.of(stack);
         }
-        return "Item #" + itemId;
+        return Component.translatable("gui.banksystem.balance_history.item_fallback", itemId).getString();
     }
 
     private ItemStack getItemStack(short itemId) {

@@ -169,6 +169,7 @@ public class BankAccountSelectionScreen extends BankSystemGuiScreen {
         filterLabel = new Label(TEXT.FILTER_LABEL.getString());
         addElement(filterLabel);
         filterBox = new TextBox();
+        filterBox.setMaxChars(50);
         filterBox.setOnTextChanged(text -> rebuildList());
         addElement(filterBox);
 

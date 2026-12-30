@@ -810,8 +810,8 @@ public class DocsScreenshotSuite extends TestSuite {
         accountManagement();
         GuiNode row = Gui.find(n -> n.visible() && "BankUserWidget".equals(n.type())
                 && findIn(n, c -> QUENBY.equals(c.text())) != null, "Quenby's user row");
-        GuiNode edit = findIn(row, c -> c.visible() && "Edit Permissions".equals(c.text()));
-        if (edit == null) return "no Edit Permissions button in Quenby's row";
+        GuiNode edit = findIn(row, c -> c.visible() && "Edit permissions".equals(c.text()));
+        if (edit == null) return "no Edit permissions button in Quenby's row";
         Gui.click(edit);
         Gui.waitTicks(20);
         return null;
@@ -881,7 +881,7 @@ public class DocsScreenshotSuite extends TestSuite {
     /** Use Bank Items and Auto-deposit output ticked, an iron pickaxe laid out in the grid from the bank. */
     private @Nullable String bankTerminalCrafting() {
         useBlock(TERMINAL, BankTerminalScreen.class);
-        for (String text : List.of("Use Bank Items", "Auto-deposit output")) {
+        for (String text : List.of("Use bank items", "Auto-deposit output")) {
             List<GuiNode> boxes = Gui.findAll(n -> n.visible() && n.handle() instanceof CheckBox box && text.equals(box.getText()));
             if (boxes.isEmpty()) return "no check box " + text;
             boolean checked = Gui.onClient(() -> ((CheckBox) boxes.get(0).handle()).isChecked());

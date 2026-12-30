@@ -282,7 +282,7 @@ public class StatisticsTabBody extends TabBody {
                 rows.add(new String[]{target, amountStr + " / " + intervalStr});
                 rowIcons.add(new ItemStack[]{null, currencyIcon});
             }
-            rows.add(new String[]{"§lTotal", "§l" + fmtVal(currencyTotal)});
+            rows.add(new String[]{"§l" + Component.translatable(PREFIX + "stats_total").getString(), "§l" + fmtVal(currencyTotal)});
             rowIcons.add(new ItemStack[]{null, resolveCurrencyStack(companyCurrency)});
             colors[schedules.size()] = 0xFFFFFFFF;
             payoutsTable.setData(rows, colors, rowIcons.toArray(new ItemStack[0][]));

@@ -222,7 +222,7 @@ public class AdminAuditTests extends TestSuite {
         if (ran.join() != trusted) return fail("action ran=" + ran.join() + ", expected " + trusted + "; messages " + out.lines);
         if (!trusted && !out.has(BankSystemCommandsRegistration.UNTRUSTED_SLAVE_KEY))
             return fail("untrusted slave: no untrusted message: " + out.lines);
-        if (!trusted && out.has(ServerBankSystemCommandHandler.NO_ADMIN_MESSAGE))
+        if (!trusted && out.has(net.kroia.banksystem.util.BankSystemTextMessages.getOnlyForAdminsMessage()))
             return fail("untrusted slave: admin-only line follows the untrusted one: " + out.lines);
         return pass(trusted ? "trusted slave: flag set on the master lets a non-op run"
                 : "untrusted slave refused with the untrusted message only");
@@ -232,7 +232,7 @@ public class AdminAuditTests extends TestSuite {
     private TestResult slaveSymbolsList(ServerPlayer player, boolean trusted) {
         Capture out = new Capture();
         getServer().getCommands().performPrefixedCommand(nonOp(player, out), "banksystem symbols list");
-        String expected = trusted ? "[symbols] Must run on the master server." : BankSystemCommandsRegistration.UNTRUSTED_SLAVE_KEY;
+        String expected = trusted ? "[BankSystem] Must run on the master server." : BankSystemCommandsRegistration.UNTRUSTED_SLAVE_KEY;
         if (!pumpUntil(() -> out.has(expected), WAIT_MS)) return fail("expected '" + expected + "', got " + out.lines);
         if (out.has("Symbols (revision")) return fail("the slave listed symbols: " + out.lines);
         return pass("slave replied: " + expected);
@@ -330,7 +330,7 @@ public class AdminAuditTests extends TestSuite {
             r = assertEquals("result matches", expectedRan, result.join());
             if (!r.passed() || expectedRan) return r;
             return assertTrue("refused player gets the admin-only message, got " + out.lines,
-                    out.has(ServerBankSystemCommandHandler.NO_ADMIN_MESSAGE)); // BS-209
+                    out.has(net.kroia.banksystem.util.BankSystemTextMessages.getOnlyForAdminsMessage())); // BS-209
         } finally {
             manager.setBanksystemAdminMode(uuid, before);
         }
@@ -579,7 +579,7 @@ public class AdminAuditTests extends TestSuite {
         try {
             if (!manager.setBanksystemAdminMode(id, false)) return fail("player has no master user");
             getServer().getCommands().performPrefixedCommand(nonOp(player, new Capture()), "banksystem serverNetworkInfo");
-            if (!pumpUntil(() -> told.stream().anyMatch(m -> m.contains(ServerBankSystemCommandHandler.NO_ADMIN_MESSAGE)), WAIT_MS))
+            if (!pumpUntil(() -> told.stream().anyMatch(m -> m.contains(net.kroia.banksystem.util.BankSystemTextMessages.getOnlyForAdminsMessage())), WAIT_MS))
                 return fail("player without the admin flag was not refused: " + told);
             told.clear();
             manager.setBanksystemAdminMode(id, true);

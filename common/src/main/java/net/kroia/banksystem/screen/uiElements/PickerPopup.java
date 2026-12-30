@@ -30,6 +30,7 @@ public class PickerPopup<T> extends BankSystemGuiScreen {
     private Component emptyText;
     private final Frame frame = new Frame();
     private final Label titleLabel;
+    private final Label searchLabel = new Label(Component.translatable("gui.modutilities.search").getString());
     protected final TextBox filterBox = new TextBox();
     private final VerticalListView list = new VerticalListView();
     private final Label hintLabel = new Label("");
@@ -59,6 +60,7 @@ public class PickerPopup<T> extends BankSystemGuiScreen {
         filterBox.setOnTextChanged(this::onFilterChanged);
         addElement(frame);
         frame.addChild(titleLabel);
+        frame.addChild(searchLabel);
         frame.addChild(filterBox);
         frame.addChild(list);
         frame.addChild(hintLabel);
@@ -122,7 +124,9 @@ public class PickerPopup<T> extends BankSystemGuiScreen {
         int p = 5;
         frame.setBounds((getWidth() - frameWidth) / 2, (getHeight() - frameHeight) / 2, frameWidth, frameHeight);
         titleLabel.setBounds(p, p, frameWidth - 2 * p, 20);
-        filterBox.setBounds(p, titleLabel.getBottom() + 2, frameWidth - 2 * p, 20);
+        int searchWidth = searchLabel.getTextWidth(searchLabel.getText()) + p;
+        searchLabel.setBounds(p, titleLabel.getBottom() + 2, searchWidth, 20);
+        filterBox.setBounds(p + searchWidth, searchLabel.getTop(), frameWidth - 2 * p - searchWidth, 20);
         cancel.setBounds(frameWidth - p - 60, frameHeight - p - 20, 60, 20);
         hintLabel.setBounds(p, frameHeight - p - 20, frameWidth - 3 * p - 60, 20);
         list.setBounds(p, filterBox.getBottom() + 2, frameWidth - 2 * p, hintLabel.getTop() - filterBox.getBottom() - 4);
