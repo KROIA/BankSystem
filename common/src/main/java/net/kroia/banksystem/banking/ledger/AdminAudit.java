@@ -29,6 +29,9 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -121,20 +124,30 @@ public final class AdminAudit {
      */
     public static void raise(int accountNumber, int flagType, int severity, long amount,
                              @Nullable String ref, @Nullable String details) {
-        raise(accountNumber, flagType, severity, amount, ref, details, ItemID.INVALID_ID);
+        raise(accountNumber, flagType, severity, amount, ref, details, ItemID.INVALID_ID, false);
     }
 
-    /** @param item what the flag is about, {@link ItemID#INVALID_ID} if it names no item */
-    public static void raise(int accountNumber, int flagType, int severity, long amount,
-                             @Nullable String ref, @Nullable String details, ItemID item) {
+    /**
+     * @param item      what the flag is about, {@link ItemID#INVALID_ID} if it names no item
+     * @param keepsLock an amount of {@code item} stays locked until an admin settles it (TRANSFER_PARKED)
+     * @return whether the row was saved; never fails
+     */
+    private static CompletableFuture<Boolean> raise(int accountNumber, int flagType, int severity, long amount,
+                             @Nullable String ref, @Nullable String details, ItemID item, boolean keepsLock) {
+        CompletableFuture<Boolean> saved = CompletableFuture.completedFuture(false);
         try {
-            if (BACKEND_INSTANCES == null || BACKEND_INSTANCES.isSlaveServer) return;
+            if (BACKEND_INSTANCES == null || BACKEND_INSTANCES.isSlaveServer) return saved;
             long now = System.currentTimeMillis();
-            if (flagType == SuspicionChecks.TRANSFER_PARKED) KeptReserves.add(accountNumber, item.getShort());
+            if (flagType == SuspicionChecks.TRANSFER_PARKED && keepsLock) KeptReserves.add(accountNumber, item.getShort());
             SuspicionFlagManager mgr = BACKEND_INSTANCES.SUSPICION_FLAG_MANAGER;
             if (mgr != null)
-                mgr.save(new SuspicionFlagRecord(SuspicionFlagRecord.UNSAVED_ID, now, accountNumber, flagType,
-                        severity, amount, ref, details, false, item.getShort())).exceptionally(t -> null);
+                saved = mgr.save(new SuspicionFlagRecord(SuspicionFlagRecord.UNSAVED_ID, now, accountNumber, flagType,
+                        severity, amount, ref, details, false, item.getShort(), keepsLock)).handle((v, t) -> {
+                    if (t != null && BACKEND_INSTANCES.LOGGER != null)
+                        BACKEND_INSTANCES.LOGGER.error("[AdminAudit] flag " + flagType + " of account " + accountNumber + " (ref " + ref
+                                + ") could not be saved: " + details, t);
+                    return t == null;
+                });
             String line = "FLAG " + flagType + " account " + accountNumber + " severity " + severity
                     + (amount != 0 ? " amount " + amount : "") + (ref != null ? " ref " + ref : "")
                     + (details != null ? " \"" + details + "\"" : "");
@@ -147,6 +160,7 @@ public final class AdminAudit {
         } catch (RuntimeException ignored) {
             // best-effort
         }
+        return saved;
     }
 
     /**
@@ -156,19 +170,21 @@ public final class AdminAudit {
      * items, which the details name) and one chat line to {@code player} if online here. On a slave the flag goes to the
      * master through {@link net.kroia.banksystem.networking.multi_server.TransferParkedRequest} (trusted slaves only,
      * retried while the link is down). Never throws.
+     *
+     * @param lockKept a withdraw: the amount stays locked on the account. False for a deposit, which locks nothing
      */
     public static void parkTransfer(int accountNumber, ItemID item, long raw, @Nullable String transferId,
-                                    @Nullable UUID player, String what, @Nullable Throwable cause) {
+                                    @Nullable UUID player, String what, @Nullable Throwable cause, boolean lockKept) {
         try {
-            String details = what + " outcome unknown, parked (treated as applied, lock kept): " + itemAmount(item.getShort(), raw);
+            String details = what + " outcome unknown, parked (treated as applied" + (lockKept ? ", lock kept" : "") + "): " + itemAmount(item.getShort(), raw);
             if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null) {
                 String msg = "[AdminAudit] " + details + " (account " + accountNumber + ", player " + player + ", transfer " + transferId + ")";
                 if (cause == null) BACKEND_INSTANCES.LOGGER.error(msg);
                 else BACKEND_INSTANCES.LOGGER.error(msg, net.kroia.banksystem.networking.multi_server.TransferStatusRequest.cause(cause));
             }
             if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.isSlaveServer)
-                net.kroia.banksystem.networking.multi_server.TransferParkedRequest.report(accountNumber, item, raw, transferId, details);
-            else raiseParked(accountNumber, item, raw, transferId, details);
+                net.kroia.banksystem.networking.multi_server.TransferParkedRequest.report(accountNumber, item, raw, transferId, lockKept, details);
+            else raiseParked(accountNumber, item, raw, transferId, lockKept, details);
             if (player != null)
                 net.kroia.modutilities.ServerPlayerUtilities.printToClientConsole(player,
                         BankSystemTextMessages.getTransferUnconfirmedMessage(String.valueOf(transferId)));
@@ -186,17 +202,44 @@ public final class AdminAudit {
         try {
             String details = what + " refused after the items were handed out, not debited (amount kept locked): " + itemAmount(item.getShort(), raw);
             if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.isSlaveServer)
-                net.kroia.banksystem.networking.multi_server.TransferParkedRequest.report(accountNumber, item, raw, transferId, details);
-            else raiseParked(accountNumber, item, raw, transferId, details);
+                net.kroia.banksystem.networking.multi_server.TransferParkedRequest.report(accountNumber, item, raw, transferId, true, details);
+            else raiseParked(accountNumber, item, raw, transferId, true, details);
         } catch (RuntimeException ignored) {
             // best-effort
         }
     }
 
     /** BS-267: the TRANSFER_PARKED flag of a parked transfer (amount = raw money, 0 for other items). Master only. */
-    public static void raiseParked(int accountNumber, ItemID item, long raw, @Nullable String transferId, String details) {
-        raise(accountNumber, SuspicionChecks.TRANSFER_PARKED, 2,
-                net.kroia.banksystem.minecraft.item.custom.money.MoneyItem.isMoney(item) ? raw : 0, transferId, details, item);
+    private static CompletableFuture<Boolean> raiseParked(int accountNumber, ItemID item, long raw, @Nullable String transferId, boolean keepsLock, String details) {
+        return raise(accountNumber, SuspicionChecks.TRANSFER_PARKED, 2,
+                net.kroia.banksystem.minecraft.item.custom.money.MoneyItem.isMoney(item) ? raw : 0, transferId, details, item, keepsLock);
+    }
+
+    /** Reports being stored right now, by transfer id: a repeat gets the same answer. */
+    private static final Map<String, CompletableFuture<Boolean>> STORING = new ConcurrentHashMap<>();
+
+    /**
+     * A slave's report, which can arrive again (lost answer, restart): one flag per transfer id, also when an admin has
+     * settled it since. Master only.
+     *
+     * @return true once the flag is stored, false if it could not be
+     */
+    public static CompletableFuture<Boolean> raiseParkedOnce(int accountNumber, ItemID item, long raw, @Nullable String transferId,
+                                                             boolean keepsLock, String details) {
+        SuspicionFlagManager mgr = BACKEND_INSTANCES == null ? null : BACKEND_INSTANCES.SUSPICION_FLAG_MANAGER;
+        if (mgr == null) return CompletableFuture.completedFuture(false);
+        if (transferId == null) return raiseParked(accountNumber, item, raw, null, keepsLock, details);
+        CompletableFuture<Boolean> result = new CompletableFuture<>();
+        CompletableFuture<Boolean> running = STORING.putIfAbsent(transferId, result);
+        if (running != null) return running;
+        mgr.exists(SuspicionChecks.TRANSFER_PARKED, transferId)
+                .thenCompose(known -> known ? CompletableFuture.completedFuture(true) : net.kroia.banksystem.util.ServerThread.call(
+                        () -> raiseParked(accountNumber, item, raw, transferId, keepsLock, details)))
+                .whenComplete((stored, error) -> {
+                    STORING.remove(transferId);
+                    result.complete(error == null && stored);
+                });
+        return result;
     }
 
     /** @return the audit file of {@code day} (server time zone), or null without a world. */

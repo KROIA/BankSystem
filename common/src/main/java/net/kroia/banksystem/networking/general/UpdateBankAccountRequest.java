@@ -190,12 +190,14 @@ public class UpdateBankAccountRequest extends BankSystemGenericRequest<UpdateBan
                         continue; // Task #146: keep a suspended binding for the admins to investigate
                     ISyncServerBank closing = account.getBank(data.itemID);
                     Integer shareCompany = StampedShareItem.getCompanyIdForItemID(data.itemID);
+                    if (closing != null && isAdmin && data.resetLockedBalance) // "Release" ticked in the same save
+                        releaseLocked(account, closing, data.itemID, sender, adminActor);
+                    if (closing != null && closing.getLockedBalance() != 0) { // BS-396: open orders and payments still need it
+                        notifySender(sender, shareCompany != null ? SHARE_KEY + "locked_refused" : CLOSE_LOCKED_KEY);
+                        continue;
+                    }
                     if (closing != null && shareCompany != null && closing.getTotalBalance() != 0) {
-                        // BS-234: shares never vanish silently; locked ones stay untouched
-                        if (closing.getLockedBalance() != 0) {
-                            notifySender(sender, SHARE_KEY + "locked_refused");
-                            continue;
-                        }
+                        // BS-234: shares never vanish silently
                         if (!removeShares(bankManager, account, closing, shareCompany, closing.getBalance(),
                                 data.shareRemoval, sender, isAdmin, isAdmin ? adminActor : actor))
                             continue;
@@ -214,18 +216,8 @@ public class UpdateBankAccountRequest extends BankSystemGenericRequest<UpdateBan
                 ISyncServerBank bank = account.getBank(data.itemID);
                 Integer shareCompany = StampedShareItem.getCompanyIdForItemID(data.itemID);
                 if (bank != null) {
-                    if (data.resetLockedBalance) {
-                        long locked = bank.getLockedBalance();
-                        net.kroia.banksystem.banking.payment.PaymentService.cancelOutgoing(input.accountNumber, data.itemID); // BS-329: queued payments hold part of the lock
-                        bank.unlockAll();
-                        if (locked != 0) {
-                            TransactionLedger.logBank(bank, LedgerType.ADMIN_UNLOCK, locked, adminActor, "unlocked " + locked);
-                            warnParkedTransfers(sender, input.accountNumber);
-                        }
-                        if (bank.getLockedBalance() == 0) // SM-542: after the warning, which lists the open flags
-                            TransactionLedger.withActor(adminActor, () -> net.kroia.banksystem.banking.ledger.KeptReserves.settle(input.accountNumber,
-                                    data.itemID, account.getAllBanks().values().stream().allMatch(b -> b.getLockedBalance() == 0)));
-                    }
+                    if (data.resetLockedBalance)
+                        releaseLocked(account, bank, data.itemID, sender, adminActor);
                     if (data.setBalance && shareCompany != null) {
                         // BS-234: a share balance can only go down (to no less than the locked part)
                         long oldTotal = bank.getTotalBalance();
@@ -400,6 +392,22 @@ public class UpdateBankAccountRequest extends BankSystemGenericRequest<UpdateBan
         return permissions == 0 ? "none" : BankPermission.toString(permissions).replace(' ', '/');
     }
 
+    /** An admin releases everything reserved of {@code bank}: queued payments are cancelled, the lock becomes free balance. */
+    private void releaseLocked(ISyncServerBankAccount account, ISyncServerBank bank, ItemID itemID, UUID sender, LedgerActor adminActor) {
+        int accountNumber = account.getAccountNumber();
+        long locked = bank.getLockedBalance();
+        net.kroia.banksystem.banking.payment.PaymentService.cancelOutgoing(accountNumber, itemID); // BS-329: queued payments hold part of the lock
+        bank.unlockAll();
+        if (locked != 0) {
+            TransactionLedger.logBank(bank, LedgerType.ADMIN_UNLOCK, locked, adminActor, "unlocked " + locked);
+            warnParkedTransfers(sender, accountNumber);
+        }
+        if (bank.getLockedBalance() == 0) // SM-542: after the warning, which lists the open flags
+            TransactionLedger.withActor(adminActor, () -> net.kroia.banksystem.banking.ledger.KeptReserves.settle(accountNumber,
+                    itemID, account.getAllBanks().values().stream().allMatch(b -> b.getLockedBalance() == 0)));
+    }
+
+    private static final String CLOSE_LOCKED_KEY = "gui.banksystem.bank_account_management_item.close_bank_button.locked_refused";
     private static final String SHARE_KEY = "gui.banksystem.bank_account_management_screen.share_removal.";
 
     /**

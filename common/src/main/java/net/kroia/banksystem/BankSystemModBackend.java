@@ -493,7 +493,7 @@ public class BankSystemModBackend implements BankSystemAPI {
             slaveLatchWatchTicks = 0;
             slaveLatchTimeoutWarned = false;
             TickEvent.SERVER_POST.register(ON_SLAVE_LATCH_TICK);
-            net.kroia.banksystem.networking.multi_server.TransferParkedRequest.resendSaved(); // reports the master never got
+            net.kroia.banksystem.networking.multi_server.TransferParkedRequest.resumeSaved(); // SM-542: open outcomes and reports the master never got
             // Task #54 (v2.1.0) — share symbol store (slave: mirror mode, populated by S2S sync).
             INSTANCES.SHARE_SYMBOL_STORE = new net.kroia.banksystem.banking.company.ShareSymbolStore(INSTANCES.LOGGER);
             INSTANCES.SHARE_SYMBOL_STORE.open(server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT), true);
