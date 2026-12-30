@@ -287,10 +287,7 @@ public class UpdateBankAccountRequest extends BankSystemGenericRequest<UpdateBan
                 case REFUSED_FOUNDER -> {
                     warn("Refused user-set change on account " + input.accountNumber
                             + ": it would strip MANAGE from a Company founder. User-set change skipped.");
-                    if (slaveID != null && slaveID.isEmpty()) {
-                        notifySender(sender,
-                                "gui.banksystem.bank_account_management_screen.must_keep_founder");
-                    }
+                    notifySender(sender, "gui.banksystem.bank_account_management_screen.must_keep_founder");
                 }
                 case REFUSED_ORPHAN -> {
                     // Removing the last user would orphan the account. Skip ONLY the user-set
@@ -300,11 +297,8 @@ public class UpdateBankAccountRequest extends BankSystemGenericRequest<UpdateBan
                     warn("Refused user-set change on account " + input.accountNumber
                             + ": it would remove the last user and orphan the account "
                             + "(no managing user would remain). User-set change skipped.");
-                    // Best-effort: tell the initiating player (local request only) why nothing changed.
-                    if (slaveID != null && slaveID.isEmpty()) {
-                        notifySender(sender,
-                                "gui.banksystem.bank_account_management_screen.must_keep_manager");
-                    }
+                    // Best-effort: tell the initiating player why nothing changed.
+                    notifySender(sender, "gui.banksystem.bank_account_management_screen.must_keep_manager");
                 }
                 case PROMOTED -> {
                     String promotedName = userList.entrySet().stream()

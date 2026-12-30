@@ -90,6 +90,7 @@ public class WithdrawMergeTests extends TestSuite {
         addTest("craft_unlock_frees_only_own_lock", this::testCraftUnlockOwnLockOnly); // BS-267
         addTest("terminal_withdraw_into_removed_terminal_unlocks", this::testRemovedTerminalUnlocks); // BS-392
         addTest("upload_deposit_unknown_parks", this::testUploadDepositUnknownParks); // BS-392
+        addTest("upload_deposit_throwing_parks", this::testUploadDepositThrowingParks);
         addTest("craft_fallback_drops_at_terminal_when_player_gone", this::testCraftFallbackPlayerGone); // BS-392
         addTest("converter_withdraw_full_creative_inventory_refunds", this::testConverterFullInventory); // BS-392
     }
@@ -772,14 +773,24 @@ public class WithdrawMergeTests extends TestSuite {
 
     /** BS-392: an upload block's deposit with unknown outcome is parked for the admin like a terminal deposit. */
     private TestResult testUploadDepositUnknownParks() {
+        return uploadDepositParks(Integer.MAX_VALUE - 393, WithdrawMergeTests::unknownOutcome);
+    }
+
+    /** A deposit call that throws instead of returning a failed future parks the stack too. */
+    private TestResult testUploadDepositThrowingParks() {
+        return uploadDepositParks(Integer.MAX_VALUE - 394, () -> {
+            throw new IllegalStateException("deposit threw");
+        });
+    }
+
+    private TestResult uploadDepositParks(int accountNr, java.util.function.Supplier<Object> deposit) {
         ItemID paperId = ItemIDManager.getItemID(new ItemStack(Items.PAPER));
         if (!paperId.isValid())
             return fail("Plain paper is not registered — default ItemIDs missing on this server?");
-        final int accountNr = Integer.MAX_VALUE - 393; // never a real account
         long since = System.currentTimeMillis();
         IAsyncBank bank = (IAsyncBank) Proxy.newProxyInstance(IAsyncBank.class.getClassLoader(), new Class<?>[]{IAsyncBank.class},
                 (proxy, m, args) -> switch (m.getName()) {
-                    case "depositRealAsync" -> unknownOutcome();
+                    case "depositRealAsync" -> deposit.get();
                     case "getItemIDAsync" -> paperId;
                     case "toString" -> "UnknownDepositBank";
                     case "hashCode" -> System.identityHashCode(proxy);

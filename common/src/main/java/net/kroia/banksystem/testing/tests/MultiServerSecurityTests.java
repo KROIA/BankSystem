@@ -89,6 +89,7 @@ public class MultiServerSecurityTests extends TestSuite {
         addTest("withdrawMoneyPacket_rejects_untrusted_slave", this::testWithdrawMoneyRejectsUntrustedSlave);
         addTest("withdrawMoneyPacket_messages_reach_slave_player", this::testWithdrawMoneyMessagesReachSlave); // BS-273
         addTest("private_lines_go_to_the_players_slave_only", this::testPrivateLineTargets); // BS-381
+        addTest("refused_user_change_reaches_slave_player", this::testRefusedUserChangeReachesSlave);
         addTest("untrusted_slave_cannot_claim_present_player", this::testUntrustedClaim); // BS-385
         addTest("getUserCustomData_empty_for_untrusted_slave", this::testUserCustomDataEmptyForUntrustedSlave);
         addTest("listBindableAccounts_empty_for_untrusted_slave", this::testListBindableEmptyForUntrustedSlave);
@@ -758,6 +759,26 @@ public class MultiServerSecurityTests extends TestSuite {
             ClientConsoleMessagePacket.testSink = null;
             if (!wasTrusted) manager.untrustSlaveServer(trustedSlaveID);
             if (!hadMoneyBank && account.hasBank(money)) account.removeBank(money);
+        }
+    }
+
+    /** A refused user-set change tells a player on a slave why nothing changed. */
+    private TestResult testRefusedUserChangeReachesSlave() {
+        if (manager == null || testAccountNr == ServerBankAccount.INVALID_ACCOUNT_NUMBER) return fail("Test account not set up");
+        String slaveID = "refusal_trusted_slave";
+        boolean wasTrusted = manager.isSlaveServerTrusted(slaveID);
+        manager.trustSlaveServer(slaveID);
+        List<String> seen = new java.util.concurrent.CopyOnWriteArrayList<>();
+        ClientConsoleMessagePacket.sendSink_forTesting = (line, trustedOnly) -> seen.add(line);
+        try {
+            new UpdateBankAccountRequest().handleOnMasterServer(new UpdateBankAccountRequest.InputData(
+                    testAccountNr, "", null, null, new HashMap<>()), slaveID, TEST_OWNER).join();
+            String expected = net.minecraft.network.chat.Component.translatable(
+                    "gui.banksystem.bank_account_management_screen.must_keep_manager").getString();
+            return assertTrue("refusal not sent to the slave player: " + seen, seen.contains(expected));
+        } finally {
+            ClientConsoleMessagePacket.sendSink_forTesting = null;
+            if (!wasTrusted) manager.untrustSlaveServer(slaveID);
         }
     }
 

@@ -319,6 +319,8 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity imp
         this.configuredBy = configuredBy;
         this.accessLost = false;
         this.polledAccess = null;
+        this.pendingOverviewData = null;
+        this.pendingHistoryRecords = null;
         DisplayType oldType = this.displayType;
         this.displayType = type;
         this.accountNumber = account;
@@ -461,6 +463,9 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity imp
             }
             if (tickCounter % 1200 == 0 || tickCounter == 1) {
                 requestHistoryData();
+            } else if (tickCounter % 100 == 0) {
+                // access only: history is read rarely, a removed member must not keep seeing it for a minute
+                ifAccessible(() -> CompletableFuture.completedFuture(null));
             }
         }
     }
@@ -574,20 +579,33 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity imp
     // ── Access of the configuring player ──
 
     /**
-     * Reads the account data only while the configuring player may still show the account, and notes the answer for
-     * the next tick. Null = no access. A display without a stored player reads as before.
+     * Reads the account data only while the account exists and the configuring player (if stored) may still show it,
+     * and notes that answer for the next tick. Null = no access. An answer that arrives after the display was
+     * configured again fails, so it is dropped.
      */
-    private <T> CompletableFuture<T> ifAccessible(java.util.function.Supplier<CompletableFuture<T>> read) {
+    public <T> CompletableFuture<T> ifAccessible(java.util.function.Supplier<CompletableFuture<T>> read) { // public: test seam
         UUID player = configuredBy;
-        if (player == null) return read.get();
+        int account = accountNumber;
         // without the master the check would answer "no member": fail instead, so the screen keeps what it shows
         if (BACKEND.isSlaveServer && !net.kroia.banksystem.util.MultiServerUtils.canInteractWithBankSystem())
             return CompletableFuture.failedFuture(new IllegalStateException("no connection to the master"));
-        return net.kroia.banksystem.networking.entity.UpdateDisplayBlockConfigPacket.checkShowAccount(player, accountNumber)
-                .thenCompose(allowed -> {
-                    polledAccess = allowed;
-                    return allowed ? read.get() : CompletableFuture.completedFuture(null);
-                });
+        var manager = BACKEND.SERVER_BANK_MANAGER.getAsync();
+        CompletableFuture<Boolean> check = player == null ? manager.bankAccountExistsAsync(account)
+                : net.kroia.banksystem.networking.entity.UpdateDisplayBlockConfigPacket.checkShowAccount(player, account)
+                        .thenCompose(may -> may ? manager.bankAccountExistsAsync(account) : CompletableFuture.completedFuture(false));
+        return check.thenCompose(allowed -> {
+            requireConfig(player, account);
+            polledAccess = allowed;
+            return allowed ? read.get() : CompletableFuture.<T>completedFuture(null);
+        }).thenApply(result -> {
+            requireConfig(player, account);
+            return result;
+        });
+    }
+
+    private void requireConfig(@Nullable UUID player, int account) {
+        if (!Objects.equals(player, configuredBy) || account != accountNumber)
+            throw new IllegalStateException("the display was configured again");
     }
 
     /** Rebuilds the screen with or without the data; the rebuilt tag carries none of it, so clients drop it too. */

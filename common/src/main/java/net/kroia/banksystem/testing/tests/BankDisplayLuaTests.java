@@ -71,6 +71,9 @@ public class BankDisplayLuaTests extends TestSuite {
         addTest("frame_in_client_sync_tag_owner_not_refresh_without_frame", this::syncTag);
         addTest("placeholder_switch_saved_and_synced", this::placeholder);
         addTest("display_blanks_while_configuring_player_has_no_access", this::accessLost); // BS-379
+        addTest("history_display_checks_access_between_reads", this::historyAccessLost);
+        addTest("display_blanks_for_deleted_account", this::deletedAccount);
+        addTest("late_answer_for_old_configuration_is_dropped", this::lateAnswer);
     }
 
     @Override
@@ -467,6 +470,73 @@ public class BankDisplayLuaTests extends TestSuite {
             if (!account.hasUser(OWNER)) account.addUser(manager.getUserByUUID(OWNER), BankPermission.DEPOSIT.getValue());
             level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
         }
+    }
+
+    /** A history display reads its data once a minute, but notices a removed member within 100 ticks. */
+    private TestResult historyAccessLost() {
+        var account = manager.getBankAccount(mine);
+        return withDisplay(be -> {
+            be.setConfig(DisplayType.BALANCE_HISTORY, mine, OWNER);
+            tick(be); // the first read is done
+            if (lost(be)) return fail("blank although the player has access");
+            account.removeUser(OWNER);
+            try {
+                for (int i = 0; i < 100; i++) be.serverTick();
+                return assertTrue("history still shown 100 ticks after losing access", lost(be));
+            } finally {
+                account.addUser(manager.getUserByUUID(OWNER), BankPermission.DEPOSIT.getValue());
+            }
+        });
+    }
+
+    /** Admin-configured or old displays (no membership to lose) go blank when their account is deleted. */
+    private TestResult deletedAccount() {
+        return withDisplay(be -> {
+            for (DisplayType type : new DisplayType[]{DisplayType.BALANCE_OVERVIEW, DisplayType.BALANCE_HISTORY}) {
+                int temp = manager.createBankAccount("bd_temp").getAccountNumber();
+                be.setConfig(type, temp);
+                tick(be);
+                if (lost(be)) return fail(type + " blank although the account exists");
+                manager.deleteBankAccount(temp);
+                for (int i = 0; i < 100; i++) be.serverTick();
+                if (!lost(be)) return fail(type + " still shows the deleted account");
+            }
+            return pass("blank after the account was deleted");
+        });
+    }
+
+    private TestResult lateAnswer() {
+        return withDisplay(be -> {
+            for (int change = 0; change < 2; change++) {
+                be.setConfig(DisplayType.BALANCE_OVERVIEW, mine, OWNER);
+                CompletableFuture<String> read = new CompletableFuture<>();
+                CompletableFuture<String> answer = be.ifAccessible(() -> read);
+                if (change == 0) be.setConfig(DisplayType.BALANCE_OVERVIEW, foreign, OWNER); // other account
+                else be.setConfig(DisplayType.BALANCE_OVERVIEW, mine, OTHER);                // other player
+                read.complete("old balances");
+                if (!answer.isCompletedExceptionally())
+                    return fail("a late answer was accepted after change " + change);
+            }
+            return pass("late answers for the old configuration are dropped");
+        });
+    }
+
+    private TestResult withDisplay(java.util.function.Function<BankSystemDisplayBlockEntity, TestResult> test) {
+        if (getServer() == null) return skip("no server");
+        net.minecraft.server.level.ServerLevel level = getServer().overworld();
+        BlockPos pos = new BlockPos(40_316, 100, 40_308);
+        level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+        level.setBlockAndUpdate(pos, BankSystemBlocks.BANKSYSTEM_DISPLAY_BLOCK.get().defaultBlockState());
+        try {
+            if (!(level.getBlockEntity(pos) instanceof BankSystemDisplayBlockEntity be)) return fail("no display placed");
+            return test.apply(be);
+        } finally {
+            level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+        }
+    }
+
+    private boolean lost(BankSystemDisplayBlockEntity be) {
+        return be.refreshTag(getServer().registryAccess()).contains("accessLost");
     }
 
     private static void tick(BankSystemDisplayBlockEntity be) {
