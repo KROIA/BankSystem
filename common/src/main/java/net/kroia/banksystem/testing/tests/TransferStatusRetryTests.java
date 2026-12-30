@@ -33,6 +33,7 @@ public class TransferStatusRetryTests extends TestSuite {
     @Override
     public void registerTests() {
         addTest("no_answer_retries_until_link_back", this::retriesUntilAnswer);
+        addTest("open_outcome_is_noted_before_the_wait", this::notedWhileOpen); // SM-542
         addTest("no_answer_gives_up_after_ttl", this::givesUpAfterTtl);
         addTest("real_unknown_answer_does_not_retry", this::realUnknownFinal);
     }
@@ -70,6 +71,26 @@ public class TransferStatusRetryTests extends TestSuite {
         TransferStatusRequest.retryTick(now);
         if (!"refund".equals(refund.getNow(null))) return fail("link back: NOT_APPLIED must refund");
         return assertEquals("asks", 3, asks.get());
+    }
+
+    /** The note is written before the first ask and dropped only after the caller has handled the outcome (and reported it). */
+    private TestResult notedWhileOpen() {
+        java.util.List<String> order = new java.util.ArrayList<>();
+        AtomicInteger asks = new AtomicInteger();
+        Supplier<CompletableFuture<OutputData>> status = linkBackAfter(1, TransferStatusRequest.UNKNOWN, asks);
+        CompletableFuture<String> sent = new CompletableFuture<>();
+        TransferStatusRequest.resolve(sent, () -> "refund", rem -> "applied", () -> { order.add("ask"); return status.get(); },
+                () -> order.add("note"), () -> order.add("drop")).whenComplete((v, ex) -> order.add("handled"));
+        sent.completeExceptionally(new RequestOutcomeUnknownException("link dropped"));
+        TestResult r = assertEquals("while waiting", java.util.List.of("note", "ask"), order);
+        if (!r.passed()) return r;
+        TransferStatusRequest.retryTick(System.currentTimeMillis());
+        r = assertEquals("outcome known", java.util.List.of("note", "ask", "ask", "handled", "drop"), order);
+        if (!r.passed()) return r;
+        order.clear();
+        TransferStatusRequest.resolve(CompletableFuture.completedFuture("ok"), () -> "refund", rem -> "applied", status,
+                () -> order.add("note"), () -> order.add("drop"));
+        return assertEquals("a normal reply writes nothing", java.util.List.of(), order);
     }
 
     private TestResult givesUpAfterTtl() {
