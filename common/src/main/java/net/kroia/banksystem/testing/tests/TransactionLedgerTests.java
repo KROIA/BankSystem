@@ -1743,9 +1743,14 @@ public class TransactionLedgerTests extends TestSuite {
             if (!before.equals(java.util.OptionalLong.of(0L))) return fail(kind + ": before " + before);
             String tid = TransferJournal.newTransferId();
             switch (kind) {
-                case "unknown" -> AdminAudit.parkTransfer(otherAccountNr, diamond, 100L, tid, null, "sm542 test", null);
+                case "unknown" -> AdminAudit.parkTransfer(otherAccountNr, diamond, 100L, tid, null, "sm542 test", null, true);
                 case "refused" -> AdminAudit.parkUndebited(otherAccountNr, diamond, 100L, tid, "sm542 test");
-                default -> AdminAudit.raise(otherAccountNr, SuspicionChecks.TRANSFER_PARKED, 2, 0, tid, "sm542 test");
+                default -> { // a row from before 2.4.0, read at the start
+                    flags.save(new net.kroia.banksystem.data.table.record.SuspicionFlagRecord(-1, System.currentTimeMillis(), otherAccountNr,
+                            SuspicionChecks.TRANSFER_PARKED, 2, 0, tid, "sm542 test", false)).get(DB_WAIT_S, TimeUnit.SECONDS);
+                    net.kroia.banksystem.banking.ledger.KeptReserves.load(flags);
+                    flags.getOpen(SuspicionChecks.TRANSFER_PARKED).get(DB_WAIT_S, TimeUnit.SECONDS);
+                }
             }
             boolean any = kind.equals("no item");
             if (manager.getReservedByBankSystem(otherAccountNr, diamond).isPresent()) return fail(kind + ": answered with an open flag");
@@ -1766,7 +1771,15 @@ public class TransactionLedgerTests extends TestSuite {
             if (row.isEmpty() || !row.get().acknowledged()) return fail(kind + ": flag not closed: " + row);
             reset(emerald);
         }
-        return pass("no answer while a flag is open, also after a restart; answered after the admin's reset");
+        // flags that keep no lock (a deposit or a drop with unknown outcome) block nothing, also after a restart
+        AdminAudit.parkTransfer(otherAccountNr, diamond, 100L, TransferJournal.newTransferId(), null, "sm542 test deposit", null, false);
+        AdminAudit.raise(otherAccountNr, SuspicionChecks.TRANSFER_PARKED, 2, 0, TransferJournal.newTransferId(), "sm542 test drop");
+        for (String when : new String[]{"", " after a restart"}) {
+            if (manager.getReservedByBankSystem(otherAccountNr, diamond).isEmpty()) return fail("a flag without a lock blocks the item" + when);
+            net.kroia.banksystem.banking.ledger.KeptReserves.load(flags);
+            flags.getOpen(SuspicionChecks.TRANSFER_PARKED).get(DB_WAIT_S, TimeUnit.SECONDS);
+        }
+        return pass("no answer while a flag is open, also after a restart; answered after the admin's reset; flags without a lock don't count");
     }
 
     private void reset(ItemID item) {
