@@ -747,6 +747,7 @@
   "gui.banksystem.company_management_screen.company_currency": "Firmenwährung",
   "gui.banksystem.company_management_screen.company_currency_tooltip": "Die Standardwährung für die Firmenbilanzanzeige.\nKlicken zum Ändern.",
   "message.banksystem.delete_frozen_account": "Bankkonto {account_number} ist eingefroren: Nur ein Admin kann es löschen.",
+  "message.banksystem.delete_stockmarket_unread": "Bankkonto {account_number} kann jetzt nicht gelöscht werden: StockMarket konnte seine gespeicherten Daten nicht lesen, das Konto hat vielleicht noch offene Orders oder Investments. Ein Admin muss diese Daten zuerst wiederherstellen und den Server neu starten.",
   "message.banksystem.account_icon_unknown": "Dieses Item hat noch keine Item-Nummer in der Bank und kann nicht das Kontosymbol sein.",
   "message.banksystem.account_frozen": "Bankkonto {account_number} wurde von einem Admin eingefroren. Einzahlungen, Abhebungen und Überweisungen sind nicht möglich.",
   "message.banksystem.payment_result_queued": "Deine Zahlung von {amount} {item_name} an {receiver} wartet auf die Annahme durch den Empfänger. Der Betrag ist reserviert.",
