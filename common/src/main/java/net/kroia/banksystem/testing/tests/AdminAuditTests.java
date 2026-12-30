@@ -114,6 +114,7 @@ public class AdminAuditTests extends TestSuite {
             addTest("slave_admin_gate_asks_master", () -> onSlave(this::slaveGate));
             addTest("slave_symbols_list_master_only", () -> onSlave(this::slaveSymbolsList));
             addTest("slave_auditreport_trusted_only", () -> onSlave(this::slaveAuditReport));
+            addTest("slave_private_lines", () -> onSlave(this::slavePrivateLines)); // BS-381
             addTest("slave_transfer_parked_flag_trusted_only", this::slaveParkedFlag); // BS-267
             return;
         }
@@ -806,5 +807,26 @@ public class AdminAuditTests extends TestSuite {
                 } catch (SQLException ignored) {}
             }).get(10, TimeUnit.SECONDS);
         } catch (Exception ignored) {}
+    }
+
+    /**
+     * BS-381 over the real connection: the answer to {@code /money} for the player on this slave arrives, trusted or not.
+     * The line for a player who is not on it reaches a trusted slave only (it was broadcast to all).
+     */
+    private TestResult slavePrivateLines(ServerPlayer player, boolean trusted) {
+        List<String> seen = new CopyOnWriteArrayList<>();
+        UUID elsewhere = UUID.randomUUID();
+        var commands = BankSystemModBackend.getInstances_forTesting().COMMAND_HANDLER.getAsync();
+        ClientConsoleMessagePacket.testSink = seen::add;
+        try {
+            await(commands.money_async(elsewhere), WAIT_MS);
+            await(commands.money_async(player.getUUID()), WAIT_MS); // sent after the first line on the same connection
+            if (!pumpUntil(() -> seen.stream().anyMatch(m -> !m.contains(elsewhere.toString())), WAIT_MS))
+                return fail("the player's own /money answer did not arrive: " + seen);
+            boolean foreign = seen.stream().anyMatch(m -> m.contains(elsewhere.toString()));
+            return assertEquals("the line for a player who is not here arrives", trusted, foreign);
+        } finally {
+            ClientConsoleMessagePacket.testSink = null;
+        }
     }
 }

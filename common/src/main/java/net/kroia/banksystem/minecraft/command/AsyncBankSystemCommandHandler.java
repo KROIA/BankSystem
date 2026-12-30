@@ -284,7 +284,7 @@ public class AsyncBankSystemCommandHandler implements IAsyncBankSystemCommandHan
             return false;
         }
 
-        /** Read-only commands whose answer goes only to the executor's own console: a forged executor learns nothing. */
+        /** Read-only commands. The answer goes to the slave the executor joined last (see ClientConsoleMessagePacket#targetSlaves), not into this response. */
         @Override
         protected boolean isAllowedToCallByUntrustedSlaveServer(InputData input)
         {

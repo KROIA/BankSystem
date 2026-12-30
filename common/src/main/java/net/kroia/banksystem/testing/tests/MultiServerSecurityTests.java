@@ -13,6 +13,7 @@ import net.kroia.banksystem.minecraft.block.BankSystemBlocks;
 import net.kroia.banksystem.minecraft.command.AsyncBankSystemCommandHandler;
 import net.kroia.banksystem.minecraft.entity.custom.BankDownloadBlockEntity;
 import net.kroia.banksystem.minecraft.item.custom.money.MoneyItem;
+import net.kroia.banksystem.banking.bankmanager.ServerBankManager;
 import net.kroia.banksystem.networking.currency.ListBindableAccountsRequest;
 import net.kroia.banksystem.networking.entity.WithdrawMoneyPacket;
 import net.kroia.banksystem.networking.general.GetUserCustomDataRequest;
@@ -87,6 +88,7 @@ public class MultiServerSecurityTests extends TestSuite {
         addTest("command_rejects_untrusted_slave_forged_admin", this::testCommandRejectsUntrustedSlaveForgedAdmin);
         addTest("withdrawMoneyPacket_rejects_untrusted_slave", this::testWithdrawMoneyRejectsUntrustedSlave);
         addTest("withdrawMoneyPacket_messages_reach_slave_player", this::testWithdrawMoneyMessagesReachSlave); // BS-273
+        addTest("private_lines_go_to_the_players_slave_only", this::testPrivateLineTargets); // BS-381
         addTest("getUserCustomData_empty_for_untrusted_slave", this::testUserCustomDataEmptyForUntrustedSlave);
         addTest("listBindableAccounts_empty_for_untrusted_slave", this::testListBindableEmptyForUntrustedSlave);
 
@@ -786,6 +788,49 @@ public class MultiServerSecurityTests extends TestSuite {
             return pass("untrusted slave gets no external accounts, direct listing served");
         } finally {
             StubCurrencyProvider.teardown();
+        }
+    }
+
+    /** BS-381: which slaves get a chat line for one player. The delivery itself: AdminAuditTests.slave_private_lines. */
+    private TestResult testPrivateLineTargets() {
+        List<String> connected = List.of("trusted1", "trusted2", "untrusted1", "untrusted2");
+        java.util.function.Predicate<String> trusted = s -> s.startsWith("trusted");
+        TestResult r = assertEquals("player on a trusted slave", List.of("trusted2"),
+                ClientConsoleMessagePacket.targetSlaves("trusted2", null, connected, trusted, false));
+        if (!r.passed()) return r;
+        r = assertEquals("player on an untrusted slave", List.of("trusted1", "trusted2", "untrusted1"),
+                ClientConsoleMessagePacket.targetSlaves(null, "untrusted1", connected, trusted, false));
+        if (!r.passed()) return r;
+        r = assertEquals("an untrusted slave claims a player of a trusted one", List.of("trusted2", "untrusted1"),
+                ClientConsoleMessagePacket.targetSlaves("trusted2", "untrusted1", connected, trusted, false));
+        if (!r.passed()) return r;
+        r = assertEquals("player's slave is no longer trusted", List.of("trusted1", "trusted2", "untrusted2"),
+                ClientConsoleMessagePacket.targetSlaves("untrusted2", null, connected, trusted, false));
+        if (!r.passed()) return r;
+        r = assertEquals("admin line, admin on an untrusted slave", List.of("trusted1", "trusted2"),
+                ClientConsoleMessagePacket.targetSlaves(null, "untrusted1", connected, trusted, true));
+        if (!r.passed()) return r;
+        for (String unknown : java.util.Arrays.asList(null, "", "disconnected")) {
+            r = assertEquals("server " + unknown, List.of("trusted1", "trusted2"),
+                    ClientConsoleMessagePacket.targetSlaves(unknown, null, connected, trusted, false));
+            if (!r.passed()) return r;
+        }
+        UUID player = UUID.fromString("00000000-0000-0000-0000-000000038101");
+        ServerBankManager master = (ServerBankManager) manager;
+        try {
+            if (master.isSlaveServerTrusted("untrusted1")) return fail("test slave id is trusted");
+            master.onPlayerJoin(player, "BS381Player", "untrusted1");
+            r = assertTrue("an untrusted slave's join is noted only: no user, no trusted location", "untrusted1".equals(master.getUntrustedServer(player))
+                    && master.getLastServer(player) == null && !master.userExists(player));
+            if (!r.passed()) return r;
+            master.onPlayerJoin(player, "BS381Player");
+            r = assertTrue("a join on the master replaces it", "".equals(master.getLastServer(player)) && master.getUntrustedServer(player) == null);
+            if (!r.passed()) return r;
+            master.onPlayerJoin(player, "BS381Other", "untrusted1");
+            return assertTrue("an untrusted slave can't rename a player or take the location", "".equals(master.getLastServer(player))
+                    && master.getUserByUUID(player).getName().equals("BS381Player"));
+        } finally {
+            master.removeUser(player);
         }
     }
 }

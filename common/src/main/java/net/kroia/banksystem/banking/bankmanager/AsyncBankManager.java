@@ -613,6 +613,7 @@ public class AsyncBankManager implements IAsyncBankManager {
                      FunctionType.GetBlacklistedItemsAsync,
                      FunctionType.GetItemInfoDataAsync,
                      FunctionType.UserExistsAsync,
+                     FunctionType.OnPlayerJoinAsync, // BS-381: only notes where the player's chat lines go
                      FunctionType.GetUserByUUIDAsync,
                      FunctionType.GetUserByNameAsync,
                      FunctionType.BankAccountExistsAsync,

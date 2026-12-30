@@ -553,7 +553,7 @@ public class UpdateBankAccountRequest extends BankSystemGenericRequest<UpdateBan
             net.minecraft.server.MinecraftServer srv = dev.architectury.utils.GameInstance.getServer();
             java.util.concurrent.CompletableFuture<Void> sent = new java.util.concurrent.CompletableFuture<>();
             Runnable send = () -> {
-                try { ClientConsoleMessagePacket.sendMessageFromMaster(admin, msg); }
+                try { ClientConsoleMessagePacket.sendAdminMessageFromMaster(admin, msg); }
                 finally { sent.complete(null); }
             };
             if (srv != null) srv.execute(send);
