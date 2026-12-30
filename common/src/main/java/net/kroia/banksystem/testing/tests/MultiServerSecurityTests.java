@@ -89,6 +89,7 @@ public class MultiServerSecurityTests extends TestSuite {
         addTest("withdrawMoneyPacket_rejects_untrusted_slave", this::testWithdrawMoneyRejectsUntrustedSlave);
         addTest("withdrawMoneyPacket_messages_reach_slave_player", this::testWithdrawMoneyMessagesReachSlave); // BS-273
         addTest("private_lines_go_to_the_players_slave_only", this::testPrivateLineTargets); // BS-381
+        addTest("untrusted_slave_cannot_claim_present_player", this::testUntrustedClaim); // BS-385
         addTest("getUserCustomData_empty_for_untrusted_slave", this::testUserCustomDataEmptyForUntrustedSlave);
         addTest("listBindableAccounts_empty_for_untrusted_slave", this::testListBindableEmptyForUntrustedSlave);
 
@@ -788,6 +789,43 @@ public class MultiServerSecurityTests extends TestSuite {
             return pass("untrusted slave gets no external accounts, direct listing served");
         } finally {
             StubCurrencyProvider.teardown();
+        }
+    }
+
+    /** BS-385: an untrusted slave's join report counts only when no trusted slave has the player; a real switch works in either report order. */
+    private TestResult testUntrustedClaim() {
+        UUID player = UUID.fromString("00000000-0000-0000-0000-000000038501");
+        String home = "bs385-trusted", other = "bs385-untrusted", name = "BS385Player";
+        ServerBankManager master = (ServerBankManager) manager;
+        try {
+            master.trustSlaveServer(home);
+            master.onPlayerJoin(player, name, home);
+            master.onPlayerJoin(player, name, other);
+            TestResult r = assertNull("claim for a player on a trusted slave", master.getUntrustedServer(player));
+            if (!r.passed()) return r;
+            master.onPlayerLeave(player, home); // late leave report of a real switch
+            r = assertEquals("switch, leave after join", other, master.getUntrustedServer(player));
+            if (!r.passed()) return r;
+            master.onPlayerJoin(player, name, home);
+            master.onPlayerLeave(player, home);
+            master.onPlayerJoin(player, name, other);
+            r = assertEquals("switch, leave before join", other, master.getUntrustedServer(player));
+            if (!r.passed()) return r;
+            master.onPlayerJoin(player, name, home);
+            r = assertNull("back on the trusted slave", master.getUntrustedServer(player));
+            if (!r.passed()) return r;
+            master.onPlayerJoin(player, name, other);
+            master.onPlayerLeave(player, "bs385-third"); // a slave the player is not on
+            r = assertNull("a leave report of another slave does not count", master.getUntrustedServer(player));
+            if (!r.passed()) return r;
+            master.onSlaveDisconnected(home); // e.g. it crashed and the player moved on
+            r = assertEquals("trusted slave gone", other, master.getUntrustedServer(player));
+            if (!r.passed()) return r;
+            master.onPlayerLeave(player, other);
+            return assertNull("left the untrusted slave", master.getUntrustedServer(player));
+        } finally {
+            master.untrustSlaveServer(home);
+            master.removeUser(player);
         }
     }
 

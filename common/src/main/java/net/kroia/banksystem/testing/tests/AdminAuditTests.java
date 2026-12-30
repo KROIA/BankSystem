@@ -824,7 +824,22 @@ public class AdminAuditTests extends TestSuite {
             if (!pumpUntil(() -> seen.stream().anyMatch(m -> !m.contains(elsewhere.toString())), WAIT_MS))
                 return fail("the player's own /money answer did not arrive: " + seen);
             boolean foreign = seen.stream().anyMatch(m -> m.contains(elsewhere.toString()));
-            return assertEquals("the line for a player who is not here arrives", trusted, foreign);
+            TestResult r = assertEquals("the line for a player who is not here arrives", trusted, foreign);
+            if (!r.passed() || trusted) return r;
+            // BS-385: join and leave reports reach the master (an untrusted slave can still report a player who is offline)
+            var bank = (net.kroia.banksystem.banking.bankmanager.AsyncBankManager) BankSystemModBackend.getInstances_forTesting().SERVER_BANK_MANAGER.getAsync();
+            seen.clear();
+            bank.onPlayerJoinAsync(elsewhere, "BS385Elsewhere");
+            await(commands.money_async(elsewhere), WAIT_MS);
+            if (!pumpUntil(() -> seen.stream().anyMatch(m -> m.contains(elsewhere.toString())), WAIT_MS))
+                return fail("the join report did not reach the master: " + seen);
+            seen.clear();
+            bank.onPlayerLeaveAsync(elsewhere);
+            await(commands.money_async(elsewhere), WAIT_MS);
+            await(commands.money_async(player.getUUID()), WAIT_MS);
+            if (!pumpUntil(() -> seen.stream().anyMatch(m -> !m.contains(elsewhere.toString())), WAIT_MS))
+                return fail("the player's own /money answer did not arrive after the leave report: " + seen);
+            return assertFalse("a line arrives after the leave report", seen.stream().anyMatch(m -> m.contains(elsewhere.toString())));
         } finally {
             ClientConsoleMessagePacket.testSink = null;
         }

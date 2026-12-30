@@ -140,6 +140,7 @@ public class AsyncBankManager implements IAsyncBankManager {
         ToJsonAsync,
         ToJsonStringAsync,
         OnPlayerJoinAsync,
+        OnPlayerLeaveAsync, // BS-385
         IsAccountFrozenAsync
     }
 
@@ -216,6 +217,7 @@ public class AsyncBankManager implements IAsyncBankManager {
         put(FunctionType.ToJsonStringAsync,						    new AsyncFunctionDataCodecs(null, ByteBufCodecs.STRING_UTF8.cast()));
         put(FunctionType.IsAccountFrozenAsync,                      new AsyncFunctionDataCodecs(ByteBufCodecs.INT.cast(), ByteBufCodecs.BOOL.cast()));
         put(FunctionType.OnPlayerJoinAsync,						    new AsyncFunctionDataCodecs( ParamGroup_UUID_String.STREAM_CODEC, null));
+        put(FunctionType.OnPlayerLeaveAsync,						    new AsyncFunctionDataCodecs(UUIDUtil.STREAM_CODEC.cast(), null));
     }};
 
     /**
@@ -506,6 +508,10 @@ public class AsyncBankManager implements IAsyncBankManager {
                 // Task #104: full dump of all users and accounts: full readers only.
                 case FunctionType.ToJsonAsync -> fullRead ? OutputData.of(input.function, bankManager.toJson()) : OutputData.of(input.function);
                 case FunctionType.ToJsonStringAsync -> fullRead ? OutputData.of(input.function, bankManager.toJsonString()) : OutputData.of(input.function);
+                case FunctionType.OnPlayerLeaveAsync -> {
+                    ((ServerBankManager) bankManager).onPlayerLeave(input.decodeParams(), slaveID);
+                    yield OutputData.of(input.function);
+                }
                 case FunctionType.OnPlayerJoinAsync -> {
                     ParamGroup_UUID_String  param = input.decodeParams();
                     ((ServerBankManager) bankManager).onPlayerJoin(param.uuid, param.string, slaveID);
@@ -614,6 +620,7 @@ public class AsyncBankManager implements IAsyncBankManager {
                      FunctionType.GetItemInfoDataAsync,
                      FunctionType.UserExistsAsync,
                      FunctionType.OnPlayerJoinAsync, // BS-381: only notes where the player's chat lines go
+                     FunctionType.OnPlayerLeaveAsync,
                      FunctionType.GetUserByUUIDAsync,
                      FunctionType.GetUserByNameAsync,
                      FunctionType.BankAccountExistsAsync,
@@ -1437,6 +1444,12 @@ public class AsyncBankManager implements IAsyncBankManager {
         sendRequest(inputData);
     }
 
+    /** Slave: tells the master that the player left. Not queued: after a lost connection the slave reports its players again. */
+    public void onPlayerLeaveAsync(UUID playerUUID) {
+        if (MultiServerUtils.canInteractWithBankSystem())
+            sendRequest(InputData.of(FunctionType.OnPlayerLeaveAsync, playerUUID));
+    }
+
     /**
      * Drain the queued player-join notifications accumulated while the slave→master
      * link was down. Returns the set of UUIDs replayed so the caller can dedupe
@@ -1450,6 +1463,8 @@ public class AsyncBankManager implements IAsyncBankManager {
             debug("replaying queued join for " + q.name());
             InputData inputData = InputData.of(FunctionType.OnPlayerJoinAsync, new ParamGroup_UUID_String(q.uuid(), q.name()));
             sendRequest(inputData);
+            if (ServerPlayerUtilities.getOnlinePlayer(q.uuid()) == null)
+                onPlayerLeaveAsync(q.uuid()); // BS-385: left again before the connection was up
         }
         return replayed;
     }

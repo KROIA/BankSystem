@@ -2347,9 +2347,29 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
         return lastServer.get(playerUUID);
     }
 
-    /** @return the untrusted slave that says the player joined it last, or null */
+    /** Players who are on the trusted slave {@link #lastServer} names: joined it and did not leave it since. */
+    private final Set<UUID> onTrustedSlave = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /**
+     * @return the untrusted slave that says the player joined it last, or null. BS-385: also null while a trusted slave says
+     * the player is there. When the player really switched, the leave report of the trusted slave makes it count, also when
+     * it comes after the join.
+     */
     public @Nullable String getUntrustedServer(UUID playerUUID) {
-        return untrustedServer.get(playerUUID);
+        String trusted = onTrustedSlave.contains(playerUUID) ? lastServer.get(playerUUID) : null;
+        return trusted != null && isSlaveServerTrusted(trusted) ? null : untrustedServer.get(playerUUID);
+    }
+
+    /** @param slaveID the slave the player left */
+    public void onPlayerLeave(UUID playerUUID, String slaveID) {
+        untrustedServer.remove(playerUUID, slaveID);
+        if (slaveID.equals(lastServer.get(playerUUID))) // else: left after joining another server
+            onTrustedSlave.remove(playerUUID);
+    }
+
+    /** The slave reports its players again when it comes back. */
+    public void onSlaveDisconnected(String slaveID) {
+        onTrustedSlave.removeIf(player -> slaveID.equals(lastServer.get(player)));
     }
 
     /** @param slaveID the slave that reports the join, "" for a join on this server */
@@ -2364,6 +2384,8 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
             lastServer.remove(playerUUID); // to the end of the join order
             lastServer.put(playerUUID, slaveID);
         }
+        if (slaveID.isEmpty()) onTrustedSlave.remove(playerUUID);
+        else onTrustedSlave.add(playerUUID);
         if(!userExists(playerUUID)) {
             addUser(playerUUID, playerName);
         }

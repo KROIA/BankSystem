@@ -796,6 +796,9 @@ public class BankSystemModBackend implements BankSystemAPI {
         // never send the ConverterDropAll packet on GUI close. Cache is per-server;
         // this hook runs on whichever server the player was connected to.
         if (player != null) {
+            if (INSTANCES.SERVER_BANK_MANAGER != null
+                    && INSTANCES.SERVER_BANK_MANAGER.getAsync() instanceof net.kroia.banksystem.banking.bankmanager.AsyncBankManager slave)
+                slave.onPlayerLeaveAsync(player.getUUID()); // BS-385
             net.kroia.banksystem.data.CreativeNoteFlow.flush(player.getUUID()); // BS-227
             try {
                 net.kroia.banksystem.networking.entity.ConverterDropAllPacket.dropAllForPlayer(player);
@@ -1431,6 +1434,9 @@ public class BankSystemModBackend implements BankSystemAPI {
         // Issue #65: counterpart to onMasterServerSlaveConnected — tell dependent
         // mods on the master (e.g. StockMarket) that a slave left so they can evict
         // any per-slave state keyed to it. Carries the departing slaveID.
+        if (INSTANCES.SERVER_BANK_MANAGER != null
+                && INSTANCES.SERVER_BANK_MANAGER.getSync() instanceof net.kroia.banksystem.banking.bankmanager.ServerBankManager manager)
+            manager.onSlaveDisconnected(slaveID); // BS-385
         if (INSTANCES.SERVER_EVENTS != null) {
             INSTANCES.SERVER_EVENTS.MASTER_SERVER_SLAVE_DISCONNECTED.notifyListeners(slaveID);
         }
