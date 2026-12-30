@@ -114,7 +114,7 @@ public class BankSystemSettingScreen extends BankSystemGuiScreen {
 
         removeBankingItemButton = new Button(TEXT.REMOVE_BANKING_ITEM_BUTTON.getString(), () -> {
             if(currentBankingItemID != null) {
-                String name = itemName(currentBankingItemID);
+                String name = net.kroia.banksystem.util.ItemDisplayName.of(currentBankingItemID);
                 net.kroia.modutilities.gui.client.ClientCompat.setScreen(new QuestionScreen(this,
                         TEXT.ASK_TITLE.getString() + " " + name + "?", TEXT.ASK_MSG.getString(),
                         TEXT.ASK_ACTION.getString(), () -> getBankManager().disallowItemIDAsync(currentBankingItemID)
@@ -193,7 +193,10 @@ public class BankSystemSettingScreen extends BankSystemGuiScreen {
         int top = titleLabel.getBottom() + spacing;
 
         currentBankingItemsView.setBounds(p, top, 150, getHeight() - top - p);
-        newBankingItemButton.setBounds(currentBankingItemsView.getRight()+spacing, top, 150, 20);
+        int buttonWidth = 150; // or as wide as the longest text
+        for (Button button : new Button[]{newBankingItemButton, removeBankingItemButton, modSettingsButton})
+            if (button != null) buttonWidth = Math.max(buttonWidth, button.getTextWidth(button.getText()) + 2 * p);
+        newBankingItemButton.setBounds(currentBankingItemsView.getRight()+spacing, top, buttonWidth, 20);
         removeBankingItemButton.setBounds(newBankingItemButton.getLeft(), newBankingItemButton.getBottom()+spacing, newBankingItemButton.getWidth(), newBankingItemButton.getHeight());
         currentBankingItemView.setBounds(newBankingItemButton.getRight()+spacing, top, 20, 20);
         currentItemNameLabel.setBounds(currentBankingItemView.getRight()+spacing, top, 150, 20);
@@ -242,7 +245,7 @@ public class BankSystemSettingScreen extends BankSystemGuiScreen {
         currentBankingItemView.setItemStack(null);
         currentBankingItemView.setItemStack(itemStack);
         currentBankingItemID = ItemID.of(itemStack);
-        currentItemNameLabel.setText(itemName(currentBankingItemID));
+        currentItemNameLabel.setText(net.kroia.banksystem.util.ItemDisplayName.of(currentBankingItemID));
         updateItemInfoData();
 
         /*for(ItemID itemID : getBankManager().getAllowedItemIDs()) {
@@ -254,11 +257,6 @@ public class BankSystemSettingScreen extends BankSystemGuiScreen {
                 break;
             }
         }*/
-    }
-
-    private static String itemName(ItemID id) {
-        ItemStack stack = id.getStack();
-        return (stack != null && !stack.isEmpty()) ? ItemUtilities.getItemName(stack.getItem()) : id.getName();
     }
 
     public void updateCurrentBankingItemsView()
