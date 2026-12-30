@@ -27,7 +27,7 @@ public class PickerPopup<T> extends BankSystemGuiScreen {
     private final GuiScreen parent;
     private final Consumer<T> onPick;
     private final Function<T, String> label;
-    private final Component emptyText;
+    private Component emptyText;
     private final Frame frame = new Frame();
     private final Label titleLabel;
     protected final TextBox filterBox = new TextBox();
@@ -35,6 +35,7 @@ public class PickerPopup<T> extends BankSystemGuiScreen {
     private final Label hintLabel = new Label("");
     private final Button cancel;
     private List<T> items = List.of();
+    private boolean loaded;
     private int frameWidth = 260;
     private int frameHeight = 240;
 
@@ -51,7 +52,7 @@ public class PickerPopup<T> extends BankSystemGuiScreen {
         l.stretchX = true; l.stretchY = false;
         l.alignment = GuiElement.Alignment.TOP;
         list.setLayout(l);
-        list.addChild(new Label(emptyText.getString()));
+        list.addChild(new Label(Component.translatable("gui.banksystem.loading").getString()));
         cancel = new Button(cancelText.getString(), () -> switchScreen(parent));
         filterBox.setId("picker_filter");
         filterBox.setMaxChars(net.kroia.banksystem.networking.general.PaymentRequest.MAX_RESOLVE_TEXT);
@@ -81,10 +82,18 @@ public class PickerPopup<T> extends BankSystemGuiScreen {
     /** Replaces the loaded rows (call on the client thread). */
     protected void setItems(List<T> newItems) {
         items = newItems;
+        loaded = true;
         populate();
     }
 
+    /** The items could not be loaded: the list says {@code why} instead of the "nothing there" line. */
+    protected void fail(Component why) {
+        emptyText = why;
+        setItems(List.of());
+    }
+
     private void populate() {
+        if (!loaded) return; // the "Loading..." line stays until the items are here
         list.removeChilds();
         String f = filterBox.getText().trim();
         int shown = 0;

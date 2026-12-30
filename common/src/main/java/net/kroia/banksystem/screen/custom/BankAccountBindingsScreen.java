@@ -11,22 +11,25 @@ import net.kroia.banksystem.networking.currency.ListBindableAccountsRequest;
 import net.kroia.banksystem.networking.currency.ListBindingsForAccountRequest;
 import net.kroia.banksystem.networking.currency.ListCurrencyProvidersRequest;
 import net.kroia.banksystem.networking.currency.UnbindExternalAccountRequest;
-import net.kroia.banksystem.screen.uiElements.AskPopupScreen;
-import net.kroia.banksystem.screen.uiElements.InfoPopupScreen;
+import net.kroia.banksystem.screen.uiElements.PickerPopup;
 import net.kroia.banksystem.util.BankSystemGuiElement;
 import net.kroia.banksystem.util.BankSystemGuiScreen;
 import net.kroia.banksystem.util.ItemID;
 import net.kroia.banksystem.util.ItemIDManager;
 import net.kroia.modutilities.gui.Gui;
+import net.kroia.modutilities.gui.GuiColors;
 import net.kroia.modutilities.gui.client.GuiScreen;
 import net.kroia.modutilities.gui.elements.Button;
 import net.kroia.modutilities.gui.elements.CloseButton;
 import net.kroia.modutilities.gui.elements.ItemView;
 import net.kroia.modutilities.gui.elements.Label;
+import net.kroia.modutilities.gui.elements.QuestionWindow;
 import net.kroia.modutilities.gui.elements.VerticalListView;
 import net.kroia.modutilities.gui.elements.base.GuiElement;
 import net.kroia.modutilities.gui.elements.base.ListView;
 import net.kroia.modutilities.gui.layout.LayoutGrid;
+import net.kroia.modutilities.gui.screens.InfoScreen;
+import net.kroia.modutilities.gui.screens.QuestionScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
@@ -74,7 +77,6 @@ public class BankAccountBindingsScreen extends BankSystemGuiScreen {
     private static final String KEY_UNBIND_DIALOG_KEEP_ON_BANKSYSTEM = PREFIX + "unbind_dialog.keep_on_banksystem";
     private static final String KEY_UNBIND_DIALOG_KEEP_ON_PROVIDER = PREFIX + "unbind_dialog.keep_on_provider";
     private static final String KEY_UNBIND_DIALOG_KEEP_ON_PROVIDER_WARNING = PREFIX + "unbind_dialog.keep_on_provider.warning";
-    private static final String KEY_UNBIND_DIALOG_CANCEL = PREFIX + "unbind_dialog.cancel";
     private static final String KEY_BIND_ERROR_TITLE = PREFIX + "bind_error.title";
     private static final String KEY_BIND_ERROR_OVERFLOW = PREFIX + "bind_error.overflow";
     private static final String KEY_BIND_ERROR_ITEM_MISMATCH = PREFIX + "bind_error.item_mismatch";
@@ -96,8 +98,6 @@ public class BankAccountBindingsScreen extends BankSystemGuiScreen {
     private static final String KEY_STATUS_GENERIC_FAILURE = PREFIX + "status.generic_failure";
     private static final String KEY_NO_ANSWER = "gui." + BankSystemMod.MOD_ID + ".request.no_answer";
     private static final String KEY_COULD_NOT_LOAD = "gui." + BankSystemMod.MOD_ID + ".request.could_not_load";
-
-    private static final int GRAY_TEXT_COLOR = 0xFF808080;
 
     // ---------------------------------------------------------------------------------------
     // State
@@ -123,11 +123,12 @@ public class BankAccountBindingsScreen extends BankSystemGuiScreen {
     // Widgets
     // ---------------------------------------------------------------------------------------
     private Label titleLabel;
-    private Label subtitleLabel;
     private CloseButton closeButton;
     private Button refreshButton;
     private Label emptyLabel;
     private ListView rowListView;
+
+    private boolean providersLoaded = false;
 
     private final Map<ItemID, BindingRow> rowWidgets = new HashMap<>();
 
@@ -139,12 +140,7 @@ public class BankAccountBindingsScreen extends BankSystemGuiScreen {
         this.serverTrusted = serverTrusted;
 
         titleLabel = new Label("");
-        titleLabel.setAlignment(GuiElement.Alignment.CENTER);
         addElement(titleLabel);
-
-        subtitleLabel = new Label("");
-        subtitleLabel.setAlignment(GuiElement.Alignment.CENTER);
-        addElement(subtitleLabel);
 
         closeButton = new CloseButton(this::onClose);
         closeButton.setBackgroundColor(0xFFf55a42);
@@ -167,10 +163,10 @@ public class BankAccountBindingsScreen extends BankSystemGuiScreen {
         rowListView.setLayout(layout);
         addElement(rowListView);
 
-        emptyLabel = new Label(Component.translatable(KEY_NO_PROVIDERS).getString());
+        emptyLabel = new Label(Component.translatable("gui." + BankSystemMod.MOD_ID + ".loading").getString());
+        emptyLabel.setId("bindings_note");
         emptyLabel.setAlignment(GuiElement.Alignment.CENTER);
-        emptyLabel.setTextColor(GRAY_TEXT_COLOR);
-        emptyLabel.setEnabled(false);
+        emptyLabel.setTextColor(GuiColors.DISABLED_TEXT);
         addElement(emptyLabel);
     }
 
@@ -206,8 +202,7 @@ public class BankAccountBindingsScreen extends BankSystemGuiScreen {
         if (!screenIsOpen) return;
         this.accountData = data;
         if (data == null) {
-            titleLabel.setText(Component.translatable(KEY_TITLE).getString().replace("{account}", "?"));
-            subtitleLabel.setText("");
+            titleLabel.setText(Component.translatable(KEY_TITLE).getString().replace("{account}", "#" + accountNumber));
             canManage = false;
             rowListView.removeChilds();
             rowWidgets.clear();
@@ -217,14 +212,14 @@ public class BankAccountBindingsScreen extends BankSystemGuiScreen {
         UUID me = getThisPlayerUUID();
         canManage = serverTrusted && (isAdminMode || data.hasPermission(me, BankPermission.MANAGE));
         titleLabel.setText(Component.translatable(KEY_TITLE).getString()
-                .replace("{account}", data.accountName != null ? data.accountName : ""));
-        subtitleLabel.setText("#" + data.accountNumber);
+                .replace("{account}", (data.accountName != null ? data.accountName : "") + " (#" + data.accountNumber + ")"));
         rebuildRows();
     }
 
     private void onProvidersReceived(List<ListCurrencyProvidersRequest.ProviderInfo> providers) {
         if (!screenIsOpen) return;
         availableProviders.clear();
+        providersLoaded = true;
         providersFailed = providers == null;
         if (providers != null) availableProviders.addAll(providers);
         // No-providers empty state visibility is decided in rebuildRows().
@@ -253,10 +248,7 @@ public class BankAccountBindingsScreen extends BankSystemGuiScreen {
     private void rebuildRows() {
         rowListView.removeChilds();
         rowWidgets.clear();
-        if (showCouldNotLoadIfFailed() || accountData == null) return;
-        boolean hasAvailableProvider = !availableProviders.isEmpty();
-        emptyLabel.setText(Component.translatable(KEY_NO_PROVIDERS).getString());
-        emptyLabel.setEnabled(!hasAvailableProvider);
+        if (showCouldNotLoadIfFailed() || accountData == null || !providersLoaded) return; // "Loading..." stays
         for (Map.Entry<ItemID, BankData> entry : accountData.bankData.entrySet()) {
             ItemID itemId = entry.getKey();
             BankData bank = entry.getValue();
@@ -269,6 +261,9 @@ public class BankAccountBindingsScreen extends BankSystemGuiScreen {
             rowWidgets.put(itemId, row);
             rowListView.addChild(row);
         }
+        boolean noRows = rowWidgets.isEmpty();
+        emptyLabel.setText(Component.translatable(availableProviders.isEmpty() ? KEY_NO_PROVIDERS : PREFIX + "no_items").getString());
+        emptyLabel.setEnabled(noRows || availableProviders.isEmpty());
         updateLayout(getGui());
     }
 
@@ -301,13 +296,11 @@ public class BankAccountBindingsScreen extends BankSystemGuiScreen {
         int refreshWidth = closeButton.getTextWidth(Component.translatable(KEY_REFRESH).getString()) + 20;
         refreshButton.setBounds(closeButton.getLeft() - spacing - refreshWidth, padding, refreshWidth, 20);
 
-        int titleWidth = width / 2;
-        titleLabel.setBounds((width - titleWidth) / 2, padding, titleWidth, 15);
-        subtitleLabel.setBounds((width - titleWidth) / 2, titleLabel.getBottom(), titleWidth, 12);
+        titleLabel.setBounds(padding, padding, refreshButton.getLeft() - spacing - padding, 20);
 
         int listWidth = Math.min(width - 2 * padding, 380);
         int listX = (width - listWidth) / 2;
-        int listY = subtitleLabel.getBottom() + spacing;
+        int listY = titleLabel.getBottom() + spacing;
         int listH = height - listY - padding;
         rowListView.setBounds(listX, listY, listWidth, listH);
 
@@ -348,7 +341,7 @@ public class BankAccountBindingsScreen extends BankSystemGuiScreen {
         if (availableProviders.size() == 1) {
             openAccountPicker(row, availableProviders.get(0));
         } else {
-            net.kroia.modutilities.gui.client.ClientCompat.setScreen(new ProviderPickerScreen(this, provider -> openAccountPicker(row, provider)));
+            switchScreen(providerPicker(row));
         }
     }
 
@@ -367,10 +360,7 @@ public class BankAccountBindingsScreen extends BankSystemGuiScreen {
             return;
         }
         boolean accountIsShared = accountData != null && accountData.personalBankOwnerData == null;
-        AccountPickerScreen picker = new AccountPickerScreen(this, provider, accountIsShared,
-                ref -> confirmBind(row, provider, ref));
-        net.kroia.modutilities.gui.client.ClientCompat.setScreen(picker);
-        picker.load();
+        switchScreen(accountPicker(provider, accountIsShared, ref -> confirmBind(row, provider, ref)));
     }
 
     private void confirmBind(BindingRow row, ListCurrencyProvidersRequest.ProviderInfo provider, ExternalAccountRef ref) {
@@ -380,22 +370,16 @@ public class BankAccountBindingsScreen extends BankSystemGuiScreen {
                 .replace("{provider}", provider.displayName())
                 .replace("{account}", ref.label().isEmpty() ? ref.accountKey() : ref.label())
                 .replace("{balance}", row.bank.getFormattedBalance());
-        AskPopupScreen popup = new AskPopupScreen(
-                this,
+        switchScreen(new QuestionScreen(this, title, body, Component.translatable(PREFIX + "bind_action").getString(),
                 () -> BindExternalAccountRequest.sendRequest(row.accountNumber(), row.itemId, ref)
-                        .thenAccept(status -> {
+                        .thenAccept(status -> runLater(() -> {
                             if (!isBankStatusSuccess(status)) {
                                 showInfoPopup(
                                         Component.translatable(KEY_BIND_ERROR_TITLE).getString(),
                                         mapBindStatusToMessage(status, row, provider));
                             }
                             refreshAll();
-                        }),
-                () -> {},
-                title, body);
-        popup.setSize(420, 130);
-        popup.setColors(0xFFe8711c, 0xFFe04c12, 0xFF70e815, 0xFFf22718);
-        net.kroia.modutilities.gui.client.ClientCompat.setScreen(popup);
+                        }))).width(420));
     }
 
     // ---------------------------------------------------------------------------------------
@@ -404,8 +388,25 @@ public class BankAccountBindingsScreen extends BankSystemGuiScreen {
 
     private void beginUnbindFlow(BindingRow row, ExternalAccountRef ref) {
         if (!canManage) return;
-        UnbindChoiceDialog dialog = new UnbindChoiceDialog(this, row, ref);
-        net.kroia.modutilities.gui.client.ClientCompat.setScreen(dialog);
+        switchScreen(new QuestionScreen(this,
+                Component.translatable(KEY_UNBIND_DIALOG_TITLE).getString(),
+                Component.translatable(KEY_UNBIND_DIALOG_MESSAGE).getString() + "\n"
+                        + Component.translatable(KEY_UNBIND_DIALOG_KEEP_ON_PROVIDER_WARNING).getString(),
+                Component.translatable(KEY_UNBIND_DIALOG_KEEP_ON_BANKSYSTEM).getString(),
+                () -> unbind(row, true))
+                .option(Component.translatable(KEY_UNBIND_DIALOG_KEEP_ON_PROVIDER).getString().replace("%s", ref.providerId()),
+                        () -> unbind(row, false))
+                .width(420));
+    }
+
+    private void unbind(BindingRow row, boolean keepOnBankSystem) {
+        UnbindExternalAccountRequest.sendRequest(row.accountNumber(), row.itemId, keepOnBankSystem)
+                .thenAccept(status -> runLater(() -> {
+                    refreshAll();
+                    if (!isBankStatusSuccess(status))
+                        showInfoPopup(Component.translatable(KEY_UNBIND_ERROR_TITLE).getString(),
+                                mapUnbindStatusToMessage(status));
+                }));
     }
 
     // ---------------------------------------------------------------------------------------
@@ -464,127 +465,9 @@ public class BankAccountBindingsScreen extends BankSystemGuiScreen {
         };
     }
 
-    /**
-     * Shows a single-button OK acknowledgment popup. Use this instead of {@link AskPopupScreen}
-     * for informational messages (errors, warnings) where the user is not being asked a Yes/No
-     * question.
-     */
+    /** An error the player has to read: one OK button back to this screen. */
     private void showInfoPopup(String title, String message) {
-        InfoPopupScreen popup = new InfoPopupScreen(this, title, message);
-        popup.setSize(420, 110);
-        popup.setColors(0xFF806040, 0xFF503020, 0xFF70e815);
-        net.kroia.modutilities.gui.client.ClientCompat.setScreen(popup);
-    }
-
-    // ---------------------------------------------------------------------------------------
-    // Three-button unbind choice dialog
-    // ---------------------------------------------------------------------------------------
-
-    /**
-     * Custom 3-button dialog for the unbind flow (Task #33 v2.0.5 refinement).
-     * User chooses:
-     * - Keep on BankSystem (default)
-     * - Keep on <provider> (with fractional-loss warning)
-     * - Cancel
-     */
-    private class UnbindChoiceDialog extends BankSystemGuiScreen {
-        private final BankAccountBindingsScreen parent;
-        private final BindingRow row;
-        private final ExternalAccountRef ref;
-        private Label titleLabel;
-        private Label messageLabel;
-        private Label warningLabel;
-        private Button keepOnBankSystemButton;
-        private Button keepOnProviderButton;
-        private Button cancelButton;
-
-        UnbindChoiceDialog(BankAccountBindingsScreen parent, BindingRow row, ExternalAccountRef ref) {
-            super(Component.translatable(KEY_UNBIND_DIALOG_TITLE), parent);
-            this.parent = parent;
-            this.row = row;
-            this.ref = ref;
-
-            titleLabel = new Label(Component.translatable(KEY_UNBIND_DIALOG_TITLE).getString());
-            titleLabel.setAlignment(GuiElement.Alignment.CENTER);
-            addElement(titleLabel);
-
-            messageLabel = new Label(Component.translatable(KEY_UNBIND_DIALOG_MESSAGE).getString());
-            messageLabel.setAlignment(GuiElement.Alignment.CENTER);
-            addElement(messageLabel);
-
-            warningLabel = new Label(Component.translatable(KEY_UNBIND_DIALOG_KEEP_ON_PROVIDER_WARNING).getString());
-            warningLabel.setAlignment(GuiElement.Alignment.CENTER);
-            warningLabel.setTextColor(0xFFFFAA00);
-            warningLabel.setTextFontScale(0.8f);
-            addElement(warningLabel);
-
-            keepOnBankSystemButton = new Button(
-                    Component.translatable(KEY_UNBIND_DIALOG_KEEP_ON_BANKSYSTEM).getString(),
-                    () -> doUnbind(true));
-            addElement(keepOnBankSystemButton);
-
-            String providerLabel = Component.translatable(KEY_UNBIND_DIALOG_KEEP_ON_PROVIDER)
-                    .getString().replace("%s", ref.providerId());
-            keepOnProviderButton = new Button(providerLabel, () -> doUnbind(false));
-            addElement(keepOnProviderButton);
-
-            cancelButton = new Button(Component.translatable(KEY_UNBIND_DIALOG_CANCEL).getString(), this::onClose);
-            addElement(cancelButton);
-        }
-
-        private void doUnbind(boolean keepOnBankSystem) {
-            UnbindExternalAccountRequest.sendRequest(row.accountNumber(), row.itemId, keepOnBankSystem)
-                    .thenAccept(status -> {
-                        parent.refreshAll();
-                        if (!isBankStatusSuccess(status)) {
-                            // showInfoPopup sets the screen to the popup with parent as its parent;
-                            // don't call our own onClose() afterwards or it would replace the popup
-                            // with the plain parent screen before the user can dismiss it.
-                            parent.showInfoPopup(
-                                    Component.translatable(KEY_UNBIND_ERROR_TITLE).getString(),
-                                    mapUnbindStatusToMessage(status));
-                        } else {
-                            onClose();
-                        }
-                    });
-        }
-
-        @Override
-        protected void updateLayout(Gui gui) {
-            int padding = 10;
-            int spacing = 5;
-            int width = getWidth();
-            int height = getHeight();
-
-            int contentWidth = Math.min(width - 2 * padding, 400);
-            int x = (width - contentWidth) / 2;
-            int y = padding;
-
-            titleLabel.setBounds(x, y, contentWidth, 20);
-            y += 25;
-
-            messageLabel.setBounds(x, y, contentWidth, 15);
-            y += 20;
-
-            warningLabel.setBounds(x, y, contentWidth, 12);
-            y += 20;
-
-            int buttonWidth = (contentWidth - spacing) / 2;
-            int buttonHeight = 20;
-
-            keepOnBankSystemButton.setBounds(x, y, buttonWidth, buttonHeight);
-            keepOnProviderButton.setBounds(x + buttonWidth + spacing, y, buttonWidth, buttonHeight);
-            y += buttonHeight + spacing;
-
-            cancelButton.setBounds(x + (contentWidth - buttonWidth) / 2, y, buttonWidth, buttonHeight);
-        }
-
-        @Override
-        public void onClose() {
-            if (this.minecraft != null) {
-                net.kroia.modutilities.gui.client.ClientCompat.setScreen(parent);
-            }
-        }
+        net.kroia.modutilities.gui.client.ClientCompat.setScreen(new InfoScreen(this, title, message));
     }
 
     // ---------------------------------------------------------------------------------------
@@ -631,13 +514,14 @@ public class BankAccountBindingsScreen extends BankSystemGuiScreen {
                 statusLabel.setText(Component.translatable(KEY_NOT_BOUND).getString());
                 actionButton = new Button(Component.translatable(KEY_BIND_BUTTON).getString(),
                         () -> beginBindFlow(this));
+                if (availableProviders.isEmpty()) disable(actionButton, Component.translatable(KEY_NO_PROVIDERS).getString());
             } else {
                 boolean providerAvailable = isProviderAvailable(ref.providerId());
                 String providerLabel = ref.providerId() + ": " + (ref.label().isEmpty() ? ref.accountKey() : ref.label());
                 boolean suspended = suspendedBindings.contains(itemId);
                 if (!providerAvailable || suspended) {
                     statusLabel.setText(providerLabel);
-                    statusLabel.setTextColor(GRAY_TEXT_COLOR);
+                    statusLabel.setTextColor(GuiColors.DISABLED_TEXT);
                     final String unavailableTooltip = Component.translatable(
                             suspended ? KEY_SUSPENDED : KEY_PROVIDER_UNAVAILABLE).getString();
                     statusLabel.setHoverTooltipSupplier(() -> unavailableTooltip);
@@ -647,10 +531,7 @@ public class BankAccountBindingsScreen extends BankSystemGuiScreen {
                 actionButton = new Button(Component.translatable(KEY_UNBIND_BUTTON).getString(),
                         () -> beginUnbindFlow(this, ref));
                 if (suspended) { // Task #148: the master refuses it until an admin restores the binding
-                    final String reason = Component.translatable(KEY_SUSPENDED).getString();
-                    actionButton.setClickable(false);
-                    actionButton.setTextColor(GRAY_TEXT_COLOR);
-                    actionButton.setHoverTooltipSupplier(() -> reason);
+                    disable(actionButton, Component.translatable(KEY_SUSPENDED).getString());
                 }
             }
             addChild(actionButton);
@@ -660,10 +541,13 @@ public class BankAccountBindingsScreen extends BankSystemGuiScreen {
                 final String reason = serverTrusted
                         ? Component.translatable(KEY_REQUIRES_MANAGE).getString()
                         : BankAccountManagementScreen.UNTRUSTED_SERVER.getString();
-                actionButton.setClickable(false);
-                actionButton.setTextColor(GRAY_TEXT_COLOR);
-                actionButton.setHoverTooltipSupplier(() -> reason);
+                disable(actionButton, reason);
             }
+        }
+
+        private void disable(Button button, String reason) {
+            button.setInteractive(false);
+            button.setHoverTooltipSupplier(() -> reason);
         }
 
         int accountNumber() {
@@ -702,177 +586,46 @@ public class BankAccountBindingsScreen extends BankSystemGuiScreen {
     }
 
     // ---------------------------------------------------------------------------------------
-    // Nested picker screens
+    // Pick windows of the bind flow
     // ---------------------------------------------------------------------------------------
 
-    /**
-     * Step 1 of the bind flow: pick a currency provider. Only opened when 2+ providers are
-     * available; a single-provider case skips straight to {@link AccountPickerScreen}.
-     */
-    private static class ProviderPickerScreen extends BankSystemGuiScreen {
-        private final BankAccountBindingsScreen parent;
-        private final java.util.function.Consumer<ListCurrencyProvidersRequest.ProviderInfo> onPicked;
-        private final Label titleLabel;
-        private final ListView list;
-
-        ProviderPickerScreen(BankAccountBindingsScreen parent,
-                             java.util.function.Consumer<ListCurrencyProvidersRequest.ProviderInfo> onPicked) {
-            super(Component.translatable(KEY_PICK_PROVIDER), parent);
-            this.parent = parent;
-            this.onPicked = onPicked;
-
-            titleLabel = new Label(Component.translatable(KEY_PICK_PROVIDER).getString());
-            titleLabel.setAlignment(GuiElement.Alignment.CENTER);
-            addElement(titleLabel);
-
-            list = new VerticalListView();
-            LayoutGrid layout = new LayoutGrid();
-            layout.columns = 1;
-            layout.spacing = 0;
-            layout.padding = 0;
-            layout.stretchX = true;
-            layout.alignment = GuiElement.Alignment.TOP;
-            list.setLayout(layout);
-            addElement(list);
-
-            for (ListCurrencyProvidersRequest.ProviderInfo info : parent.availableProviders) {
-                Button b = new Button(info.displayName());
-                b.setHeight(20);
-                b.setOnFallingEdge(() -> {
-                    onPicked.accept(info);
-                    // onPicked opens the AccountPickerScreen via setScreen(). Calling onClose()
-                    // here would immediately replace it with the parent bindings screen before
-                    // the user can see the account list — same pattern as AccountPickerScreen's
-                    // bug #3 fix below.
-                });
-                list.addChild(b);
+    /** Step 1 of the bind flow, only with 2+ providers: pick the currency mod. */
+    private PickerPopup<ListCurrencyProvidersRequest.ProviderInfo> providerPicker(BindingRow row) {
+        List<ListCurrencyProvidersRequest.ProviderInfo> providers = List.copyOf(availableProviders);
+        return new PickerPopup<>(this, Component.translatable(KEY_PICK_PROVIDER), pickerCancel(),
+                Component.translatable(KEY_NO_PROVIDERS), ListCurrencyProvidersRequest.ProviderInfo::displayName,
+                // deferred: the picker's own return to this screen is queued first
+                provider -> runLater(() -> openAccountPicker(row, provider))) {
+            {
+                setItems(providers);
             }
-        }
-
-        @Override
-        protected void updateLayout(Gui gui) {
-            int padding = 5;
-            int spacing = 5;
-            int width = getWidth();
-            int height = getHeight();
-            int contentWidth = width / 2;
-            titleLabel.setBounds((width - contentWidth) / 2, padding, contentWidth, 20);
-            list.setBounds((width - contentWidth) / 2, titleLabel.getBottom() + spacing,
-                    contentWidth, height - titleLabel.getBottom() - 2 * spacing);
-        }
-
-        @Override
-        public void onClose() {
-            if (this.minecraft != null) {
-                net.kroia.modutilities.gui.client.ClientCompat.setScreen(parent);
-            }
-        }
+        };
     }
 
     /**
-     * Step 2 of the bind flow: pick a specific external account exposed by the chosen provider.
-     * Filters by shared-state to match the BankSystem account kind (personal → non-shared refs
-     * only, shared → shared refs only). Defense-in-depth against a stale list; the master
-     * enforces the same rule via {@code shared-state mismatch} in bindExternalAccount.
+     * Step 2: pick an external account of the provider. Only accounts of the same kind (personal / shared) as this one;
+     * the master enforces the same rule in bindExternalAccount.
      */
-    private static class AccountPickerScreen extends BankSystemGuiScreen {
-        private final BankAccountBindingsScreen parent;
-        private final ListCurrencyProvidersRequest.ProviderInfo provider;
-        private final boolean bankAccountIsShared;
-        private final java.util.function.Consumer<ExternalAccountRef> onPicked;
-        private final Label titleLabel;
-        private final Label emptyLabel;
-        private final ListView list;
-
-        AccountPickerScreen(BankAccountBindingsScreen parent,
-                            ListCurrencyProvidersRequest.ProviderInfo provider,
-                            boolean bankAccountIsShared,
-                            java.util.function.Consumer<ExternalAccountRef> onPicked) {
-            super(Component.translatable(KEY_PICK_ACCOUNT), parent);
-            this.parent = parent;
-            this.provider = provider;
-            this.bankAccountIsShared = bankAccountIsShared;
-            this.onPicked = onPicked;
-
-            titleLabel = new Label(Component.translatable(KEY_PICK_ACCOUNT).getString()
-                    + " (" + provider.displayName() + ")");
-            titleLabel.setAlignment(GuiElement.Alignment.CENTER);
-            addElement(titleLabel);
-
-            emptyLabel = new Label(Component.translatable(KEY_NO_PROVIDERS).getString());
-            emptyLabel.setAlignment(GuiElement.Alignment.CENTER);
-            emptyLabel.setTextColor(GRAY_TEXT_COLOR);
-            emptyLabel.setEnabled(false);
-            addElement(emptyLabel);
-
-            list = new VerticalListView();
-            LayoutGrid layout = new LayoutGrid();
-            layout.columns = 1;
-            layout.spacing = 0;
-            layout.padding = 0;
-            layout.stretchX = true;
-            layout.alignment = GuiElement.Alignment.TOP;
-            list.setLayout(layout);
-            addElement(list);
-        }
-
-        /** Fires the ARRS request. Called after the screen is shown so the loading state is visible. */
-        void load() {
-            ListBindableAccountsRequest.sendRequest(provider.providerId(), getThisPlayerUUID())
-                    .thenAccept(this::onAccountsLoaded);
-        }
-
-        private void onAccountsLoaded(List<ExternalAccountRef> refs) {
-            list.removeChilds();
-            // Issue #95: null = no answer
-            emptyLabel.setText(Component.translatable(refs == null ? KEY_COULD_NOT_LOAD : KEY_NO_PROVIDERS).getString());
-            int shown = 0;
-            if (refs != null) {
-                for (ExternalAccountRef ref : refs) {
-                    // Defense-in-depth: filter by shared-state to match this BankSystem account kind.
-                    if (ref.shared() != bankAccountIsShared) continue;
-                    String label = ref.label().isEmpty() ? ref.accountKey() : ref.label();
-                    if (ref.shared()) {
-                        label = label + "  [" + Component.translatable(KEY_SHARED_BADGE).getString() + "]";
-                    }
-                    Button b = new Button(label);
-                    b.setHeight(20);
-                    final ExternalAccountRef finalRef = ref;
-                    b.setOnFallingEdge(() -> {
-                        onPicked.accept(finalRef);
-                        // onPicked opens the confirmation dialog, which handles returning to the
-                        // parent screen on its own (both Yes and No buttons call setScreen(parent)).
-                        // Calling onClose() here would immediately replace the confirm dialog with
-                        // the parent before the user can interact with it (bug #3 root cause).
-                    });
-                    list.addChild(b);
-                    shown++;
-                }
+    private PickerPopup<ExternalAccountRef> accountPicker(ListCurrencyProvidersRequest.ProviderInfo provider,
+                                                          boolean bankAccountIsShared,
+                                                          java.util.function.Consumer<ExternalAccountRef> onPicked) {
+        String shared = "  [" + Component.translatable(KEY_SHARED_BADGE).getString() + "]";
+        return new PickerPopup<>(this,
+                Component.literal(Component.translatable(KEY_PICK_ACCOUNT).getString() + " (" + provider.displayName() + ")"),
+                pickerCancel(), Component.translatable(PREFIX + "no_accounts"),
+                ref -> (ref.label().isEmpty() ? ref.accountKey() : ref.label()) + (ref.shared() ? shared : ""),
+                ref -> runLater(() -> onPicked.accept(ref))) {
+            {
+                ListBindableAccountsRequest.sendRequest(provider.providerId(), getThisPlayerUUID())
+                        .thenAccept(refs -> runLater(() -> {
+                            if (refs == null) fail(Component.translatable(KEY_COULD_NOT_LOAD)); // Issue #95: no answer
+                            else setItems(refs.stream().filter(r -> r.shared() == bankAccountIsShared).toList());
+                        }));
             }
-            emptyLabel.setEnabled(shown == 0);
-            updateLayout(getGui());
-        }
+        };
+    }
 
-        @Override
-        protected void updateLayout(Gui gui) {
-            int padding = 5;
-            int spacing = 5;
-            int width = getWidth();
-            int height = getHeight();
-            int contentWidth = Math.min(width - 2 * padding, 380);
-            int x = (width - contentWidth) / 2;
-            titleLabel.setBounds(x, padding, contentWidth, 20);
-            int y = titleLabel.getBottom() + spacing;
-            int h = height - y - padding;
-            list.setBounds(x, y, contentWidth, h);
-            emptyLabel.setBounds(x, y + h / 2 - 10, contentWidth, 20);
-        }
-
-        @Override
-        public void onClose() {
-            if (this.minecraft != null) {
-                net.kroia.modutilities.gui.client.ClientCompat.setScreen(parent);
-            }
-        }
+    private static Component pickerCancel() {
+        return Component.literal(QuestionWindow.word("cancel"));
     }
 }

@@ -9,7 +9,9 @@ import net.kroia.modutilities.gui.Gui;
 import net.kroia.modutilities.gui.client.GuiScreen;
 import net.kroia.modutilities.gui.elements.Button;
 import net.kroia.modutilities.gui.elements.CheckBox;
+import net.kroia.modutilities.gui.elements.CloseButton;
 import net.kroia.modutilities.gui.elements.Label;
+import net.kroia.modutilities.gui.screens.QuestionScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
@@ -41,13 +43,15 @@ public class BankUserWidget extends BankSystemGuiElement {
         private final CheckBox permissionManageCheckBox;
         private final Button saveButton;
         private final Button cancelButton;
+        private final Label titleLabel;
+        private final CloseButton closeButton;
 
         private final Consumer<Integer> onPermissionSet;
 
         protected PermissionEditScreen(BankUserData userDatam,
                                        Consumer<Integer> onPermissionSet,
                                        GuiScreen parentScreen) {
-            super(TEXT.PERMISSION_SCREEN);
+            super(Component.translatable(TEXT.PREFIX + "permission_screen", userDatam.userName));
             this.userData = userDatam;
             this.onPermissionSet = onPermissionSet;
             this.parentScreen = parentScreen;
@@ -56,7 +60,10 @@ public class BankUserWidget extends BankSystemGuiElement {
             permissionWithdrawCheckBox = new CheckBox(TEXT.PERMISSION_WITHDRAW.getString());
             permissionManageCheckBox = new CheckBox(TEXT.PERMISSION_MANAGE.getString());
             saveButton = new Button(TEXT.PERMISSION_SAVE.getString(), this::onSaveButtonClicked);
-            cancelButton = new Button(TEXT.PERMISSION_CANCEL.getString(), this::onCancelButtonClicked);
+            cancelButton = new Button(TEXT.PERMISSION_CANCEL.getString(), this::leave);
+            titleLabel = new Label(getTitle().getString());
+            titleLabel.setId("permission_title");
+            closeButton = new CloseButton(this::onClose);
 
             // Set the checkboxes based on the user data permissions
             permissionDepositCheckBox.setChecked(BankPermission.hasPermission(userData.permissions, BankPermission.DEPOSIT));
@@ -69,6 +76,8 @@ public class BankUserWidget extends BankSystemGuiElement {
             addElement(permissionManageCheckBox);
             addElement(saveButton);
             addElement(cancelButton);
+            addElement(titleLabel);
+            addElement(closeButton);
         }
 
         @Override
@@ -83,6 +92,8 @@ public class BankUserWidget extends BankSystemGuiElement {
             int xStart = xCenter - width/4; // Center the elements horizontally
             int yStart = yCenter - (4 * elementHeight + 3 * spacing) / 2; // Center the elements vertically
 
+            closeButton.setBounds(width - 25, spacing, 20, 20);
+            titleLabel.setBounds(spacing, spacing, closeButton.getLeft() - 2 * spacing, elementHeight);
             permissionDepositCheckBox.setBounds(xStart, yStart, width / 2, elementHeight);
             permissionWithdrawCheckBox.setBounds(permissionDepositCheckBox.getLeft(), permissionDepositCheckBox.getBottom() + spacing, permissionDepositCheckBox.getWidth(), elementHeight);
             permissionManageCheckBox.setBounds(permissionWithdrawCheckBox.getLeft(), permissionWithdrawCheckBox.getBottom() + spacing, permissionWithdrawCheckBox.getWidth(), elementHeight);
@@ -91,15 +102,23 @@ public class BankUserWidget extends BankSystemGuiElement {
             cancelButton.setBounds(saveButton.getRight() + spacing*2, saveButton.getTop(), permissionDepositCheckBox.getWidth()/2 - spacing, elementHeight);
         }
 
+        /** X, Esc and the close key ask before they drop a change; Cancel is the explicit "drop it". */
         @Override
         public void onClose() {
+            if (checkedPermissions() != (userData.permissions & BankPermission.getAllPermissions()))
+                switchScreen(QuestionScreen.unsavedChanges(this, this::leave, this::onSaveButtonClicked));
+            else
+                leave();
+        }
+
+        private void leave() {
             super.onClose();
             if (parentScreen != null) {
                 net.kroia.modutilities.gui.client.ClientCompat.setScreen(parentScreen);
             }
         }
 
-        private void onSaveButtonClicked()
+        private int checkedPermissions()
         {
             int permission = 0;
             if(permissionDepositCheckBox.isChecked())
@@ -108,20 +127,19 @@ public class BankUserWidget extends BankSystemGuiElement {
                 permission = BankPermission.addPermission(permission, BankPermission.WITHDRAW);
             if(permissionManageCheckBox.isChecked())
                 permission = BankPermission.addPermission(permission, BankPermission.MANAGE);
-
-            onPermissionSet.accept(permission);
-            this.onClose();
+            return permission;
         }
-        private void onCancelButtonClicked()
+
+        private void onSaveButtonClicked()
         {
-            this.onClose();
+            onPermissionSet.accept(checkedPermissions());
+            leave();
         }
     }
 
     private final Label nameLabel;
     private final Button permissionEditButton;
     private final Button removeButton;
-    private final int defaultRemoveButtonTextColor;
 
     private final BankUserData userData;
     private final boolean canManage;
@@ -158,13 +176,11 @@ public class BankUserWidget extends BankSystemGuiElement {
             // TOP_RIGHT = the tooltip's top-right corner is pinned to the cursor, so its
             // body extends leftwards (same convention as applyTooltipAutoFlip).
             BankSystemGuiScreen.pinTooltipAlignment(removeButton, Alignment.TOP_RIGHT);
-            defaultRemoveButtonTextColor = removeButton.getTextColor();
         }
         else
         {
             permissionEditButton = null;
             removeButton = null;
-            defaultRemoveButtonTextColor = 0;
         }
 
         // Initialize UI elements here if needed
@@ -186,8 +202,8 @@ public class BankUserWidget extends BankSystemGuiElement {
     /**
      * Enables or disables the remove-X button of this user row.
      * <p>
-     * When disabled, the button still renders (via {@code setClickable(false)}) but ignores input,
-     * its text is dimmed and a hover tooltip explains why it is locked. No-ops when this row has no
+     * When disabled, the button still renders dimmed (via {@code setClickable(false)}) but ignores input
+     * and a hover tooltip explains why it is locked. No-ops when this row has no
      * remove button (i.e. the viewer cannot manage the account).
      */
     public void setRemoveButtonEnabled(boolean enabled)
@@ -195,7 +211,6 @@ public class BankUserWidget extends BankSystemGuiElement {
         if(removeButton == null)
             return;
         removeButton.setClickable(enabled);
-        removeButton.setTextColor(enabled ? defaultRemoveButtonTextColor : 0xFF808080);
         if(enabled)
             removeButton.setHoverTooltipSupplier(() -> "");
         else

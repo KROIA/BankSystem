@@ -1,12 +1,12 @@
 package net.kroia.banksystem.testing.tests;
 
+import net.kroia.modutilities.gui.screens.QuestionScreen;
 import net.kroia.banksystem.BankSystemMod;
 import net.kroia.banksystem.minecraft.component.CardRef;
 import net.kroia.banksystem.minecraft.item.custom.card.StampedCardItem;
 import net.kroia.banksystem.screen.custom.BankAccountManagementScreen;
 import net.kroia.banksystem.screen.custom.CardInfoScreen;
 import net.kroia.banksystem.screen.custom.CardSettingsScreen;
-import net.kroia.banksystem.screen.uiElements.AskPopupScreen;
 import net.kroia.banksystem.testing.BankSystemTestCategories;
 import net.kroia.banksystem.testing.CardScreensGuiFixtureRequest;
 import net.kroia.banksystem.testing.CardScreensGuiFixtureRequest.Op;
@@ -298,8 +298,9 @@ public class CardScreensGuiTests extends TestSuite {
         if (afterReset.usedPercent() != 0) return fail("used not reset: " + afterReset);
         // delete: confirm popup, then pending (row gone, card still on the server) until Save changes
         Gui.click(byId("card_delete_" + id));
-        Gui.waitForScreen(AskPopupScreen.class, 20);
-        Gui.click(waitFor(n -> AskPopupScreen.YES.getString().equals(n.text()), "popup yes"));
+        Gui.waitForScreen(QuestionScreen.class, 20);
+        String delete = Gui.onClient(() -> Component.translatable(p + "card_delete").getString());
+        Gui.click(waitFor(n -> delete.equals(n.text()), "question: " + delete));
         Gui.waitForScreen(BankAccountManagementScreen.class, 20);
         for (int i = 0; i < 20 && !Gui.findAll(n -> n.visible() && ("card_row_" + id).equals(n.name())).isEmpty(); i++) Gui.waitTicks(1);
         if (!Gui.findAll(n -> n.visible() && ("card_row_" + id).equals(n.name())).isEmpty()) return fail("row still shown after Delete");

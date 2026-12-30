@@ -8,19 +8,21 @@ import net.kroia.banksystem.minecraft.entity.custom.BankDownloadBlockEntity;
 import net.kroia.banksystem.minecraft.menu.custom.BankDownloadContainerMenu;
 import net.kroia.banksystem.networking.entity.SyncBankDownloadDataPacket;
 import net.kroia.banksystem.networking.entity.UpdateBankDownloadBlockEntityPacket;
-import net.kroia.banksystem.screen.uiElements.AskPopupScreen;
+import net.kroia.banksystem.screen.uiElements.BankAccountManagementItem;
 import net.kroia.banksystem.util.BankSystemGuiContainerScreen;
 import net.kroia.banksystem.util.BankSystemGuiElement;
 import net.kroia.banksystem.util.BankSystemGuiScreen;
 import net.kroia.banksystem.util.ItemID;
 import net.kroia.modutilities.gui.Gui;
 import net.kroia.modutilities.gui.GuiTexture;
+import net.kroia.modutilities.gui.ScreenNotice;
 import net.kroia.modutilities.gui.client.ContainerView;
 import net.kroia.modutilities.gui.elements.*;
 import net.kroia.modutilities.gui.elements.base.GuiElement;
 import net.kroia.modutilities.gui.elements.base.ListView;
 import net.kroia.modutilities.gui.layout.Layout;
 import net.kroia.modutilities.gui.layout.LayoutVertical;
+import net.kroia.modutilities.gui.screens.QuestionScreen;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -223,7 +225,7 @@ public class BankDownloadScreen extends BankSystemGuiContainerScreen<BankDownloa
                 bankBalanceLabel.setText("0");
                 return;
             }
-            bankBalanceLabel.setText(bank.getNormalizedBalance());
+            bankBalanceLabel.setText(BankAccountManagementItem.formatAmount(selectedItemID, bank.balance()));
         }
     }
     private static class ItemsList extends GuiElement
@@ -579,9 +581,7 @@ public class BankDownloadScreen extends BankSystemGuiContainerScreen<BankDownloa
             // so a Save never sends an empty order list over them.
             if (ex != null || allowedItems == null) {
                 allowedItems = List.of();
-                var player = net.minecraft.client.Minecraft.getInstance().player;
-                if (player != null) net.kroia.modutilities.PlayerCompat.sendMessage(player,
-                        Component.translatable("gui." + BankSystemMod.MOD_ID + ".request.could_not_load"), false);
+                ScreenNotice.show(Component.translatable("gui." + BankSystemMod.MOD_ID + ".request.could_not_load"));
             }
             settingsMenu.setBankableItems(allowedItems);
             settingsMenu.setOrders(withdrawOrders);
@@ -677,20 +677,20 @@ public class BankDownloadScreen extends BankSystemGuiContainerScreen<BankDownloa
      */
     private void openUnsavedChangesPrompt()
     {
-        AskPopupScreen.openUnsavedChangesPopup(this,
+        BankSystemGuiScreen.switchScreen(QuestionScreen.unsavedChanges(this,
                 () -> { markClean(); onClose(); },
-                () -> { applySettigns(); onClose(); });
+                () -> { applySettigns(); onClose(); }));
     }
 
     private void onConnectDisconnectButtonClicked(int accountNr)
     {
         BankDownloadScreen.accountNr = accountNr;
         settingsMenu.setBankAccountNumber(accountNr);
+        // connecting and disconnecting are only stored on Save (hasUnsavedChanges() sees the changed accountNr)
         if(accountNr <= 0) {
-            sendUpdatePacket();
+            settingsMenu.setBankAccountData(null);
             return;
         }
-        // the connection is only stored on Save (hasUnsavedChanges() sees the changed accountNr)
         getBankManager().getBankAccountDataAsync(accountNr).thenAccept(settingsMenu::setBankAccountData);
     }
     private void applySettigns()

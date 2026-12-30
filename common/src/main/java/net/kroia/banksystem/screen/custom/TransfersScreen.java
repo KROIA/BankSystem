@@ -10,6 +10,7 @@ import net.kroia.banksystem.networking.BankSystemNetworking;
 import net.kroia.banksystem.networking.general.PaymentRequest;
 import net.kroia.banksystem.networking.general.PaymentRequest.Op;
 import net.kroia.banksystem.screen.uiElements.AccountBrowserPopup;
+import net.kroia.banksystem.screen.uiElements.BankAccountManagementItem;
 import net.kroia.banksystem.screen.uiElements.CompanyPickerPopup;
 import net.kroia.banksystem.screen.uiElements.PlayerPickerPopup;
 import net.kroia.banksystem.util.BankSystemGuiScreen;
@@ -19,6 +20,7 @@ import net.kroia.banksystem.util.ItemID;
 import net.kroia.banksystem.util.MoneyFormat;
 import net.kroia.banksystem.util.TimeFormat;
 import net.kroia.modutilities.gui.Gui;
+import net.kroia.modutilities.gui.GuiColors;
 import net.kroia.modutilities.gui.client.GuiScreen;
 import net.kroia.modutilities.gui.elements.Button;
 import net.kroia.modutilities.gui.elements.CheckBox;
@@ -32,6 +34,7 @@ import net.kroia.modutilities.gui.elements.VerticalListView;
 import net.kroia.modutilities.gui.elements.base.GuiElement;
 import net.kroia.modutilities.gui.layout.LayoutGrid;
 import net.kroia.modutilities.gui.screens.ItemSelectionScreen;
+import net.kroia.modutilities.gui.screens.QuestionScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
@@ -50,14 +53,16 @@ public class TransfersScreen extends BankSystemGuiScreen {
     private static final Component TITLE = Component.translatable(PREFIX + "title");
 
     private static final long TICKS_PER_MINUTE = 1200L;
-    private static final long[] INTERVAL_PRESETS = {1200L, 72000L, 24000L};
+    private static final long[] INTERVAL_PRESETS = {1200L, 24000L, 72000L}; // shortest first; a Minecraft day is 20 min
+    private static final int DEFAULT_INTERVAL = 2; // 1 hour
     private static final int HISTORY_PAGE = 20;
-    private static final int SELECTED_COLOR = 0xFF3A7BD5;
-    private static final int OK_COLOR = 0xFF55FF55;
-    private static final int ERROR_COLOR = 0xFFFF6655;
 
     private static String t(String key) {
         return Component.translatable(PREFIX + key).getString();
+    }
+
+    private static Label loadingLabel() {
+        return new Label(Component.translatable("gui." + BankSystemMod.MOD_ID + ".loading").getString());
     }
 
     private final GuiScreen parent;
@@ -93,6 +98,9 @@ public class TransfersScreen extends BankSystemGuiScreen {
     private final TextBox customMinutesBox = new TextBox();
     private final CheckBox foreverCheckBox = new CheckBox(t("forever"));
     private final TextBox runsBox = new TextBox();
+    private final Label everyLabel = new Label(t("every"));
+    private final Label minutesLabel = new Label(t("minutes"));
+    private final Label runsLabel = new Label(t("runs"));
     private final Button submitButton = new Button("", this::onSubmit);
     private final Button cancelEditButton = new Button(t("cancel_edit"), this::resetEdit);
     private final Label ordersLabel = new Label(t("orders"));
@@ -113,7 +121,7 @@ public class TransfersScreen extends BankSystemGuiScreen {
     private String targetName = "";
     private ItemID item = null;
     private String itemTooltip = "";
-    private int intervalIdx = 1; // 1h
+    private int intervalIdx = DEFAULT_INTERVAL;
     private long editOrderId = 0;
     private int historyLoaded = 0;
     /** Bumped whenever the history list is reset; a HISTORY answer of an older generation is dropped. */
@@ -122,6 +130,8 @@ public class TransfersScreen extends BankSystemGuiScreen {
     private long editOrigTicks = 0;
     private int editOrigIdx = -1;
     private String editOrigMinutes = "";
+    /** The form as the edited order filled it; a difference asks before the screen closes. */
+    private List<Object> editBaseline = null;
     /** Tab seen by the last {@link #tick()}, to notice a switch. */
     private int shownTab = 0;
     /** Counts ticks up to {@link #AUTO_REFRESH_TICKS}. */
@@ -185,8 +195,8 @@ public class TransfersScreen extends BankSystemGuiScreen {
         repeatCheckBox.setHoverTooltipSupplier(() -> t("repeat_tooltip"));
         repeatCheckBox.setOnStateChanged(c -> applyRepeatState());
         String[] intervalNames = {Component.translatable(PAYOUT_PREFIX + "interval_1m").getString(),
-                Component.translatable(PAYOUT_PREFIX + "interval_1h").getString(),
                 Component.translatable(PAYOUT_PREFIX + "interval_1d").getString(),
+                Component.translatable(PAYOUT_PREFIX + "interval_1h").getString(),
                 Component.translatable(PAYOUT_PREFIX + "interval_custom").getString()};
         for (int i = 0; i < 4; i++) {
             final int idx = i;
@@ -206,7 +216,7 @@ public class TransfersScreen extends BankSystemGuiScreen {
 
         Frame f = tabFrames[0];
         for (GuiElement e : new GuiElement[]{stepTargetLabel, orLabel1, orLabel2, stepItemLabel, stepRepeatLabel, targetLabel, pickPlayerButton, pickCompanyButton, lookupBox, lookupButton, browseButton,
-                itemButton, amountBox, repeatCheckBox, customMinutesBox, foreverCheckBox, runsBox, submitButton,
+                itemButton, amountBox, repeatCheckBox, customMinutesBox, foreverCheckBox, runsBox, everyLabel, minutesLabel, runsLabel, submitButton,
                 cancelEditButton})
             f.addChild(e);
         for (Button b : intervalButtons) f.addChild(b);
@@ -216,6 +226,8 @@ public class TransfersScreen extends BankSystemGuiScreen {
         tabFrames[3].addChild(ordersList); // BS-329: own tab, the form leaves it no room on tab 0
         tabFrames[2].addChild(historyList);
         tabFrames[2].addChild(moreHistoryButton);
+        for (VerticalListView list : new VerticalListView[]{ordersList, incomingList, outgoingList})
+            list.addChild(loadingLabel());
 
         resetEdit();
         reload();
@@ -275,11 +287,16 @@ public class TransfersScreen extends BankSystemGuiScreen {
         boolean repeat = repeatCheckBox.isChecked();
         for (int i = 0; i < 4; i++) {
             intervalButtons[i].setEnabled(repeat);
-            setButtonColor(intervalButtons[i], i == intervalIdx ? SELECTED_COLOR : 0);
+            setButtonColor(intervalButtons[i], i == intervalIdx ? GuiColors.SELECTED : 0);
         }
-        customMinutesBox.setEnabled(repeat && intervalIdx == 3);
+        boolean custom = repeat && intervalIdx == 3;
+        everyLabel.setEnabled(custom);
+        customMinutesBox.setEnabled(custom);
+        minutesLabel.setEnabled(custom);
         foreverCheckBox.setEnabled(repeat);
-        runsBox.setEnabled(repeat && !foreverCheckBox.isChecked());
+        boolean counted = repeat && !foreverCheckBox.isChecked();
+        runsLabel.setEnabled(counted);
+        runsBox.setEnabled(counted);
         submitButton.setLabel(editOrderId != 0 ? t("save_order") : repeat ? t("create_order") : t("send"));
         cancelEditButton.setEnabled(editOrderId != 0);
         repeatCheckBox.setCheckable(editOrderId == 0); // an order stays an order
@@ -288,6 +305,29 @@ public class TransfersScreen extends BankSystemGuiScreen {
     private void resetEdit() {
         editOrderId = 0;
         applyRepeatState();
+    }
+
+    /** After a payment or order went through: the next one starts from an empty form (the item stays chosen). */
+    private void clearForm() {
+        setTarget(0, "");
+        lookupBox.setText("");
+        amountBox.setText("1.00");
+        repeatCheckBox.setChecked(false);
+        intervalIdx = DEFAULT_INTERVAL;
+        customMinutesBox.setText("1");
+        foreverCheckBox.setChecked(true);
+        runsBox.setText("10");
+        resetEdit();
+    }
+
+    private List<Object> formState() {
+        return List.of(targetNr, amountBox.getText(), String.valueOf(item), intervalIdx, customMinutesBox.getText(),
+                foreverCheckBox.isChecked(), runsBox.getText());
+    }
+
+    /** A standing order being set up or changed (a one-time transfer is not "saved", so it is not asked about). */
+    private boolean unsavedOrder() {
+        return editOrderId != 0 ? !formState().equals(editBaseline) : repeatCheckBox.isChecked() && targetNr != 0;
     }
 
     /** The chosen item (the GUI test waits for it). */
@@ -312,11 +352,11 @@ public class TransfersScreen extends BankSystemGuiScreen {
         String text = switch (r) {
             case OK -> t("done");
             case PAID -> t("paid");
-            default -> BankSystemTextMessages.getPaymentResultMessage(r, receiver, MoneyFormat.format(amount),
+            default -> BankSystemTextMessages.getPaymentResultMessage(r, receiver, BankAccountManagementItem.formatAmount(id, amount),
                     ItemDisplayName.of(id));
         };
         statusLabel.setText(text);
-        statusLabel.setTextColor(r.isSuccess() ? OK_COLOR : ERROR_COLOR);
+        statusLabel.setTextColor(r.isSuccess() ? GuiColors.SUCCESS_TEXT : GuiColors.ERROR_TEXT);
     }
 
     private void showError(PaymentResult r) {
@@ -333,15 +373,21 @@ public class TransfersScreen extends BankSystemGuiScreen {
 
     /** Sends one mutation, shows its result and reloads the lists. */
     private void act(PaymentRequest.Input in, String receiver) {
+        act(in, receiver, () -> {});
+    }
+
+    /** As {@link #act(PaymentRequest.Input, String)}, then runs {@code onOk} if the server did it. */
+    private void act(PaymentRequest.Input in, String receiver, Runnable onOk) {
         BankSystemNetworking.PAYMENT_REQUEST.sendRequestToServer(in).whenComplete((out, ex) -> runLater(() -> {
             if (!open) return;
             if (ex != null || out == null) { // timeout or lost link: the payment may still have gone through
                 statusLabel.setText(Component.translatable("gui." + BankSystemMod.MOD_ID + ".request.no_answer").getString());
-                statusLabel.setTextColor(ERROR_COLOR);
+                statusLabel.setTextColor(GuiColors.ERROR_TEXT);
                 return;
             }
             showResult(out.result(), receiver, in.amount(), in.item());
             reload();
+            if (out.result().isSuccess()) onOk.run();
         }));
     }
 
@@ -350,6 +396,7 @@ public class TransfersScreen extends BankSystemGuiScreen {
         getBankManager().getBankAccountDataAsync(accountNr).thenAccept(data -> runLater(() -> {
             if (!open || data == null) return;
             accountData = data;
+            titleLabel.setText(TITLE.getString() + " - " + data.accountName + " (#" + accountNr + ")");
             if (item == null || !data.bankData.containsKey(item))
                 setItem(data.bankData.containsKey(MoneyItem.getItemID()) ? MoneyItem.getItemID()
                         : data.bankData.keySet().stream().findFirst().orElse(null));
@@ -357,7 +404,13 @@ public class TransfersScreen extends BankSystemGuiScreen {
         BankSystemNetworking.PAYMENT_REQUEST.sendRequestToServer(PaymentRequest.Input.of(Op.LIST, accountNr))
                 .thenAccept(out -> runLater(() -> {
                     if (!open) return;
-                    if (out.result() != PaymentResult.OK) { showError(out.result()); return; }
+                    if (out.result() != PaymentResult.OK) {
+                        showError(out.result());
+                        if (shownOrders == null) // nothing to show: no "Loading..." for ever
+                            for (VerticalListView list : new VerticalListView[]{ordersList, incomingList, outgoingList})
+                                list.removeChilds();
+                        return;
+                    }
                     fillOrders(out.orders());
                     fillQueue(out.incoming(), out.outgoing());
                 }));
@@ -373,7 +426,7 @@ public class TransfersScreen extends BankSystemGuiScreen {
         ordersList.removeChilds();
         for (PaymentRequest.Order o : orders) {
             String runs = o.remainingRuns() < 0 ? t("forever") : t("runs_left") + " " + o.remainingRuns();
-            String text = o.targetName() + " (#" + o.targetAccount() + ")  " + MoneyFormat.format(o.amount()) + " "
+            String text = o.targetName() + " (#" + o.targetAccount() + ")  " + BankAccountManagementItem.formatAmount(o.item(), o.amount()) + " "
                     + ItemDisplayName.of(o.item()) + "  / " + TimeFormat.formatTickDuration(o.intervalTicks()) + "  " + runs
                     + (o.paused() ? "  [" + t("paused") + "]" : "")
                     + (o.missedCount() > 0 ? "  " + t("missed") + " " + o.missedCount() : "");
@@ -381,11 +434,19 @@ public class TransfersScreen extends BankSystemGuiScreen {
                     new Button(t("edit"), () -> startEdit(o)),
                     new Button(o.paused() ? t("resume") : t("pause"), () ->
                             act(input(Op.PAUSE_ORDER, accountNr, 0, o.id(), null, 0, 0, 0, !o.paused(), "", 0, 0), o.targetName())),
-                    new Button(t("delete"), () ->
-                            act(input(Op.DELETE_ORDER, accountNr, 0, o.id(), null, 0, 0, 0, false, "", 0, 0), o.targetName()))));
+                    new Button(t("delete"), () -> askDelete(o))));
         }
         if (orders.isEmpty()) ordersList.addChild(new Label(t("no_orders")));
         updateLayout(getGui());
+    }
+
+    private void askDelete(PaymentRequest.Order o) {
+        switchScreen(new QuestionScreen(this, t("delete_title"),
+                Component.translatable(PREFIX + "delete_message", BankAccountManagementItem.formatAmount(o.item(), o.amount()),
+                        ItemDisplayName.of(o.item()), o.targetName(), o.targetAccount()).getString(),
+                t("delete"),
+                () -> act(input(Op.DELETE_ORDER, accountNr, 0, o.id(), null, 0, 0, 0, false, "", 0, 0), o.targetName(),
+                        () -> { if (editOrderId == o.id()) clearForm(); })).danger());
     }
 
     private void fillQueue(List<PaymentRequest.Queued> incoming, List<PaymentRequest.Queued> outgoing) {
@@ -395,7 +456,7 @@ public class TransfersScreen extends BankSystemGuiScreen {
         outgoingList.removeChilds();
         for (PaymentRequest.Queued q : incoming) {
             String text = TimeFormat.formatTimestamp(q.createdAtMillis()) + "  " + q.senderName() + " (#"
-                    + q.senderAccount() + ")  " + MoneyFormat.format(q.amount()) + " " + ItemDisplayName.of(q.item());
+                    + q.senderAccount() + ")  " + BankAccountManagementItem.formatAmount(q.item(), q.amount()) + " " + ItemDisplayName.of(q.item());
             incomingList.addChild(new Row(q.item(), text,
                     new Button(t("accept"), () -> act(input(Op.ACCEPT, accountNr, 0, q.id(), null, 0, 0, 0, false, "", 0, 0), q.senderName())),
                     new Button(t("deny"), () -> act(input(Op.DENY, accountNr, 0, q.id(), null, 0, 0, 0, false, "", 0, 0), q.senderName()))));
@@ -403,7 +464,7 @@ public class TransfersScreen extends BankSystemGuiScreen {
         if (incoming.isEmpty()) incomingList.addChild(new Label(t("no_incoming")));
         for (PaymentRequest.Queued q : outgoing) {
             String text = TimeFormat.formatTimestamp(q.createdAtMillis()) + "  " + q.receiverName() + " (#"
-                    + q.receiverAccount() + ")  " + MoneyFormat.format(q.amount()) + " " + ItemDisplayName.of(q.item());
+                    + q.receiverAccount() + ")  " + BankAccountManagementItem.formatAmount(q.item(), q.amount()) + " " + ItemDisplayName.of(q.item());
             outgoingList.addChild(new Row(q.item(), text,
                     new Button(t("cancel"), () -> act(input(Op.CANCEL, q.receiverAccount(), 0, q.id(), null, 0, 0, 0, false, "", 0, 0), q.receiverName()))));
         }
@@ -416,11 +477,16 @@ public class TransfersScreen extends BankSystemGuiScreen {
         int gen = historyGen;
         historyLoaded = Integer.MAX_VALUE / 2; // one page request at a time; set right when the page arrives
         moreHistoryButton.setEnabled(false);
+        if (offset == 0) {
+            historyList.removeChilds();
+            historyList.addChild(loadingLabel());
+        }
         BankSystemNetworking.PAYMENT_REQUEST.sendRequestToServer(
                         input(Op.HISTORY, accountNr, 0, 0, null, 0, 0, 0, false, "", offset, HISTORY_PAGE))
                 .thenAccept(out -> runLater(() -> {
                     if (!open || gen != historyGen) return;
                     if (out.result() != PaymentResult.OK) { showError(out.result()); historyLoaded = offset; return; }
+                    if (offset == 0) historyList.removeChilds();
                     showHistoryPage(out, offset);
                 }));
     }
@@ -430,11 +496,11 @@ public class TransfersScreen extends BankSystemGuiScreen {
         if (offset == 0) shownHistory = out.history();
         for (PaymentRequest.HistoryRow h : out.history()) {
             String other = h.otherAccount() == 0 ? "-" : h.otherName() + " (#" + h.otherAccount() + ")";
-            String text = TimeFormat.formatTimestamp(h.time()) + "  " + MoneyFormat.format(h.amount()) + "  "
+            String text = TimeFormat.formatTimestamp(h.time()) + "  " + BankAccountManagementItem.formatAmount(new ItemID(h.itemId()), h.amount()) + "  "
                     + other + (h.note().isEmpty() ? "" : "  " + h.note())
                     + (h.actor().isEmpty() ? "" : "  [" + h.actor() + "]");
             Row row = new Row(new ItemID(h.itemId()), text);
-            row.setLabelColor(h.amount() < 0 ? ERROR_COLOR : OK_COLOR);
+            row.setLabelColor(h.amount() < 0 ? GuiColors.ERROR_TEXT : GuiColors.SUCCESS_TEXT);
             historyList.addChild(row);
         }
         historyLoaded = offset + out.history().size();
@@ -468,7 +534,7 @@ public class TransfersScreen extends BankSystemGuiScreen {
         if (!open) return;
         if (accounts.isEmpty()) {
             statusLabel.setText(BankSystemTextMessages.getPaymentResultMessage(PaymentResult.NO_TARGET_ACCOUNT, "", "", ""));
-            statusLabel.setTextColor(ERROR_COLOR);
+            statusLabel.setTextColor(GuiColors.ERROR_TEXT);
             return;
         }
         statusLabel.setText("");
@@ -505,19 +571,23 @@ public class TransfersScreen extends BankSystemGuiScreen {
     }
 
     private void onSubmit() {
+        submit(() -> {});
+    }
+
+    private void submit(Runnable onDone) {
         long amount = MoneyFormat.parseToRaw(amountBox.getText());
         if (targetNr == 0) { showError(PaymentResult.NO_TARGET_ACCOUNT); return; }
         if (item == null || amount <= 0) { showError(PaymentResult.INVALID_AMOUNT); return; }
         if (!repeatCheckBox.isChecked()) {
-            act(input(Op.SEND, accountNr, targetNr, 0, item, amount, 0, 0, false, "", 0, 0), targetName);
+            act(input(Op.SEND, accountNr, targetNr, 0, item, amount, 0, 0, false, "", 0, 0), targetName,
+                    () -> { clearForm(); onDone.run(); });
             return;
         }
         long interval = intervalTicks();
         int runs = runs();
         if (interval < TICKS_PER_MINUTE || runs == 0) { showError(PaymentResult.INVALID_ORDER); return; }
         act(input(editOrderId != 0 ? Op.EDIT_ORDER : Op.CREATE_ORDER, accountNr, targetNr, editOrderId, item, amount,
-                interval, runs, false, "", 0, 0), targetName);
-        resetEdit();
+                interval, runs, false, "", 0, 0), targetName, () -> { clearForm(); onDone.run(); });
     }
 
     /** Loads a standing order into the form; Save order replaces it. */
@@ -530,13 +600,14 @@ public class TransfersScreen extends BankSystemGuiScreen {
         repeatCheckBox.setChecked(true);
         intervalIdx = 3;
         for (int i = 0; i < INTERVAL_PRESETS.length; i++) if (INTERVAL_PRESETS[i] == o.intervalTicks()) intervalIdx = i;
+        foreverCheckBox.setChecked(o.remainingRuns() < 0);
         customMinutesBox.setText(String.valueOf(Math.max(1L, o.intervalTicks() / TICKS_PER_MINUTE)));
         editOrigTicks = o.intervalTicks();
         editOrigIdx = intervalIdx;
         editOrigMinutes = customMinutesBox.getText();
-        foreverCheckBox.setChecked(o.remainingRuns() < 0);
         if (o.remainingRuns() >= 0) runsBox.setText(String.valueOf(o.remainingRuns()));
         applyRepeatState();
+        editBaseline = formState();
         tabs.selectTab(0);
     }
 
@@ -544,6 +615,14 @@ public class TransfersScreen extends BankSystemGuiScreen {
 
     @Override
     public void onClose() {
+        if (unsavedOrder()) { // Save closes only if the server took the order
+            switchScreen(QuestionScreen.unsavedChanges(this, this::leave, () -> submit(this::leave)));
+            return;
+        }
+        leave();
+    }
+
+    private void leave() {
         open = false;
         if (parent != null && minecraft != null) net.kroia.modutilities.gui.client.ClientCompat.setScreen(parent);
         else super.onClose();
@@ -602,10 +681,13 @@ public class TransfersScreen extends BankSystemGuiScreen {
             b.setBounds(x, y, bw(b), rowH);
             x = b.getRight() + sp;
         }
-        customMinutesBox.setBounds(x, y, 50, rowH);
         y += rowH + sp;
         foreverCheckBox.setBounds(repeatCheckBox.getLeft(), y, cw, rowH);
-        runsBox.setBounds(foreverCheckBox.getRight() + sp, y, 50, rowH);
+        runsLabel.setBounds(foreverCheckBox.getRight() + sp, y, lw(runsLabel), rowH);
+        runsBox.setBounds(runsLabel.getRight() + sp, y, 50, rowH);
+        everyLabel.setBounds(runsBox.getRight() + 2 * sp, y, lw(everyLabel), rowH); // the own interval ("Custom")
+        customMinutesBox.setBounds(everyLabel.getRight() + sp, y, 50, rowH);
+        minutesLabel.setBounds(customMinutesBox.getRight() + sp, y, lw(minutesLabel), rowH);
         y += rowH + sp;
         // BS-337: wide enough for every label it can show (Send / Create / Save standing order)
         int submitW = 0;

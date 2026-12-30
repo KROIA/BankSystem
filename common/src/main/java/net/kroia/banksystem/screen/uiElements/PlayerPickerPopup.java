@@ -7,9 +7,11 @@ import net.kroia.banksystem.banking.clientdata.UserData;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * v2.1.0 UX6 — modal player picker. Replaces the raw transfer-target TextBox in
@@ -29,11 +31,33 @@ public class PlayerPickerPopup extends PickerPopup<String> {
     public static final Component EMPTY = Component.translatable(
             "gui." + BankSystemMod.MOD_ID + ".player_picker.empty");
 
+    private static final Component COULD_NOT_LOAD = Component.translatable(
+            "gui." + BankSystemMod.MOD_ID + ".request.could_not_load");
+
     public PlayerPickerPopup(GuiScreen parent, Consumer<String> onPick) {
         super(parent, TITLE, CANCEL, EMPTY, n -> n, onPick);
         getBankManager().getBankManagerDataAsync()
                 .thenAccept(data -> Minecraft.getInstance().tell(() -> populate(data))); // mc<=1.21.1
                 //.thenAccept(data -> Minecraft.getInstance().schedule(() -> populate(data))); // mc>=1.21.2
+    }
+
+    /**
+     * The same window over the user records, for callers that need the UUID (names are not unique). Lists every
+     * registered user {@code shown} accepts.
+     */
+    public static PickerPopup<UserData> forUsers(GuiScreen parent, Predicate<UserData> shown, Consumer<UserData> onPick) {
+        return new PickerPopup<>(parent, TITLE, CANCEL, EMPTY, UserData::userName, onPick) {
+            {
+                getBankManager().getBankManagerDataAsync().thenAccept(data -> Minecraft.getInstance().tell(() -> { // mc<=1.21.1
+                //getBankManager().getBankManagerDataAsync().thenAccept(data -> Minecraft.getInstance().schedule(() -> { // mc>=1.21.2
+                    if (data == null) fail(COULD_NOT_LOAD);
+                    else setItems(data.userMapData().userMap().values().stream()
+                            .filter(shown)
+                            .sorted(Comparator.comparing(UserData::userName, String.CASE_INSENSITIVE_ORDER))
+                            .toList());
+                }));
+            }
+        };
     }
 
     /**
@@ -43,8 +67,11 @@ public class PlayerPickerPopup extends PickerPopup<String> {
      */
     private void populate(BankManagerData data) {
         UUID self = getThisPlayerUUID();
-        setItems(data == null ? List.of()
-                : data.userMapData().userMap().values().stream()
+        if (data == null) {
+            fail(COULD_NOT_LOAD);
+            return;
+        }
+        setItems(data.userMapData().userMap().values().stream()
                         .filter(u -> !u.userUUID().equals(self))
                         .map(UserData::userName)
                         .sorted(String.CASE_INSENSITIVE_ORDER)
