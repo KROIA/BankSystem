@@ -225,7 +225,6 @@
   "gui.banksystem.payout_edit_screen.status_insufficient_funds": "Nicht genug Guthaben",
   "gui.banksystem.payout_edit_screen.status_target_missing": "Empfänger fehlt",
   "gui.banksystem.payout_row_widget.edit": "Bearbeiten",
-  "gui.banksystem.payout_row_widget.next_run": "Nächste: %s",
   "gui.banksystem.payout_row_widget.paused": "Pausiert",
   "gui.banksystem.bank_account_bindings_screen.title": "Währungs-Verknüpfungen - {account}",
   "gui.banksystem.bank_account_bindings_screen.not_bound": "Nicht verknüpft",

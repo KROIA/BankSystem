@@ -82,6 +82,8 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
     private static final Component CARD_DELETE_BUTTON = Component.translatable(PREFIX+"card_delete");
     private static final int CARD_ROW_HEIGHT = 40;
     private static final int CARD_ITEM_ROW_HEIGHT = 20;
+    private static final int CARD_BUTTON_LINE = 18;
+    private int cardButtonLines = 1; // lines the card buttons need at the current width
 
     private static class ItemViewButton extends Button{
 
@@ -633,7 +635,11 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
         cardListView.setEnabled(hasCards);
         if (hasCards) {
             // Card section under the bank list: its rows, at most 40 % of the column but always one full row.
-            int cardsAreaMax = Math.max(Label.DEFAULT_HEIGHT + CARD_ROW_HEIGHT + 2, listHeight * 2 / 5);
+            cardButtonLines = cardButtonLines(rightWidth - 6 - 2 * CardRow.PAD); // 6: the list's scrollbar and outline
+            for (GuiElement e : cardListView.getChilds())
+                if (e instanceof CardRow row) row.setHeight(cardRowHeight(row.card));
+            int cardsAreaMax = Math.max(Label.DEFAULT_HEIGHT + CARD_ROW_HEIGHT + 2
+                    + (cardButtonLines - 1) * CARD_BUTTON_LINE, listHeight * 2 / 5);
             int cardsContentH = 0;
             for (PaymentRequest.CardView c : cardViews) cardsContentH += cardRowHeight(c) + 2;
             int cardsListH = Math.min(cardsContentH, cardsAreaMax - Label.DEFAULT_HEIGHT);
@@ -772,8 +778,25 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
                 () -> { pendingCardDeletes.add(c.cardId()); rebuildCardRows(); }).danger());
     }
 
+    /** Lines the four buttons of a card row take in {@code width}, placed from the right as CardRow does. */
+    private int cardButtonLines(int width) {
+        if (!canManageCards()) return 1;
+        int toggle = Math.max(closeButton.getTextWidth(CARD_ENABLE.getString()), closeButton.getTextWidth(CARD_DISABLE.getString()));
+        int lines = 1, x = width;
+        for (int text : new int[]{closeButton.getTextWidth(CARD_DELETE_BUTTON.getString()),
+                closeButton.getTextWidth(CARD_RESET_USED.getString()), toggle,
+                closeButton.getTextWidth(CARD_SETTINGS_BUTTON.getString())}) {
+            if (x < width && x - text - 10 < 0) {
+                x = width;
+                lines++;
+            }
+            x -= text + 12;
+        }
+        return lines;
+    }
+
     private int cardRowHeight(PaymentRequest.CardView c) {
-        return CARD_ROW_HEIGHT + (expandedCards.contains(c.cardId()) ? c.limits().size() * CARD_ITEM_ROW_HEIGHT + 2 : 0);
+        return CARD_ROW_HEIGHT + (cardButtonLines - 1) * CARD_BUTTON_LINE + (expandedCards.contains(c.cardId()) ? c.limits().size() * CARD_ITEM_ROW_HEIGHT + 2 : 0);
     }
 
     /**
@@ -821,7 +844,8 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
                 StringBuilder sb = new StringBuilder();
                 for (PaymentRequest.CardLimitView l : c.limits())
                     sb.append(sb.length() == 0 ? "" : "; ").append(net.kroia.banksystem.util.ItemDisplayName.of(l.item())).append(": ")
-                            .append(MoneyFormat.format(l.used())).append(" / ").append(MoneyFormat.format(l.limit()));
+                            .append(BankAccountManagementItem.formatAmount(l.item(), l.used())).append(" / ")
+                            .append(BankAccountManagementItem.formatAmount(l.item(), l.limit()));
                 return sb.toString();
             });
             addChild(expandButton);
@@ -837,7 +861,8 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
                 itemBar.setRatio(CardUsageBar.ratioOf(l));
                 String name = net.kroia.banksystem.util.ItemDisplayName.of(l.item());
                 itemBar.setHoverTooltipSupplier(() -> name + ": " + Math.round(itemBar.getRatio() * 100) + " %");
-                Label limit = new Label(MoneyFormat.format(l.used()) + " / " + MoneyFormat.format(l.limit()));
+                Label limit = new Label(BankAccountManagementItem.formatAmount(l.item(), l.used()) + " / "
+                        + BankAccountManagementItem.formatAmount(l.item(), l.limit()));
                 limit.setAlignment(Label.Alignment.RIGHT);
                 limit.setId("card_item_limit_" + c.cardId() + "_" + i);
                 itemBar.setId("card_item_bar_" + c.cardId() + "_" + i);
@@ -898,17 +923,22 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
             swatch.setBounds(PAD + 17, PAD + 2, 12, 12);
             stateLabel.setBounds(PAD + w - stateW, PAD, stateW, 16);
             nameLabel.setBounds(PAD + 32, PAD, Math.max(0, w - stateW - 32), 16);
-            int x = PAD + w;
+            int x = PAD + w, line = 0, barRight = x;
             if (deleteButton != null) {
                 for (Button b : new Button[]{deleteButton, resetButton, toggleButton, settingsButton}) {
                     int bw = getTextWidth(b.getText()) + 10;
+                    if (x < PAD + w && x - bw < PAD) { // the next line
+                        x = PAD + w;
+                        line++;
+                    }
                     x -= bw;
-                    b.setBounds(x, PAD + 17, bw, 16);
+                    b.setBounds(x, PAD + 17 + line * CARD_BUTTON_LINE, bw, 16);
                     x -= 2;
+                    if (line == 0) barRight = x;
                 }
             }
-            bar.setBounds(PAD, PAD + 21, Math.max(0, x - PAD - 2), 7);
-            int y = CARD_ROW_HEIGHT;
+            bar.setBounds(PAD, PAD + 21, Math.max(0, barRight - PAD - 2), 7);
+            int y = CARD_ROW_HEIGHT + line * CARD_BUTTON_LINE;
             for (int i = 0; i < itemIcons.size(); i++) {
                 int limitW = getTextWidth(itemLimits.get(i).getText()) + 6;
                 itemIcons.get(i).setBounds(PAD + 2, y + 2, 16, 16);

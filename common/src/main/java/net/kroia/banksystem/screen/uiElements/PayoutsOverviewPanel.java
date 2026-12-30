@@ -48,6 +48,7 @@ public class PayoutsOverviewPanel extends BankSystemGuiElement {
     private final Label emptyLabel = new Label(LOADING.getString());
     private final Label[] headers = new Label[5];
     private final ListView listView = new VerticalListView();
+    private boolean missedSlot;
 
     /** @param host the screen that the editor and the popups return to */
     public PayoutsOverviewPanel(GuiScreen host, int companyId, boolean canManage) {
@@ -108,10 +109,14 @@ public class PayoutsOverviewPanel extends BankSystemGuiElement {
         List<PayoutSchedule> schedules = new ArrayList<>();
         for (AsyncCompanyManager.ScheduleWire w : out.schedules()) schedules.add(w.toSchedule());
         listView.removeChilds();
+        missedSlot = schedules.stream().anyMatch(s -> s.getMissedCount() > 0);
+        layoutChangedInternal(); // the header columns follow the rows
         long nowTick = out.nowTick();
         long perHour = 0L;
         for (PayoutSchedule s : schedules) {
-            listView.addChild(new PayoutRowWidget(companyId, s, getThisPlayerUUID(), canManage, host, this::refresh, nowTick));
+            PayoutRowWidget row = new PayoutRowWidget(companyId, s, getThisPlayerUUID(), canManage, host, this::refresh, nowTick);
+            row.setMissedSlot(missedSlot);
+            listView.addChild(row);
             // Money-only recurring schedules — items and one-time are not $-comparable.
             if (!s.isPaused() && s.getIntervalTicks() > 0
                     && s.isMoneyCurrency() && !s.isOneTime()) {
@@ -150,16 +155,15 @@ public class PayoutsOverviewPanel extends BankSystemGuiElement {
         countLabel.setBounds(0, totalLabel.getBottom() + spacing, width / 2, 20);
         failedLabel.setBounds(width / 2, totalLabel.getBottom() + spacing, width / 2, 20);
 
-        // Spec A.4 / BUG 3 fix (v2.1.0) — mirrors PayoutRowWidget's column layout:
-        // 18px icon gutter, reserved slot for Pay-Missed (always), and weighted
-        // columns Target 35 / Amount 12 / Interval 12 / Next 15 / Status 26.
+        // Spec A.4: the columns of PayoutRowWidget (18px icon gutter + 2)
         int headerTop = countLabel.getBottom() + spacing;
         int editW = getTextWidth(Component.translatable("gui.banksystem.payout_row_widget.edit").getString()) + 2 * spacing;
-        int missedW = getTextWidth(Component.translatable("gui.banksystem.payout_row_widget.pay_missed").getString()) + 2 * spacing;
-        int rest = Math.max(0, width - editW - missedW - 18);
-        int[] widths = {rest * 35 / 100, rest * 12 / 100, rest * 12 / 100, rest * 15 / 100, 0};
-        widths[4] = rest - widths[0] - widths[1] - widths[2] - widths[3];
-        int x = 18;
+        int missedW = missedSlot
+                ? getTextWidth(Component.translatable("gui.banksystem.payout_row_widget.pay_missed").getString()) + 2 * spacing : 0;
+        // as wide as a row and starting where it starts: inside the list's outline, left of its scrollbar
+        int rowW = width - listView.getScrollbarThickness() - 1;
+        int[] widths = PayoutRowWidget.columnWidths(this, Math.max(0, rowW - editW - missedW - 20));
+        int x = 21;
         for (int i = 0; i < headers.length; i++) {
             headers[i].setBounds(x, headerTop, widths[i], 15);
             x += widths[i];

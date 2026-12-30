@@ -280,7 +280,7 @@ public class PayoutEditScreen extends BankSystemGuiScreen {
                 Component.translatable(PREFIX + "pick_target_tooltip")::getString);
 
         historyLabel = new Label(HISTORY.getString());
-        totalPaidLabel = new Label(Component.translatable(TOTAL_PAID_KEY, "0.00").getString());
+        totalPaidLabel = new Label(Component.translatable(TOTAL_PAID_KEY, PayoutRowWidget.amountText(currencyItem, 0)).getString());
         historyListView = new VerticalListView();
         LayoutGrid layout = new LayoutGrid();
         layout.columns = 1;
@@ -344,7 +344,7 @@ public class PayoutEditScreen extends BankSystemGuiScreen {
                     //Minecraft.getInstance().schedule(() -> { // mc>=1.21.2
                         if (out == null) return;
                         totalPaidLabel.setText(Component.translatable(TOTAL_PAID_KEY,
-                                MoneyFormat.format(out.totalPaid())).getString());
+                                PayoutRowWidget.amountText(original.getCurrencyItem(), out.totalPaid())).getString());
                         historyListView.removeChilds();
                         for (AsyncCompanyManager.HistoryRowWire row : out.rows()) {
                             historyListView.addChild(new HistoryRowElement(row));
@@ -375,6 +375,7 @@ public class PayoutEditScreen extends BankSystemGuiScreen {
 
     /** Each minutes box shows its label with it. */
     private void applyIntervalLabels() {
+        intervalLabel.setEnabled(oneTimeCheckBox == null || !oneTimeCheckBox.isChecked());
         customLabel.setEnabled(customMinutesBox.isEnabled());
         executeInLabel.setEnabled(executeInBox != null && executeInBox.isEnabled());
     }
@@ -463,7 +464,7 @@ public class PayoutEditScreen extends BankSystemGuiScreen {
             icon = new ItemView(stack);
             icon.setShowCount(false);
             // BUG 1 fix — fixed-point applies to all currencies.
-            String amount = MoneyFormat.format(row.amount());
+            String amount = PayoutRowWidget.amountText(row.currencyItem(), row.amount());
             String target = row.targetPlayerName().isEmpty() ? "" :
                     (row.targetAccountName().isEmpty() ? row.targetPlayerName()
                             : PayoutRowWidget.playerAndBank(row.targetPlayerName(), row.targetAccountName()));
@@ -685,7 +686,10 @@ public class PayoutEditScreen extends BankSystemGuiScreen {
     public void onClose() {
         if (dirty) {
             // Save closes itself once the server answered; invalid input keeps the editor open.
-            switchScreen(QuestionScreen.unsavedChanges(this, () -> { dirty = false; closeToParent(); }, this::onSaveClicked));
+            QuestionScreen question = QuestionScreen.unsavedChanges(this, () -> { dirty = false; closeToParent(); }, this::onSaveClicked);
+            // Save is off after a partly stored or unanswered request; the status line says why
+            if (!saveButton.isClickable()) question.disableAction(statusLabel.getText());
+            switchScreen(question);
             return;
         }
         closeToParent();
@@ -701,13 +705,15 @@ public class PayoutEditScreen extends BankSystemGuiScreen {
         int y = padding;
         int col = width / 2;
         // Title (1/4 width) shares the row with the amount label + textbox + currency button.
-        int titleW = width / 4;
+        int titleW = Math.max(width / 4, titleLabel.getTextWidth(titleLabel.getText()) + 2 + spacing);
+        int amountLabelW = Math.max(col - titleW - spacing, amountLabel.getTextWidth(amountLabel.getText()) + 2);
+        int boxX = Math.max(padding + col, padding + titleW + amountLabelW + spacing);
         titleLabel.setBounds(padding, y, titleW - spacing, 20);
-        amountLabel.setBounds(padding + titleW, y, col - titleW - spacing, 20);
+        amountLabel.setBounds(padding + titleW, y, amountLabelW, 20);
         // the close button takes the right end of this row
         closeButton.setBounds(getWidth() - padding - 20, y, 20, 20);
         int amountRight = closeButton.getLeft() - spacing;
-        amountBox.setBounds(padding + col, y, amountRight - 24 - padding - col, 20);
+        amountBox.setBounds(boxX, y, amountRight - 24 - boxX, 20);
         currencyButton.setBounds(amountRight - 22, y, 22, 20);
         currencyIcon.setBounds(3, 2, 16, 16);
         y += 25;
@@ -733,6 +739,20 @@ public class PayoutEditScreen extends BankSystemGuiScreen {
             consumed += radioWs[i];
         }
         radioWs[intervalButtons.length - 1] = buttonTotal - consumed;
+        // A button too narrow for its text: all four get their own line across the frame.
+        for (int i = 0; i < intervalButtons.length; i++) {
+            if (radioWs[i] >= intervalButtons[i].getTextWidth(intervalButtons[i].getText()) + 4) continue;
+            y += 25;
+            radioStart = padding + fp;
+            buttonTotal = width - 2 * fp - gapTotal;
+            consumed = 0;
+            for (int j = 0; j < intervalButtons.length - 1; j++) {
+                radioWs[j] = Math.round(buttonTotal * radioWeights[j] / 4.0f);
+                consumed += radioWs[j];
+            }
+            radioWs[intervalButtons.length - 1] = buttonTotal - consumed;
+            break;
+        }
         int rx = radioStart;
         for (int i = 0; i < intervalButtons.length; i++) {
             intervalButtons[i].setBounds(rx, y, radioWs[i], 20);
@@ -758,7 +778,8 @@ public class PayoutEditScreen extends BankSystemGuiScreen {
 
         // dividendCheckBox + target row inside targetFrame.
         int dividendCheckBoxY = y;
-        dividendCheckBox.setBounds(padding + fp, y, width / 2, 20);
+        int dividendW = Math.max(width / 2, dividendCheckBox.getTextWidth(dividendCheckBox.getText()) + 28);
+        dividendCheckBox.setBounds(padding + fp, y, Math.min(width - 2 * fp, dividendW), 20);
         y += 25;
 
         // BS-296: the button fits its text at the row's right end; the label gets the rest of the row.

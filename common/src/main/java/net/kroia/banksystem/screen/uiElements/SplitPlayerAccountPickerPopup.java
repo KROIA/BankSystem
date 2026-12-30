@@ -217,6 +217,7 @@ public class SplitPlayerAccountPickerPopup extends BankSystemGuiScreen {
                 });
                 rowRef[0].setHeight(20);
                 rowRef[0].setBackgroundColor(0xFF404040);
+                ellipsize(rowRef[0]);
                 playerList.addChild(rowRef[0]);
             }
         }
@@ -267,12 +268,19 @@ public class SplitPlayerAccountPickerPopup extends BankSystemGuiScreen {
                         });
                         rowRef[0].setHeight(20);
                         rowRef[0].setBackgroundColor(0xFF404040);
+                        ellipsize(rowRef[0]);
                         accountList.addChild(rowRef[0]);
                     }
                 }
                 updateLayout(getGui());
             });
         });
+    }
+
+    /** A name wider than its list ends in "..." and is whole in the tooltip. */
+    private static void ellipsize(Button b) {
+        b.setEllipsisEnabled(true);
+        b.setHoverTooltipSupplier(b::getText);
     }
 
     private void onConfirm() {
@@ -293,7 +301,8 @@ public class SplitPlayerAccountPickerPopup extends BankSystemGuiScreen {
     protected void updateLayout(Gui gui) {
         int width = getWidth();
         int height = getHeight();
-        frame.setBounds((width - frameWidth) / 2, (height - frameHeight) / 2, frameWidth, frameHeight);
+        int fw = Math.min(frameWidth, width - 10), fh = Math.min(frameHeight, height - 10);
+        frame.setBounds((width - fw) / 2, (height - fh) / 2, fw, fh);
         int p = 5;
         int colW = (frame.getWidth() - 3 * p) / 2;
         titleLabel.setBounds(p, p, frame.getWidth() - 2 * p, 15);

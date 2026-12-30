@@ -16,6 +16,8 @@ public final class TimeFormat {
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT);
     private static final DateTimeFormatter SECONDS_FORMAT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT);
+    private static final DateTimeFormatter SHORT_FORMAT =
+            DateTimeFormatter.ofPattern("dd.MM. HH:mm", Locale.ROOT);
     private static final DateTimeFormatter AXIS_DAY = DateTimeFormatter.ofPattern("dd.MM.", Locale.ROOT);
     private static final DateTimeFormatter AXIS_TIME = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT);
 
@@ -46,6 +48,11 @@ public final class TimeFormat {
     /** Audit list and exports only: {@code yyyy-MM-dd HH:mm:ss} in the local time zone. */
     public static String formatTimestampSeconds(long epochMillis) {
         return format(SECONDS_FORMAT, epochMillis);
+    }
+
+    /** A narrow audit list: {@code dd.MM. HH:mm} in the local time zone. */
+    public static String formatTimestampShort(long epochMillis) {
+        return format(SHORT_FORMAT, epochMillis);
     }
 
     /**

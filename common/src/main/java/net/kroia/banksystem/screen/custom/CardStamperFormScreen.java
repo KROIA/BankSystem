@@ -261,6 +261,8 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
             this.data = data;
             setId("card_account_" + data.accountNumber);
             setHeight(20);
+            setEllipsisEnabled(true);
+            setHoverTooltipSupplier(() -> data.accountName + " (#" + data.accountNumber + ")");
         }
     }
 
@@ -304,6 +306,7 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
                                 () -> keepEdits(() -> apply(c), () -> pendingCardId = c.cardId()));
                         b.setId("card_pick_" + c.cardId());
                         b.setHeight(20);
+                        b.setEllipsisEnabled(true);
                         cardList.addChild(b);
                     }
                     if (out.cards().isEmpty()) cardList.addChild(new Label(t("no_cards")));
@@ -450,7 +453,10 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
         int bottom = getHeight() - p - statusH - sp;
 
         // left column
-        int lw = Math.min(170, w / 3);
+        int nameW = 170; // wider for long account names, a third of the screen at most
+        for (BankAccountData a : accounts)
+            nameW = Math.max(nameW, closeButton.getTextWidth(a.accountName + " (#" + a.accountNumber + ")") + 24);
+        int lw = Math.min(nameW, w / 3);
         accountLabel.setBounds(p, top, lw, Label.DEFAULT_HEIGHT);
         int accH = Math.min(accountList.getChilds().size() * 21 + 4, (bottom - top) / 3);
         accountList.setBounds(p, accountLabel.getBottom() + 2, lw, Math.max(20, accH));

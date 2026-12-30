@@ -221,10 +221,13 @@ public class DangerTabBody extends TabBody {
         y += ROW_HEIGHT + SECTION_SPACING;
         transferHeader.setBounds(PADDING, y, w - 2 * PADDING, ROW_HEIGHT);
         y += ROW_HEIGHT + ROW_SPACING;
-        int buttonX = w - PADDING - 120;
+        int buttonW = 120; // wider if a translation needs it
+        for (Button b : new Button[]{transferButton, closeMarketButton, dissolveButton})
+            if (b != null) buttonW = Math.max(buttonW, b.getTextWidth(b.getText()) + 12);
+        int buttonX = w - PADDING - buttonW;
         targetLabel.setBounds(PADDING, y, LABEL_WIDTH, ROW_HEIGHT);
         targetPickerButton.setBounds(inputX, y, Math.min(160, buttonX - ROW_SPACING - inputX), ROW_HEIGHT);
-        transferButton.setBounds(buttonX, y, 120, ROW_HEIGHT);
+        transferButton.setBounds(buttonX, y, buttonW, ROW_HEIGHT);
         y += ROW_HEIGHT + ROW_SPACING;
         divider.setBounds(PADDING, y, w - 2 * PADDING, 1);
         y += 1 + ROW_SPACING;
@@ -232,7 +235,7 @@ public class DangerTabBody extends TabBody {
             closeHintLabel.setBounds(PADDING, y, w - 2 * PADDING, ROW_HEIGHT);
             y += ROW_HEIGHT + ROW_SPACING;
             closeConfirmBox.setBounds(PADDING, y, buttonX - ROW_SPACING - PADDING, ROW_HEIGHT);
-            closeMarketButton.setBounds(buttonX, y, 120, ROW_HEIGHT);
+            closeMarketButton.setBounds(buttonX, y, buttonW, ROW_HEIGHT);
             y += ROW_HEIGHT + ROW_SPACING;
             closeDivider.setBounds(PADDING, y, w - 2 * PADDING, 1);
             y += 1 + ROW_SPACING;
@@ -242,6 +245,6 @@ public class DangerTabBody extends TabBody {
         dissolveHintLabel.setBounds(PADDING, y, w - 2 * PADDING, ROW_HEIGHT);
         y += ROW_HEIGHT + ROW_SPACING;
         dissolveConfirmBox.setBounds(PADDING, y, buttonX - ROW_SPACING - PADDING, ROW_HEIGHT);
-        dissolveButton.setBounds(buttonX, y, 120, ROW_HEIGHT);
+        dissolveButton.setBounds(buttonX, y, buttonW, ROW_HEIGHT);
     }
 }

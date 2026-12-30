@@ -727,6 +727,7 @@ public class BankTerminalScreen extends BankSystemGuiContainerScreen<BankTermina
     }
 
     private void showCouldNotLoad() {
+        bankElements.clear(); // the next good update adds all rows again
         clearList();
         listNote = new Label(COULD_NOT_LOAD_TEXT.getString());
         listNote.setHeight(15);
@@ -905,7 +906,7 @@ public class BankTerminalScreen extends BankSystemGuiContainerScreen<BankTermina
      */
     private void onSearchChanged(String text) {
         searchQuery = text == null ? "" : text.trim().toLowerCase();
-        if (latestAccountData == null) return; // no rows yet, only "Loading..." or "could not load"
+        if (bankElements.isEmpty()) return; // no rows, only a note ("Loading...", "could not load", "no items")
         clearList();
         for (BankElement element : bankElements) {
             if (matchesFilter(element))

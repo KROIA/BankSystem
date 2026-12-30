@@ -431,11 +431,12 @@ public class TransfersScreen extends BankSystemGuiScreen {
         ordersList.removeChilds();
         for (PaymentRequest.Order o : orders) {
             String runs = o.remainingRuns() < 0 ? t("forever") : t("runs_left") + " " + o.remainingRuns();
-            String text = o.targetName() + " (#" + o.targetAccount() + ")  " + BankAccountManagementItem.formatAmount(o.item(), o.amount()) + " "
+            String target = o.targetName() + " (#" + o.targetAccount() + ")";
+            String text = "  " + BankAccountManagementItem.formatAmount(o.item(), o.amount()) + " "
                     + ItemDisplayName.of(o.item()) + "  / " + TimeFormat.formatTickDuration(o.intervalTicks()) + "  " + runs
                     + (o.paused() ? "  [" + t("paused") + "]" : "")
                     + (o.missedCount() > 0 ? "  " + t("missed") + " " + o.missedCount() : "");
-            ordersList.addChild(new Row(o.item(), text,
+            ordersList.addChild(new Row(o.item(), target, text,
                     new Button(t("edit"), () -> startEdit(o)),
                     new Button(o.paused() ? t("resume") : t("pause"), () ->
                             act(input(Op.PAUSE_ORDER, accountNr, 0, o.id(), null, 0, 0, 0, !o.paused(), "", 0, 0), o.targetName())),
@@ -689,7 +690,18 @@ public class TransfersScreen extends BankSystemGuiScreen {
                 foreverCheckBox.getTextWidth(foreverCheckBox.getText())) + 24; // BS-351: both boxes the same width
         repeatCheckBox.setBounds(stepRepeatLabel.getRight() + sp, y, cw, rowH);
         x = repeatCheckBox.getRight() + sp;
+        // beside the checkbox if all four fit there, else on the next line(s)
+        int intervalsW = -sp;
+        for (Button b : intervalButtons) intervalsW += bw(b) + sp;
+        if (x + intervalsW > sp + iw) {
+            x = repeatCheckBox.getLeft();
+            y += rowH + sp;
+        }
         for (Button b : intervalButtons) {
+            if (x > repeatCheckBox.getLeft() && x + bw(b) > sp + iw) {
+                x = repeatCheckBox.getLeft();
+                y += rowH + sp;
+            }
             b.setBounds(x, y, bw(b), rowH);
             x = b.getRight() + sp;
         }
@@ -697,7 +709,12 @@ public class TransfersScreen extends BankSystemGuiScreen {
         foreverCheckBox.setBounds(repeatCheckBox.getLeft(), y, cw, rowH);
         runsLabel.setBounds(foreverCheckBox.getRight() + sp, y, lw(runsLabel), rowH);
         runsBox.setBounds(runsLabel.getRight() + sp, y, 50, rowH);
-        everyLabel.setBounds(runsBox.getRight() + 2 * sp, y, lw(everyLabel), rowH); // the own interval ("Custom")
+        int everyX = runsBox.getRight() + 2 * sp;
+        if (everyX + lw(everyLabel) + lw(minutesLabel) + 50 + 2 * sp > sp + iw) {
+            everyX = repeatCheckBox.getLeft();
+            y += rowH + sp;
+        }
+        everyLabel.setBounds(everyX, y, lw(everyLabel), rowH); // the own interval ("Custom")
         customMinutesBox.setBounds(everyLabel.getRight() + sp, y, 50, rowH);
         minutesLabel.setBounds(customMinutesBox.getRight() + sp, y, lw(minutesLabel), rowH);
         y += rowH + sp;
@@ -708,6 +725,10 @@ public class TransfersScreen extends BankSystemGuiScreen {
         submitButton.setBounds(sp, y, submitW, rowH);
         cancelEditButton.setBounds(submitButton.getRight() + sp, y, bw(cancelEditButton), rowH);
         y += rowH + sp;
+
+        for (VerticalListView list : new VerticalListView[]{ordersList, incomingList, outgoingList})
+            for (GuiElement e : list.getChilds())
+                if (e instanceof Row row) row.fit(iw - 10); // before the list places them
 
         // tab 3
         ordersLabel.setBounds(sp, sp, iw, Label.DEFAULT_HEIGHT);
@@ -729,19 +750,29 @@ public class TransfersScreen extends BankSystemGuiScreen {
     private static class Row extends GuiElement {
         private final ItemView icon;
         private final Label label;
+        private final Label details; // after the label and never shortened for it; empty for a one-part row
         private final Button[] buttons;
 
         Row(ItemID item, String text, Button... buttons) {
+            this(item, text, "", buttons);
+        }
+
+        Row(ItemID item, String text, String rest, Button... buttons) {
             super();
             setHeight(20);
             icon = new ItemView(item.getStack());
             icon.setShowCount(false);
             label = new Label(text);
-            label.setEllipsisEnabled(true);
-            label.setHoverTooltipSupplier(() -> label.getDisplayedText().equals(label.getText()) ? null : label.getText());
+            details = new Label(rest);
+            for (Label l : new Label[]{label, details}) {
+                l.setEllipsisEnabled(true);
+                l.setHoverTooltipSupplier(() -> label.getDisplayedText().equals(label.getText())
+                        && details.getDisplayedText().equals(details.getText()) ? null : text + rest);
+            }
             this.buttons = buttons;
             addChild(icon);
             addChild(label);
+            addChild(details);
             for (Button b : buttons) addChild(b);
         }
 
@@ -749,20 +780,36 @@ public class TransfersScreen extends BankSystemGuiScreen {
             label.setTextColor(color);
         }
 
+        /** Height for this width: the buttons go below the text when they would leave it too little room. */
+        void fit(int width) {
+            int room = width - 20;
+            for (Button b : buttons) room -= b.getTextWidth(b.getText()) + 14;
+            int text = label.getTextWidth(label.getText()) + details.getTextWidth(details.getText()) + 4;
+            setHeight(buttons.length > 0 && room < Math.min(text, 220) ? 40 : 20);
+        }
+
         @Override
         protected void render() {}
 
         @Override
         protected void layoutChanged() {
+            boolean twoLines = getHeight() > 20;
+            int lineH = twoLines ? 20 : getHeight();
             int x = getWidth();
             for (int i = buttons.length - 1; i >= 0; i--) {
                 int bw = buttons[i].getTextWidth(buttons[i].getText()) + 12;
                 x -= bw;
-                buttons[i].setBounds(x, 0, bw, getHeight());
+                buttons[i].setBounds(x, twoLines ? 20 : 0, bw, lineH);
                 x -= 2;
             }
             icon.setBounds(0, 2, 16, 16);
-            label.setBounds(18, 0, Math.max(0, x - 20), getHeight());
+            int room = Math.max(0, (twoLines ? getWidth() : x) - 20);
+            int nameW = room;
+            if (!details.getText().isEmpty()) // only the name is shortened
+                nameW = Math.min(label.getTextWidth(label.getText()) + 2,
+                        Math.max(60, room - details.getTextWidth(details.getText()) - 2));
+            label.setBounds(18, 0, Math.min(nameW, room), lineH);
+            details.setBounds(label.getRight(), 0, Math.max(0, 18 + room - label.getRight()), lineH);
         }
     }
 }

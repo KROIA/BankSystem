@@ -54,6 +54,7 @@ public class PayoutEditGuiTests extends TestSuite {
         addTest("refused_delete_keeps_editor_open", () -> refused("delete"));
         addTest("dividend_question_figures", this::dividendPreview);
         addTest("unpaused_new_payout_says_so", this::pauseFails);
+        addTest("close_question_offers_no_save_after_no_answer", this::closeAfterNoAnswer);
         addTest("dividend_without_answer_says_so", this::dividendNoAnswer);
         addTest("payout_list_without_answer_says_so", this::listNoAnswer);
     }
@@ -188,6 +189,23 @@ public class PayoutEditGuiTests extends TestSuite {
         Gui.key(net.kroia.testkit.gui.Keys.ESCAPE);
         Gui.waitTicks(5);
         return assertTrue("closed without a question", Gui.screen() == null);
+    }
+
+    /** The payout may be stored already, so Save is off; the question on closing must not offer it either. */
+    private TestResult closeAfterNoAnswer() {
+        openEditor(null);
+        Gui.click(Gui.find(tr(PREFIX + "paused"))); // an unsaved change
+        Gui.onClient(() -> {
+            var editor = (PayoutEditScreen) net.kroia.modutilities.gui.client.ClientCompat.screen();
+            call(editor, "setBusy", new Class<?>[]{boolean.class}, true);
+            call(editor, "showFailure", new Class<?>[]{Integer.class}, new Object[]{null});
+        });
+        Gui.key(net.kroia.testkit.gui.Keys.ESCAPE);
+        Gui.waitForScreen(QuestionScreen.class, 20);
+        Gui.waitTicks(2);
+        GuiNode save = Gui.find(Gui.onClient(() -> QuestionWindow.word("save")));
+        return assertFalse("Save usable in the question", Gui.onClient(() ->
+                ((net.kroia.modutilities.gui.elements.Button) save.handle()).isInteractive()));
     }
 
     /** The company does not answer with figures: that is not "no shares", and Pay stays usable. */

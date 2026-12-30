@@ -224,7 +224,6 @@
   "gui.banksystem.payout_edit_screen.status_insufficient_funds": "Not enough money",
   "gui.banksystem.payout_edit_screen.status_target_missing": "Receiver missing",
   "gui.banksystem.payout_row_widget.edit": "Edit",
-  "gui.banksystem.payout_row_widget.next_run": "Next: %s",
   "gui.banksystem.payout_row_widget.paused": "Paused",
   "gui.banksystem.bank_account_bindings_screen.title": "Currency bindings - {account}",
   "gui.banksystem.bank_account_bindings_screen.not_bound": "Not bound",

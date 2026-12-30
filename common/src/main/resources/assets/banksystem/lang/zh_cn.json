@@ -225,7 +225,6 @@
   "gui.banksystem.payout_edit_screen.status_insufficient_funds": "余额不足",
   "gui.banksystem.payout_edit_screen.status_target_missing": "收款方缺失",
   "gui.banksystem.payout_row_widget.edit": "编辑",
-  "gui.banksystem.payout_row_widget.next_run": "下一次：%s",
   "gui.banksystem.payout_row_widget.paused": "已暂停",
   "gui.banksystem.bank_account_bindings_screen.title": "货币绑定 - {account}",
   "gui.banksystem.bank_account_bindings_screen.not_bound": "未绑定",

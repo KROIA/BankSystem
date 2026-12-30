@@ -69,7 +69,7 @@ public class AuditScreen extends BankSystemGuiScreen {
      * BS-296: the transaction id is fixed to its header only (a full UUID took the width time, type and
      * counterparty need); longer ids end in "...", the row tooltip and a click still give the whole id.
      */
-    private static final int[] FLEX = {0, 0, 3, 3, 0, 3, 3, 0};
+    private static final int[] FLEX = {0, 0, 3, 0, 0, 3, 3, 0};
     private static final String SAMPLE_ACCOUNT = "#0000000";
 
     /** Types whose stored (unsigned) amount leaves the account; shown with a minus. */
@@ -87,6 +87,7 @@ public class AuditScreen extends BankSystemGuiScreen {
     private long since = 0;
     private final int[] colX = new int[COL_KEYS.length];
     private final int[] colW = new int[COL_KEYS.length];
+    private boolean shortTime;
 
     private final Label titleLabel;
     private final CloseButton closeButton;
@@ -313,19 +314,22 @@ public class AuditScreen extends BankSystemGuiScreen {
     }
 
     /**
-     * Issue #166: fixed columns get their own width (shrunk if they would take more than two thirds),
-     * the flexible ones share the rest by weight.
+     * Issue #166: fixed columns get their own width (shrunk if they would take more than two thirds; the time
+     * and the amount stay whole), the flexible ones share the rest by weight.
      */
     static void layoutColumns(int total, int[] fixed, int[] flex, int[] x, int[] w) {
         int fixedSum = 0, flexSum = 0;
         for (int i = 0; i < fixed.length; i++) { fixedSum += fixed[i]; flexSum += flex[i]; }
-        int maxFixed = total * 2 / 3;
+        // the time (column 0) and the amount (column 3) are never cut
+        int whole = fixed[0] + fixed[3];
+        fixedSum -= whole;
+        int maxFixed = Math.max(0, total * 2 / 3 - whole);
         double shrink = fixedSum > maxFixed ? maxFixed / (double) fixedSum : 1;
-        int rest = total;
-        for (int i = 0; i < fixed.length; i++) if (flex[i] == 0) rest -= (int) (fixed[i] * shrink);
+        int rest = total - whole;
+        for (int i = 1; i < fixed.length; i++) if (i != 3 && flex[i] == 0) rest -= (int) (fixed[i] * shrink);
         int pos = 0;
         for (int i = 0; i < fixed.length; i++) {
-            w[i] = flex[i] == 0 ? (int) (fixed[i] * shrink) : rest * flex[i] / Math.max(1, flexSum);
+            w[i] = i == 0 || i == 3 ? fixed[i] : flex[i] == 0 ? (int) (fixed[i] * shrink) : rest * flex[i] / Math.max(1, flexSum);
             x[i] = pos;
             pos += w[i];
         }
@@ -358,8 +362,10 @@ public class AuditScreen extends BankSystemGuiScreen {
     private final class RowElement extends GuiElement {
         private final Label[] cells;
         private final String[] text;
+        private final String shortTimeText;
 
         RowElement(AuditPageRequest.Row r) {
+            shortTimeText = TimeFormat.formatTimestampShort(r.time());
             setHeight(12);
             text = cells(r, true);
             cells = new Label[text.length];
@@ -386,6 +392,7 @@ public class AuditScreen extends BankSystemGuiScreen {
 
         @Override
         protected void layoutChanged() {
+            cells[0].setText(shortTime ? shortTimeText : text[0]);
             for (int i = 0; i < cells.length; i++) {
                 cells[i].setBounds(colX[i], 0, colW[i] - 2, getHeight());
             }
@@ -399,26 +406,44 @@ public class AuditScreen extends BankSystemGuiScreen {
         int x = p;
         closeButton.setBounds(getWidth() - p - 20, p, 20, h);
         int bar = w - 20 - s; // the X has the right end of the top row
-        titleLabel.setBounds(x, p, bar / 6, h);
-        x += bar / 6 + s;
-        typeMenu.setBounds(x, p, bar / 4, h);
-        x += bar / 4 + s;
-        rangeMenu.setBounds(x, p, bar / 6, h);
-        x += bar / 6 + s;
+        // every item as wide as its text; the type filter takes what is left, or both filters get a second row
+        int titleW = titleLabel.getTextWidth(titleLabel.getText()) + 10;
+        int pageW = Math.max(50, pageLabel.getTextWidth(pageLabel.getText()) + 10);
+        int historyW = historyButton.getTextWidth(historyButton.getText()) + 10;
+        int exportW = exportButton.getTextWidth(exportButton.getText()) + 10;
+        int rangeW = 0;
+        for (String k : RANGE_KEYS)
+            rangeW = Math.max(rangeW, titleLabel.getTextWidth(Component.translatable(RANGE_PREFIX + k).getString()));
+        rangeW += h + 10; // the arrow
+        int typeW = titleLabel.getTextWidth(ALL_TYPES.getString()) + h + 10;
+        int others = titleW + rangeW + pageW + 40 + 2 * s + historyW + exportW + 5 * s;
+        boolean oneRow = others + typeW <= bar;
+        typeW = Math.min(200, oneRow ? bar - others : Math.max(typeW, w - rangeW - s));
+
+        titleLabel.setBounds(x, p, titleW, h);
+        x += titleW + s;
+        int menuY = oneRow ? p : p + h + s;
+        int menuX = oneRow ? x : p;
+        typeMenu.setBounds(menuX, menuY, typeW, h);
+        rangeMenu.setBounds(menuX + typeW + s, menuY, rangeW, h);
+        if (oneRow) x += typeW + rangeW + 2 * s;
         prevButton.setBounds(x, p, 20, h);
-        pageLabel.setBounds(x + 20 + s, p, 50, h);
-        nextButton.setBounds(x + 70 + 2 * s, p, 20, h);
-        int historyW = Math.max(60, historyButton.getTextWidth(historyButton.getText()) + 10);
-        historyButton.setBounds(x + 90 + 3 * s, p, historyW, h);
-        exportButton.setBounds(historyButton.getRight() + s, p, 60, h);
-        int y = p + h + s;
+        pageLabel.setBounds(x + 20 + s, p, pageW, h);
+        nextButton.setBounds(x + 20 + 2 * s + pageW, p, 20, h);
+        historyButton.setBounds(nextButton.getRight() + s, p, historyW, h);
+        exportButton.setBounds(historyButton.getRight() + s, p, exportW, h);
+        int y = menuY + h + s;
 
         // Issue #166: a fixed column fits its widest value or its header, whichever is wider.
         Label m = headerCells[0];
         String widestType = "";
         for (LedgerType t : LedgerType.values())
             if (m.getTextWidth(typeName(t)) > m.getTextWidth(widestType)) widestType = typeName(t);
-        String[] samples = {TimeFormat.formatTimestampSeconds(System.currentTimeMillis()), widestType, "", "",
+        // narrow window: no year and seconds (the row tooltip has them), and room for a whole amount
+        shortTime = w < 500;
+        String[] samples = {shortTime ? TimeFormat.formatTimestampShort(System.currentTimeMillis())
+                        : TimeFormat.formatTimestampSeconds(System.currentTimeMillis()), widestType, "",
+                "-000'000.00",
                 SAMPLE_ACCOUNT, "", "", ""};
         String[] header = headerTexts();
         int[] fixed = new int[COL_KEYS.length];

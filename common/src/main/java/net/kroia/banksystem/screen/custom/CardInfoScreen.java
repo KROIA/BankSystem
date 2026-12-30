@@ -1,5 +1,6 @@
 package net.kroia.banksystem.screen.custom;
 
+import net.kroia.banksystem.screen.uiElements.BankAccountManagementItem;
 import net.kroia.banksystem.BankSystemMod;
 import net.kroia.banksystem.banking.payment.PaymentResult;
 import net.kroia.banksystem.minecraft.component.CardRef;
@@ -12,7 +13,6 @@ import net.kroia.banksystem.util.BankSystemGuiElement;
 import net.kroia.banksystem.util.BankSystemGuiScreen;
 import net.kroia.banksystem.util.BankSystemTextMessages;
 import net.kroia.banksystem.util.ItemID;
-import net.kroia.banksystem.util.MoneyFormat;
 import net.kroia.modutilities.gui.Gui;
 import net.kroia.modutilities.gui.GuiColors;
 import net.kroia.modutilities.gui.elements.CloseButton;
@@ -188,10 +188,11 @@ public class CardInfoScreen extends BankSystemGuiScreen {
         LimitBlock(int index, CardLimitView l) {
             icon.setItemStack(l.item().getStack());
             nameLabel = new Label(net.kroia.banksystem.util.ItemDisplayName.of(l.item()));
-            limitLabel = new Label(MoneyFormat.format(l.used()) + " / " + MoneyFormat.format(l.limit()));
+            limitLabel = new Label(BankAccountManagementItem.formatAmount(l.item(), l.used()) + " / "
+                    + BankAccountManagementItem.formatAmount(l.item(), l.limit()));
             limitLabel.setAlignment(Alignment.RIGHT);
             // balance -1: the server hides the account data from this viewer
-            balanceLabel = new Label(l.balance() < 0 ? "" : t("balance", MoneyFormat.format(l.balance()),
+            balanceLabel = new Label(l.balance() < 0 ? "" : t("balance", BankAccountManagementItem.formatAmount(l.item(), l.balance()),
                     net.kroia.banksystem.util.ItemDisplayName.of(l.item())));
             balanceLabel.setId("card_info_balance_" + index);
             balanceLabel.setEnabled(l.balance() >= 0);

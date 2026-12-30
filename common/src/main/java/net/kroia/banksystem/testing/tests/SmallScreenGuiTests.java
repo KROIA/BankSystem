@@ -45,6 +45,7 @@ public class SmallScreenGuiTests extends TestSuite {
         addTest("settings_apply_off_after_failed_load", this::applyOffAfterFailedLoad);
         addTest("account_search_keeps_amount_order", this::searchKeepsOrder);
         addTest("terminal_search_keeps_could_not_load", this::terminalCouldNotLoad);
+        addTest("audit_columns_do_not_overlap", this::auditColumns);
     }
 
     private TestResult downloadPermission() {
@@ -60,6 +61,30 @@ public class SmallScreenGuiTests extends TestSuite {
             return screen.isApplyClickable();
         });
         return assertFalse("Apply usable without loaded settings", clickable);
+    }
+
+    /** Every column of the audit list has room of its own, down to a 1280x960 window at GUI scale 3. */
+    private TestResult auditColumns() {
+        String widths = Gui.onClient(() -> {
+            var screen = new net.kroia.banksystem.screen.custom.AuditScreen(1);
+            net.kroia.modutilities.gui.client.ClientCompat.setScreen(screen);
+            StringBuilder tooSmall = new StringBuilder();
+            try {
+                var colW = screen.getClass().getDeclaredField("colW");
+                colW.setAccessible(true);
+                for (int width : new int[]{640, 426}) {
+                    net.kroia.testkit.compat.InputCompat.resize(screen, width, 320);
+                    for (int w : (int[]) colW.get(screen))
+                        if (w < 12) tooSmall.append(width).append(": ").append(java.util.Arrays.toString((int[]) colW.get(screen))).append(' ');
+                }
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            } finally {
+                screen.onClose();
+            }
+            return tooSmall.toString();
+        });
+        return assertEquals("", widths);
     }
 
     /** Typing in the search box after a failed load must not bring "Loading..." back. */
@@ -78,7 +103,11 @@ public class SmallScreenGuiTests extends TestSuite {
                 fail.setAccessible(true);
                 search.setAccessible(true);
                 listNote.setAccessible(true);
+                var rows = BankTerminalScreen.class.getDeclaredField("bankElements");
+                rows.setAccessible(true);
+                ((java.util.List<?>) rows.get(screen)).add(null); // a row from before the failed load
                 fail.invoke(screen);
+                if (!((java.util.List<?>) rows.get(screen)).isEmpty()) return "old rows kept: the next update adds none";
                 search.invoke(screen, "a");
                 Label label = (Label) listNote.get(screen);
                 return label == null ? "" : label.getText();

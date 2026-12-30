@@ -161,11 +161,14 @@ public class BankUserWidget extends BankSystemGuiElement {
         nameLabel = new Label();
         nameLabel.setAlignment(Alignment.CENTER);
         nameLabel.setText(userData.userName);
+        nameLabel.setEllipsisEnabled(true);
         addChild(nameLabel);
 
         if(canManage)
         {
             permissionEditButton = new Button(TEXT.PERMISSION_EDIT_BUTTON.getString(), this::onPermissionEditButtonClicked);
+            permissionEditButton.setEllipsisEnabled(true);
+            permissionEditButton.setHoverTooltipSupplier(TEXT.PERMISSION_EDIT_BUTTON::getString);
             removeButton = new Button(TEXT.REMOVE_BUTTON.getString(), this::onRemoveButtonClicked);
             removeButton.setId("user_remove_" + userData.userUUID);
 
@@ -234,6 +237,10 @@ public class BankUserWidget extends BankSystemGuiElement {
         {
             int editButtonWidth = getTextWidth(TEXT.PERMISSION_EDIT_BUTTON.getString()) + spacing * 2;
             int removeButtonWidth = getTextWidth(TEXT.REMOVE_BUTTON.getString()) + spacing * 2;
+
+            // narrow row: the button is shortened, not the name (which gets at most half)
+            int nameWidth = Math.min(getTextWidth(userData.userName) + 4, width / 2);
+            editButtonWidth = Math.min(editButtonWidth, width - removeButtonWidth - nameWidth);
 
             nameLabel.setBounds(0, 0, width - editButtonWidth - removeButtonWidth, height);
             permissionEditButton.setBounds(nameLabel.getRight(), 0, editButtonWidth, height);

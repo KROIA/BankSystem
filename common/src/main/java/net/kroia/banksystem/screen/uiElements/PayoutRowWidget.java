@@ -13,6 +13,7 @@ import net.kroia.modutilities.gui.client.GuiScreen;
 import net.kroia.modutilities.gui.elements.Button;
 import net.kroia.modutilities.gui.elements.ItemView;
 import net.kroia.modutilities.gui.elements.Label;
+import net.kroia.modutilities.gui.elements.base.GuiElement;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -38,7 +39,7 @@ public class PayoutRowWidget extends BankSystemGuiElement {
     private static final Component EDIT = Component.translatable(PREFIX + "edit");
     private static final Component PAUSED = Component.translatable(PREFIX + "paused");
     private static final Component PAY_MISSED = Component.translatable(PREFIX + "pay_missed");
-    private static final String NEXT_FMT = PREFIX + "next_run";
+    private static final String COLUMN_PREFIX = "gui." + BankSystemMod.MOD_ID + ".payouts_overview_screen.col_";
     private static final Component DIVIDEND = Component.translatable(PREFIX + "dividend_target");
     private static final Component TT_TARGET = Component.translatable(PREFIX + "tooltip_target");
     private static final Component TT_AMOUNT = Component.translatable(PREFIX + "tooltip_amount");
@@ -80,6 +81,8 @@ public class PayoutRowWidget extends BankSystemGuiElement {
      *  crosses zero; without this the row stays frozen on the stale server tick
      *  snapshot after the schedule fires master-side. */
     private boolean refreshFiredAtZero = false;
+    /** Room for "Pay missed" is kept only while a row of the list has that button. */
+    private boolean missedSlot;
 
     public PayoutRowWidget(int companyId, PayoutSchedule schedule, UUID viewer,
                            boolean canManage, GuiScreen parentScreen, Runnable onDirty,
@@ -101,9 +104,10 @@ public class PayoutRowWidget extends BankSystemGuiElement {
         currencyIcon.setShowCount(false);
 
         nameLabel = new Label(targetDisplay(schedule));
-        nameLabel.setHoverTooltipSupplier(TT_TARGET::getString);
+        nameLabel.setHoverTooltipSupplier(() -> nameLabel.getDisplayedText().equals(nameLabel.getText())
+                ? TT_TARGET.getString() : nameLabel.getText());
         // BUG 1 fix (v2.1.0) — fixed-point applies to ALL currencies (money AND items).
-        amountLabel = new Label(MoneyFormat.format(schedule.getAmount()));
+        amountLabel = new Label(amountText(schedule.getCurrencyItem(), schedule.getAmount()));
         amountLabel.setHoverTooltipSupplier(TT_AMOUNT::getString);
         intervalLabel = new Label(schedule.getMode() == PayoutSchedule.Mode.ONE_TIME
                 ? Component.translatable(PREFIX + "one_time").getString()
@@ -129,6 +133,7 @@ public class PayoutRowWidget extends BankSystemGuiElement {
         // REDESIGN 4 — smaller row font so more text fits per column.
         for (Label l : new Label[]{nameLabel, amountLabel, intervalLabel, nextRunLabel, statusLabel}) {
             l.setTextFontScale(ROW_FONT_SCALE);
+            l.setEllipsisEnabled(true);
         }
 
         payMissedButton = new Button(PAY_MISSED.getString(), this::onPayMissedClicked);
@@ -136,7 +141,7 @@ public class PayoutRowWidget extends BankSystemGuiElement {
         // BUG 1 fix — fixed-point applies to all currencies.
         payMissedButton.setHoverTooltipSupplier(() -> Component.translatable(TT_PAY_MISSED_KEY,
                 String.valueOf(schedule.getMissedCount()),
-                MoneyFormat.format(schedule.getMissedAmount())).getString());
+                amountText(schedule.getCurrencyItem(), schedule.getMissedAmount())).getString());
 
         editButton = new Button(EDIT.getString(), this::onEditClicked);
 
@@ -224,7 +229,7 @@ public class PayoutRowWidget extends BankSystemGuiElement {
             }
         } catch (Throwable ignored) { /* not in-world */ }
         long delta = Math.max(0L, baseDelta - elapsedSinceRefresh);
-        return Component.translatable(NEXT_FMT, TimeFormat.formatTickDuration(delta)).getString();
+        return TimeFormat.formatTickDuration(delta); // the column header says what it is
     }
 
     @Override
@@ -255,30 +260,67 @@ public class PayoutRowWidget extends BankSystemGuiElement {
         }
     }
 
+    public void setMissedSlot(boolean missedSlot) {
+        this.missedSlot = missedSlot;
+    }
+
+    /** Money with two decimals, items only with a real fraction. */
+    public static String amountText(short currency, long raw) {
+        return currency == PayoutSchedule.MONEY_CURRENCY ? MoneyFormat.format(raw)
+                : BankAccountManagementItem.formatAmount(new ItemID(currency), raw);
+    }
+
+    /**
+     * Widths of Target | Amount | Interval | Next | Status within {@code rest}, the same for the header and every
+     * row: the value columns as wide as their widest text, the target gets the remainder (a third at least).
+     */
+    static int[] columnWidths(GuiElement measure, int rest) {
+        String[][] texts = {
+                {tr(COLUMN_PREFIX + "amount"), "000'000.00"},
+                {tr(COLUMN_PREFIX + "interval"), tr(PREFIX + "one_time"), "00h 00m"},
+                {tr(COLUMN_PREFIX + "next"), PAUSED.getString(), "00h 00m"},
+                {tr(COLUMN_PREFIX + "status"), STATUS_OK.getString(), STATUS_INSUFF.getString(), STATUS_TARGET.getString(),
+                        STATUS_NO_DEPOSIT.getString(), STATUS_CURRENCY.getString()}};
+        int[] widths = new int[5];
+        int sum = 0;
+        for (int i = 0; i < texts.length; i++) {
+            for (String text : texts[i])
+                widths[i + 1] = Math.max(widths[i + 1], (int) Math.ceil(measure.getTextWidth(text) * ROW_FONT_SCALE) + 8);
+            sum += widths[i + 1];
+        }
+        int max = rest * 2 / 3;
+        // too narrow: the status (ellipsized in the rows) gives up room first, down to its header
+        int statusMin = (int) Math.ceil(measure.getTextWidth(tr(COLUMN_PREFIX + "status")) * ROW_FONT_SCALE) + 8;
+        int cut = Math.max(0, Math.min(sum - max, widths[4] - statusMin));
+        widths[4] -= cut;
+        sum -= cut;
+        widths[0] = rest;
+        for (int i = 1; i < widths.length; i++) {
+            if (sum > max) widths[i] = widths[i] * max / sum;
+            widths[0] -= widths[i];
+        }
+        return widths;
+    }
+
+    private static String tr(String key) {
+        return Component.translatable(key).getString();
+    }
+
     @Override
     protected void layoutChanged() {
         int width = getWidth();
         int height = getHeight();
         int editW = getTextWidth(EDIT.getString()) + spacing * 2;
-        // BUG 3 fix (v2.1.0) — ALWAYS reserve the Pay-Missed button slot (even when
-        // the button is absent) so column widths don't reshuffle when a schedule
-        // starts failing. Slot is left empty when missedCount == 0.
-        int missedW = getTextWidth(PAY_MISSED.getString()) + spacing * 2;
+        int missedW = missedSlot ? getTextWidth(PAY_MISSED.getString()) + spacing * 2 : 0;
         int iconW = 20;
-        int rest = Math.max(0, width - editW - missedW - iconW);
-        // BUG 3 rebalance — Target 35 / Amount 12 / Interval 12 / Next 15 / Status 26.
-        int targetW = rest * 35 / 100;
-        int amountW = rest * 12 / 100;
-        int intervalW = rest * 12 / 100;
-        int nextW = rest * 15 / 100;
-        int statusW = rest - targetW - amountW - intervalW - nextW;
+        int[] columns = columnWidths(this, Math.max(0, width - editW - missedW - iconW));
         currencyIcon.setBounds(2, (height - 16) / 2, 16, 16);
         int x = iconW;
-        nameLabel.setBounds(x, 0, targetW, height); x += targetW;
-        amountLabel.setBounds(x, 0, amountW, height); x += amountW;
-        intervalLabel.setBounds(x, 0, intervalW, height); x += intervalW;
-        nextRunLabel.setBounds(x, 0, nextW, height); x += nextW;
-        statusLabel.setBounds(x, 0, statusW, height); x += statusW;
+        Label[] labels = {nameLabel, amountLabel, intervalLabel, nextRunLabel, statusLabel};
+        for (int i = 0; i < labels.length; i++) {
+            labels[i].setBounds(x, 0, columns[i], height);
+            x += columns[i];
+        }
         if (schedule.getMissedCount() > 0) payMissedButton.setBounds(x, 0, missedW, height);
         editButton.setBounds(x + missedW, 0, editW, height);
     }

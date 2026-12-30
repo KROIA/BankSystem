@@ -75,7 +75,7 @@ public class PayMissedPopupScreen extends BankSystemGuiScreen {
 
         titleLabel = new Label(TITLE.getString());
         // BUG 1 fix (v2.1.0) — fixed-point applies to all currencies.
-        String total = MoneyFormat.format(schedule.getMissedAmount()) + (money ? "" : "x");
+        String total = PayoutRowWidget.amountText(schedule.getCurrencyItem(), schedule.getMissedAmount()) + (money ? "" : "x");
         summaryLabel = new Label(Component.translatable(MISSED_KEY,
                 String.valueOf(schedule.getMissedCount()), total).getString());
 
@@ -125,7 +125,7 @@ public class PayMissedPopupScreen extends BankSystemGuiScreen {
                     switch (out.resultCode()) {
                         case AsyncCompanyManager.CODE_OK -> {
                             statusLabel.setText(Component.translatable(RESULT_OK_KEY,
-                                    MoneyFormat.format(amount)).getString());
+                                    PayoutRowWidget.amountText(schedule.getCurrencyItem(), amount)).getString());
                             statusLabel.setTextColor(COLOR_OK);
                             if (onDirty != null) onDirty.run();
                             switchScreen(parent);

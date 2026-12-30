@@ -74,7 +74,9 @@ public class MoneyElement extends BankSystemGuiElement {
     @Override
     protected void layoutChanged() {
         itemView.setBounds(0, 0, this.getHeight(), this.getHeight());
-        amountTextBox.setBounds(itemView.getWidth(), 0, this.getWidth()/2 - itemView.getWidth(), this.getHeight());
+        // half each, unless the amount buttons need more than that
+        int textBoxRight = Math.min(this.getWidth()/2, this.getWidth() - addAmountButtonGroup.preferredWidth());
+        amountTextBox.setBounds(itemView.getWidth(), 0, textBoxRight - itemView.getWidth(), this.getHeight());
         addAmountButtonGroup.setBounds(amountTextBox.getRight(), amountTextBox.getTop(), this.getWidth() - amountTextBox.getRight(), this.getHeight());
     }
 

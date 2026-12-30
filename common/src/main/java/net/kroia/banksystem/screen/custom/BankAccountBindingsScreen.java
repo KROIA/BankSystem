@@ -1,6 +1,7 @@
 package net.kroia.banksystem.screen.custom;
 
 import net.kroia.banksystem.BankSystemMod;
+import net.kroia.banksystem.screen.uiElements.BankAccountManagementItem;
 import net.kroia.banksystem.api.bank.BankStatus;
 import net.kroia.banksystem.api.currency.ExternalAccountRef;
 import net.kroia.banksystem.banking.BankPermission;
@@ -166,7 +167,6 @@ public class BankAccountBindingsScreen extends BankSystemGuiScreen {
         emptyLabel = new Label(Component.translatable("gui." + BankSystemMod.MOD_ID + ".loading").getString());
         emptyLabel.setId("bindings_note");
         emptyLabel.setAlignment(GuiElement.Alignment.CENTER);
-        emptyLabel.setTextColor(GuiColors.DISABLED_TEXT);
         addElement(emptyLabel);
     }
 
@@ -369,7 +369,7 @@ public class BankAccountBindingsScreen extends BankSystemGuiScreen {
                 .replace("{item}", net.kroia.banksystem.util.ItemDisplayName.of(row.itemId))
                 .replace("{provider}", provider.displayName())
                 .replace("{account}", ref.label().isEmpty() ? ref.accountKey() : ref.label())
-                .replace("{balance}", row.bank.getFormattedBalance());
+                .replace("{balance}", BankAccountManagementItem.formatAmount(row.itemId, row.bank.balance()));
         switchScreen(new QuestionScreen(this, title, body, Component.translatable(PREFIX + "bind_action").getString(),
                 () -> BindExternalAccountRequest.sendRequest(row.accountNumber(), row.itemId, ref)
                         .thenAccept(status -> runLater(() -> {
@@ -500,7 +500,7 @@ public class BankAccountBindingsScreen extends BankSystemGuiScreen {
             nameLabel.setAlignment(Alignment.LEFT);
             addChild(nameLabel);
 
-            balanceLabel = new Label(bank.getFormattedBalance());
+            balanceLabel = new Label(BankAccountManagementItem.formatAmount(itemId, bank.balance()));
             balanceLabel.setAlignment(Alignment.LEFT);
             balanceLabel.setTextFontScale(0.8f);
             addChild(balanceLabel);

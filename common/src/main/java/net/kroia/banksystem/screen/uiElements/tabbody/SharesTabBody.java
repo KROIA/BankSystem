@@ -147,8 +147,9 @@ public class SharesTabBody extends TabBody {
         int btnW = Math.min(200, w - 2 * PADDING);
         editLayersButton.setBounds(PADDING, y, btnW, ROW_HEIGHT);
         y += ROW_HEIGHT + SECTION_SPACING;
-        stamperHeader.setBounds(PADDING, y, w - 2 * PADDING - 60, ROW_HEIGHT);
-        refreshButton.setBounds(w - PADDING - 55, y, 55, ROW_HEIGHT);
+        int refreshW = refreshButton.getTextWidth(refreshButton.getText()) + 12;
+        stamperHeader.setBounds(PADDING, y, w - 2 * PADDING - refreshW - ROW_SPACING, ROW_HEIGHT);
+        refreshButton.setBounds(w - PADDING - refreshW, y, refreshW, ROW_HEIGHT);
         y += ROW_HEIGHT + ROW_SPACING;
         int listHeight = Math.max(ROW_HEIGHT, h - y - PADDING);
         stamperList.setBounds(PADDING, y, w - 2 * PADDING, listHeight);

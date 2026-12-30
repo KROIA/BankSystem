@@ -305,7 +305,7 @@ public class CardSettingsElement extends GuiElement {
             name.setEllipsisEnabled(true);
             amountBox.setId("card_limit_" + limitRows.size());
             amountBox.setMatchRegex(TextBox.createRegex_onlyNumerical(true, false, 12, 2));
-            amountBox.setText(MoneyFormat.plain(raw));
+            amountBox.setText(BankAccountManagementItem.formatAmount(item, raw).replace("'", "")); // parseToRaw reads it back
             amountBox.setHoverTooltipSupplier(() -> t("limit_tooltip"));
             remove = new Button("X", () -> {
                 limitRows.remove(this);
@@ -368,15 +368,34 @@ public class CardSettingsElement extends GuiElement {
         nameBox.setBounds(fx, y, Math.min(rw - fx, 220), rowH);
         y += rowH + sp;
         tintLabel.setBounds(0, y, labelW, rowH);
-        int sz = 14;
+        int sz = 14, perLine = swatches.length;
+        if (fx + swatches.length * (sz + 2) > rw) { // two lines of small ones in the same row height
+            sz = 8;
+            perLine = Math.max(1, (rw - fx + 2) / (sz + 2));
+        }
         for (int i = 0; i < swatches.length; i++)
-            swatches[i].setBounds(fx + i * (sz + 2), y + 3, sz, sz);
+            swatches[i].setBounds(fx + i % perLine * (sz + 2), y + (sz == 14 ? 3 : 1) + i / perLine * (sz + 2), sz, sz);
         y += rowH + sp;
         periodLabel.setBounds(0, y, labelW, rowH);
+        // narrow: first tighter buttons, then their own line(s) under the label
+        int textW = 0;
+        for (Button b : periodButtons) textW += getTextWidth(b.getText());
+        int n = periodButtons.length;
+        boolean wide = fx + textW + n * 12 + (n - 1) * sp <= rw;
+        int pad = wide ? 12 : 4, gap = wide ? sp : 2;
         int px = fx;
+        if (fx + textW + n * pad + (n - 1) * gap > rw) {
+            px = 0;
+            y += rowH + gap;
+        }
         for (Button b : periodButtons) {
-            b.setBounds(px, y, bw(b), rowH);
-            px = b.getRight() + sp;
+            int w = getTextWidth(b.getText()) + pad;
+            if (px > 0 && px + w > rw) {
+                px = 0;
+                y += rowH + gap;
+            }
+            b.setBounds(px, y, w, rowH);
+            px = b.getRight() + gap;
         }
         y += rowH + sp;
         usersLabel.setBounds(0, y, rw, Label.DEFAULT_HEIGHT);
@@ -388,6 +407,10 @@ public class CardSettingsElement extends GuiElement {
         limitsLabel.setBounds(0, y + 4, limW, Label.DEFAULT_HEIGHT);
         addItemButton.setBounds(limW + 4, y, bw(addItemButton) + 10, rowH);
         int obx = addItemButton.getRight() + sp * 2;
+        if (obx + onlyListedBox.getTextWidth(onlyListedBox.getText()) + 24 > rw) {
+            obx = 0;
+            y += rowH + sp;
+        }
         onlyListedBox.setBounds(obx, y, Math.max(0, rw - obx), rowH);
         y += rowH + sp;
         limitList.setBounds(0, y, rw, Math.max(0, getHeight() - y));

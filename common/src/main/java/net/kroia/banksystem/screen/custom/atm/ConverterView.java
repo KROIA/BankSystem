@@ -166,6 +166,15 @@ public class ConverterView extends BankSystemGuiElement {
     @Override
     protected void render() { }
 
+    /** Half of {@code width}, or what a longer text needs as far as the other button can spare it. */
+    private int leftWidth(Button left, Button right, int width) {
+        int half = width / 2;
+        int l = getTextWidth(left.getText()) + 6, r = getTextWidth(right.getText()) + 6;
+        if (l > half) return Math.max(half, Math.min(l, width - r));
+        if (r > width - half) return Math.min(half, Math.max(l, width - r));
+        return half;
+    }
+
     @Override
     protected void layoutChanged() {
         int width = getWidth();
@@ -184,12 +193,13 @@ public class ConverterView extends BankSystemGuiElement {
         int bottomBlockHeight = buttonRowHeight * 2 + buttonSpacing;
         int bottomBlockTop = rootElement.getHeight() - innerPadding - bottomBlockHeight;
 
-        int buttonWidth = (innerWidth - buttonSpacing) / 2;
-        depositMoneyButton.setBounds(innerPadding, bottomBlockTop, buttonWidth, buttonRowHeight);
-        withdrawButton.setBounds(depositMoneyButton.getRight() + buttonSpacing, bottomBlockTop, innerWidth - buttonWidth - buttonSpacing, buttonRowHeight);
+        int firstWidth = leftWidth(depositMoneyButton, withdrawButton, innerWidth - buttonSpacing);
+        depositMoneyButton.setBounds(innerPadding, bottomBlockTop, firstWidth, buttonRowHeight);
+        withdrawButton.setBounds(depositMoneyButton.getRight() + buttonSpacing, bottomBlockTop, innerWidth - firstWidth - buttonSpacing, buttonRowHeight);
         int secondRowTop = depositMoneyButton.getBottom() + buttonSpacing;
-        dropRemainderButton.setBounds(innerPadding, secondRowTop, buttonWidth, buttonRowHeight);
-        depositToBankButton.setBounds(dropRemainderButton.getRight() + buttonSpacing, secondRowTop, innerWidth - buttonWidth - buttonSpacing, buttonRowHeight);
+        int secondWidth = leftWidth(dropRemainderButton, depositToBankButton, innerWidth - buttonSpacing);
+        dropRemainderButton.setBounds(innerPadding, secondRowTop, secondWidth, buttonRowHeight);
+        depositToBankButton.setBounds(dropRemainderButton.getRight() + buttonSpacing, secondRowTop, innerWidth - secondWidth - buttonSpacing, buttonRowHeight);
 
         moneyListView.setBounds(innerPadding, balanceView.getBottom() + innerPadding,
                 innerWidth, bottomBlockTop - balanceView.getBottom() - innerPadding * 2);

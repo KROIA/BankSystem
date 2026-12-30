@@ -53,16 +53,24 @@ class BalanceView extends BankSystemGuiElement {
     @Override
     protected void layoutChanged() {
         coinItemView.setBounds(0, 0, this.getHeight(), this.getHeight());
-        balanceLabel.setBounds(coinItemView.getWidth(), 0, (this.getWidth() - coinItemView.getWidth()) / 2, this.getHeight());
-        sumLabel.setBounds(balanceLabel.getRight(), 0, balanceLabel.getWidth(), this.getHeight());
+        int x = coinItemView.getWidth(), w = this.getWidth() - x;
+        if (Math.max(getTextWidth(balanceLabel.getText()), getTextWidth(sumLabel.getText())) + 2 <= w / 2) {
+            balanceLabel.setBounds(x, 0, w / 2, this.getHeight());
+            sumLabel.setBounds(balanceLabel.getRight(), 0, w / 2, this.getHeight());
+        } else { // no room side by side: one line each
+            balanceLabel.setBounds(x, 0, w, this.getHeight() / 2);
+            sumLabel.setBounds(x, this.getHeight() / 2, w, this.getHeight() / 2);
+        }
     }
 
     void updateBalance(long amount) {
         balanceLabel.setText(text(availableKey, amount));
+        layoutChangedInternal();
     }
 
     void updateSum(long amount) {
         sumLabel.setText(text(sumKey, amount));
+        layoutChangedInternal();
     }
 
     void enableWarning(boolean enabled) {

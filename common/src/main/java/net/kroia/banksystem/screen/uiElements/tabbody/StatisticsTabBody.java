@@ -2,9 +2,11 @@ package net.kroia.banksystem.screen.uiElements.tabbody;
 
 import net.kroia.banksystem.BankSystemMod;
 import net.kroia.banksystem.BankSystemModSettings;
+import net.kroia.banksystem.banking.bank.ServerBank;
 import net.kroia.banksystem.banking.company.AsyncCompanyManager;
 import net.kroia.banksystem.banking.company.PayoutSchedule;
 import net.kroia.banksystem.screen.custom.CompanyManagementScreen;
+import net.kroia.banksystem.screen.uiElements.PayoutRowWidget;
 import net.kroia.banksystem.util.ItemID;
 import net.kroia.banksystem.util.ItemIDManager;
 import net.kroia.banksystem.util.TimeFormat;
@@ -239,7 +241,7 @@ public class StatisticsTabBody extends TabBody {
                 rows.add(new String[]{
                         // Task #104: non-admin members get shareholders without account names.
                         h.accountName() == null || h.accountName().isEmpty() ? NO_VALUE : h.accountName(),
-                        fmtVal(h.shares()),
+                        ServerBank.getFormattedAmountStatic(h.shares()), // whole shares without ".00"
                         String.format("%.1f%%", h.pct() * 100f)
                 });
             }
@@ -271,7 +273,7 @@ public class StatisticsTabBody extends TabBody {
                             ? s.targetAccountName() : "#" + s.targetAccountNr();
                     colors[i] = 0xFFFFFFFF;
                 }
-                String amountStr = fmtVal(s.amount());
+                String amountStr = PayoutRowWidget.amountText(s.currencyItem(), s.amount());
                 ItemStack currencyIcon = resolveCurrencyStack(s.currencyItem());
                 if (s.currencyItem() == companyCurrency) {
                     currencyTotal += s.amount();
@@ -282,7 +284,7 @@ public class StatisticsTabBody extends TabBody {
                 rows.add(new String[]{target, amountStr + " / " + intervalStr});
                 rowIcons.add(new ItemStack[]{null, currencyIcon});
             }
-            rows.add(new String[]{"§l" + Component.translatable(PREFIX + "stats_total").getString(), "§l" + fmtVal(currencyTotal)});
+            rows.add(new String[]{"§l" + Component.translatable(PREFIX + "stats_total").getString(), "§l" + PayoutRowWidget.amountText(companyCurrency, currencyTotal)});
             rowIcons.add(new ItemStack[]{null, resolveCurrencyStack(companyCurrency)});
             colors[schedules.size()] = 0xFFFFFFFF;
             payoutsTable.setData(rows, colors, rowIcons.toArray(new ItemStack[0][]));
@@ -331,11 +333,21 @@ public class StatisticsTabBody extends TabBody {
             tfButtons[i].setBounds(PADDING + i * (tfW + ROW_SPACING), y, tfW, ROW_HEIGHT);
         y += ROW_HEIGHT + SECTION_SPACING;
 
-        int cardW = (w - 2 * PADDING - 3 * ROW_SPACING) / 4;
-        balanceLabel.setBounds(PADDING, y, cardW, ROW_HEIGHT);
-        netCashflowLabel.setBounds(PADDING + cardW + ROW_SPACING, y, cardW, ROW_HEIGHT);
-        insolvencyLabel.setBounds(PADDING + 2 * (cardW + ROW_SPACING), y, cardW, ROW_HEIGHT);
-        missedPayoutsLabel.setBounds(PADDING + 3 * (cardW + ROW_SPACING), y, cardW, ROW_HEIGHT);
+        // one row, each as wide as its text plus a share of the rest; two rows of two if that does not fit
+        Label[] cards = {balanceLabel, netCashflowLabel, insolvencyLabel, missedPayoutsLabel};
+        int free = w - 2 * PADDING - 3 * ROW_SPACING;
+        for (Label card : cards) free -= card.getTextWidth(card.getText()) + 4;
+        int cardX = PADDING;
+        for (int i = 0; i < cards.length; i++) {
+            if (free < 0 && i == 2) {
+                cardX = PADDING;
+                y += ROW_HEIGHT;
+            }
+            int cardW = free < 0 ? (w - 2 * PADDING - ROW_SPACING) / 2
+                    : cards[i].getTextWidth(cards[i].getText()) + 4 + free / 4;
+            cards[i].setBounds(cardX, y, cardW, ROW_HEIGHT);
+            cardX += cardW + ROW_SPACING;
+        }
         y += ROW_HEIGHT + ROW_SPACING;
 
         loadingLabel.setBounds(PADDING, y, w - 2 * PADDING, ROW_HEIGHT);
@@ -545,6 +557,9 @@ public class StatisticsTabBody extends TabBody {
                     }
                     cells[i] = new Label(values[i] != null ? values[i] : "");
                     cells[i].setTextFontScale(0.75f);
+                    Label cell = cells[i];
+                    cell.setEllipsisEnabled(true);
+                    cell.setHoverTooltipSupplier(() -> cell.getDisplayedText().equals(cell.getText()) ? null : cell.getText());
                     cells[i].setTextColor(textColor);
                     if (aligns != null && i < aligns.length && aligns[i] != null)
                         cells[i].setAlignment(aligns[i]);

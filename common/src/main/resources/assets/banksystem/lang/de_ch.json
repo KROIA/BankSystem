@@ -225,7 +225,6 @@
   "gui.banksystem.payout_edit_screen.status_insufficient_funds": "Nid gnueg Geld",
   "gui.banksystem.payout_edit_screen.status_target_missing": "Empfänger fählt",
   "gui.banksystem.payout_row_widget.edit": "Bearbeite",
-  "gui.banksystem.payout_row_widget.next_run": "Nächschti: %s",
   "gui.banksystem.payout_row_widget.paused": "Pausiert",
   "gui.banksystem.bank_account_bindings_screen.title": "Währigs-Verchnüpfige - {account}",
   "gui.banksystem.bank_account_bindings_screen.not_bound": "Nöd verchnüpft",

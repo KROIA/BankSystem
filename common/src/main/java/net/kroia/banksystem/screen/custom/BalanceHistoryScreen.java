@@ -21,6 +21,7 @@ import net.kroia.modutilities.gui.GuiColors;
 import net.kroia.modutilities.gui.elements.Button;
 import net.kroia.modutilities.gui.elements.CloseButton;
 import net.kroia.modutilities.gui.elements.ItemView;
+import net.kroia.banksystem.screen.uiElements.WrappedLabel;
 import net.kroia.modutilities.gui.elements.Label;
 import net.kroia.modutilities.gui.elements.TextBox;
 import net.kroia.modutilities.gui.elements.VerticalListView;
@@ -80,7 +81,7 @@ public class BalanceHistoryScreen extends BankSystemGuiScreen {
     private final CloseButton closeButton;
     /** Over the chart while there is nothing to draw: loading, no history or no answer. */
     private final Label chartMessage;
-    private final Label hintLabel;
+    private final WrappedLabel hintLabel;
 
     /** The full user custom data tag, fetched on open and updated on each toggle. */
     private CompoundTag userCustomData;
@@ -160,7 +161,7 @@ public class BalanceHistoryScreen extends BankSystemGuiScreen {
         chartMessage.setAlignment(GuiElement.Alignment.CENTER);
         chartMessage.setOverlay(true);
         addElement(chartMessage);
-        hintLabel = new Label(HINT_TEXT.getString());
+        hintLabel = new WrappedLabel(HINT_TEXT.getString());
         addElement(hintLabel);
         closeButton = new CloseButton(this::onClose);
         addElement(closeButton);
@@ -217,6 +218,7 @@ public class BalanceHistoryScreen extends BankSystemGuiScreen {
 
         closeButton.setBounds(getWidth() - p - 20, p, 20, 20);
         titleLabel.setBounds(p, p, closeButton.getLeft() - 2 * p, titleHeight);
+        hintHeight = Math.max(hintHeight, hintLabel.heightFor(toggleX - 2 * p));
         chart.setBounds(p, toggleTop, toggleX - 2 * p, getHeight() - toggleTop - hintHeight - p);
         chartMessage.setBounds(p, toggleTop + chart.getHeight() / 2 - 8, chart.getWidth(), 16);
         hintLabel.setBounds(p, chart.getBottom(), chart.getWidth(), hintHeight);
@@ -710,6 +712,8 @@ public class BalanceHistoryScreen extends BankSystemGuiScreen {
         int wealthHover = ColorUtilities.setBrightness(wealthColor, 1.4f);
         int wealthInactive = ColorUtilities.getRGB(60, 60, 60);
         Button wealthToggle = new Button(wealthName);
+        wealthToggle.setEllipsisEnabled(true);
+        wealthToggle.setHoverTooltipSupplier(() -> wealthName);
         wealthToggle.setBackgroundColor(wealthSeries.visible ? wealthActive : wealthInactive);
         wealthToggle.setHoverColor(wealthHover);
         wealthToggle.setOnFallingEdge(() -> {
