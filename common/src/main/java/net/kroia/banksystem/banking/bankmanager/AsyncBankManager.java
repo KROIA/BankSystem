@@ -458,6 +458,9 @@ public class AsyncBankManager implements IAsyncBankManager {
                             yield OutputData.of(input.function, false);
                         }
                     }
+                    if(playerSender != null && !net.kroia.banksystem.integration.stockmarket.StockMarketBridge.isAccountDataReadable()) // BS-382: refused below
+                        net.kroia.banksystem.networking.multi_server.ClientConsoleMessagePacket.sendRefusalFromMaster(playerSender,
+                                net.kroia.banksystem.util.BankSystemTextMessages.getDeleteStockMarketUnreadMessage(bankAccountNr));
                     yield OutputData.of(input.function, net.kroia.banksystem.banking.ledger.TransactionLedger.withActor(ledgerActor(playerSender),
                             () -> bankManager.deleteBankAccount(bankAccountNr)));
                 }
