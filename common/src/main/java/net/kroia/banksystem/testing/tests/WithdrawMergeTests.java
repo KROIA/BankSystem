@@ -88,6 +88,10 @@ public class WithdrawMergeTests extends TestSuite {
         addTest("terminal_withdraw_unknown_keeps_items_and_lock", this::testTerminalWithdrawUnknownParks); // BS-267
         addTest("craft_deposit_unknown_parks", this::testCraftDepositUnknownParks); // BS-267
         addTest("craft_unlock_frees_only_own_lock", this::testCraftUnlockOwnLockOnly); // BS-267
+        addTest("terminal_withdraw_into_removed_terminal_unlocks", this::testRemovedTerminalUnlocks); // BS-392
+        addTest("upload_deposit_unknown_parks", this::testUploadDepositUnknownParks); // BS-392
+        addTest("craft_fallback_drops_at_terminal_when_player_gone", this::testCraftFallbackPlayerGone); // BS-392
+        addTest("converter_withdraw_full_creative_inventory_refunds", this::testConverterFullInventory); // BS-392
     }
 
     @Override
@@ -738,5 +742,167 @@ public class WithdrawMergeTests extends TestSuite {
         r = assertEquals("only UNKNOWN parks", 10L, parked[0]);
         if (!r.passed()) return r;
         return assertEquals("only SUCCESS credits", 10L, credited[0]);
+    }
+
+    /** BS-392: the terminal is removed while the lock is on its way: the lock is released, nothing is put into it. */
+    private TestResult testRemovedTerminalUnlocks() {
+        ItemID paperId = ItemIDManager.getItemID(new ItemStack(Items.PAPER));
+        if (!paperId.isValid())
+            return fail("Plain paper is not registered — default ItemIDs missing on this server?");
+        if (BankSystemModBackend.getInstances_forTesting().SERVER_BANK_MANAGER == null)
+            return skip("no bank manager on this side");
+        BankTerminalBlockEntity terminal = new BankTerminalBlockEntity(
+                BlockPos.ZERO, BankSystemBlocks.BANK_TERMINAL_BLOCK.get().defaultBlockState());
+        UUID player = UUID.randomUUID();
+        BankTerminalBlockEntity.TerminalInventory inventory = terminal.getInventory(player);
+        final int accountNr = Integer.MAX_VALUE - 392; // never a real account
+        long ratio = BankAccountBindings.getRawUnitsPerItem(accountNr, paperId);
+        List<Long> unlocked = new ArrayList<>();
+        boolean[] debited = {false};
+        terminal.setRemoved();
+        Exception failure = sendToTerminal(terminal, player, accountNr, failingWithdrawBank(() -> debited[0] = true, unlocked), paperId, FILL);
+        if (failure != null)
+            return fail("sendToBlock threw " + failure);
+        if (debited[0])
+            return fail("the account was debited for a removed terminal");
+        TestResult r = assertEquals("nothing put into the removed terminal", 0L, inventory.getItemCount_direct(paperId));
+        if (!r.passed()) return r;
+        return assertEquals("the whole lock released", List.of(FILL * ratio), unlocked);
+    }
+
+    /** BS-392: an upload block's deposit with unknown outcome is parked for the admin like a terminal deposit. */
+    private TestResult testUploadDepositUnknownParks() {
+        ItemID paperId = ItemIDManager.getItemID(new ItemStack(Items.PAPER));
+        if (!paperId.isValid())
+            return fail("Plain paper is not registered — default ItemIDs missing on this server?");
+        final int accountNr = Integer.MAX_VALUE - 393; // never a real account
+        long since = System.currentTimeMillis();
+        IAsyncBank bank = (IAsyncBank) Proxy.newProxyInstance(IAsyncBank.class.getClassLoader(), new Class<?>[]{IAsyncBank.class},
+                (proxy, m, args) -> switch (m.getName()) {
+                    case "depositRealAsync" -> unknownOutcome();
+                    case "getItemIDAsync" -> paperId;
+                    case "toString" -> "UnknownDepositBank";
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "equals" -> proxy == args[0];
+                    default -> throw new UnsupportedOperationException(m.getName());
+                });
+        IAsyncBankAccount account = (IAsyncBankAccount) Proxy.newProxyInstance(IAsyncBankAccount.class.getClassLoader(),
+                new Class<?>[]{IAsyncBankAccount.class}, (proxy, m, args) -> switch (m.getName()) {
+                    case "getOrCreateBankAsync" -> CompletableFuture.completedFuture(bank);
+                    case "toString" -> "FakeAccount";
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "equals" -> proxy == args[0];
+                    default -> throw new UnsupportedOperationException(m.getName());
+                });
+        net.minecraft.world.level.block.entity.BlockEntity block = new BankDownloadBlockEntity(BlockPos.ZERO,
+                BankSystemBlocks.BANK_DOWNLOAD_BLOCK.get().defaultBlockState()); // only its position is used
+        net.kroia.banksystem.util.BankBlockTransfer.DepositSite site = new net.kroia.banksystem.util.BankBlockTransfer.DepositSite() {
+            @Override public net.minecraft.world.level.block.entity.BlockEntity blockEntity() { return block; }
+            @Override public UUID owner() { return null; }
+            @Override public int accountNumber() { return accountNr; }
+            @Override public String noteName() { return "upload block"; }
+            @Override public String journalName() { return "upload_block"; }
+            @Override public String logTag() { return "test"; }
+            @Override public void changed() {}
+            @Override public void unbankable(int slot, ItemStack stack) {}
+            @Override public void failedNoBank(int slot, ItemStack stack) {}
+            @Override public void restore(int slot, ItemStack stack, TransferJournal.Ref journal, BankStatus status) {}
+        };
+        SimpleContainer inventory = new SimpleContainer(new ItemStack(Items.PAPER, FILL));
+        var done = net.kroia.banksystem.util.BankBlockTransfer.depositSlot(site, account, inventory, 0);
+        if (!pumpUntil(done::isDone, 5_000)) return fail("deposit not finished");
+        TestResult r = assertTrue("the stack is not handed back", inventory.getItem(0).isEmpty());
+        if (!r.passed()) return r;
+        return assertParked(accountNr, since, "upload block");
+    }
+
+    /** BS-392: a refused "deposit output to bank" after the player left: the output is dropped at the terminal. */
+    private TestResult testCraftFallbackPlayerGone() {
+        net.minecraft.server.MinecraftServer server = getServer();
+        if (server == null)
+            return skip("no server");
+        IAsyncBank bank = (IAsyncBank) Proxy.newProxyInstance(IAsyncBank.class.getClassLoader(), new Class<?>[]{IAsyncBank.class},
+                (proxy, m, args) -> switch (m.getName()) {
+                    case "depositAsync" -> CompletableFuture.completedFuture(BankStatus.FAILED_NOT_ENOUGH_FUNDS);
+                    case "getItemIDAsync" -> ItemIDManager.getItemID(new ItemStack(Items.PAPER));
+                    case "toString" -> "RefusingBank";
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "equals" -> proxy == args[0];
+                    default -> throw new UnsupportedOperationException(m.getName());
+                });
+        IAsyncBankAccount account = (IAsyncBankAccount) Proxy.newProxyInstance(IAsyncBankAccount.class.getClassLoader(),
+                new Class<?>[]{IAsyncBankAccount.class}, (proxy, m, args) -> switch (m.getName()) {
+                    case "getOrCreateBankAsync" -> CompletableFuture.completedFuture(bank);
+                    case "toString" -> "FakeAccount";
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "equals" -> proxy == args[0];
+                    default -> throw new UnsupportedOperationException(m.getName());
+                });
+        net.minecraft.server.level.ServerPlayer player = new net.minecraft.server.level.ServerPlayer(server, server.overworld(),
+                new com.mojang.authlib.GameProfile(UUID.randomUUID(), "bs392craft"),
+                net.minecraft.server.level.ClientInformation.createDefault());
+        net.minecraft.server.level.ServerLevel level = server.overworld();
+        BlockPos pos = new BlockPos(40_208, 100, 40_208);
+        BankTerminalBlockEntity terminal = new BankTerminalBlockEntity(pos, BankSystemBlocks.BANK_TERMINAL_BLOCK.get().defaultBlockState());
+        terminal.setLevel(level);
+        net.minecraft.world.phys.AABB box = new net.minecraft.world.phys.AABB(pos).inflate(3);
+        java.util.function.Supplier<List<net.minecraft.world.entity.item.ItemEntity>> dropped = () ->
+                level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, box, e -> e.getItem().is(Items.PAPER));
+        level.setChunkForced(pos.getX() >> 4, pos.getZ() >> 4, true);
+        try {
+            level.getChunk(pos.getX() >> 4, pos.getZ() >> 4);
+            BankTerminalContainerMenu menu = new BankTerminalContainerMenu(9_392, player.getInventory(), terminal);
+            java.lang.reflect.Field accountField = BankTerminalContainerMenu.class.getDeclaredField("craftingAccount");
+            accountField.setAccessible(true);
+            accountField.set(menu, account);
+            player.setRemoved(net.minecraft.world.entity.Entity.RemovalReason.DISCARDED);
+            Method deposit = BankTerminalContainerMenu.class.getDeclaredMethod("depositCraftedOutput", ItemStack.class);
+            deposit.setAccessible(true);
+            deposit.invoke(menu, new ItemStack(Items.PAPER, FILL));
+            if (!pumpUntil(() -> !dropped.get().isEmpty(), 5_000)) return fail("the output was not dropped at the terminal");
+            TestResult r = assertEquals("nothing into the gone player's inventory", 0, player.getInventory().countItem(Items.PAPER));
+            if (!r.passed()) return r;
+            return assertEquals("dropped count", FILL, dropped.get().stream().mapToInt(e -> e.getItem().getCount()).sum());
+        } catch (Exception e) {
+            return fail("depositCraftedOutput failed: " + e);
+        } finally {
+            dropped.get().forEach(net.minecraft.world.entity.Entity::discard);
+            level.setChunkForced(pos.getX() >> 4, pos.getZ() >> 4, false);
+        }
+    }
+
+    /**
+     * BS-392: the converter's notes do not fit into a full creative inventory: nothing is dropped, the value goes back
+     * into the converter cache. Uses the first online player; its inventory, game mode and cache are restored.
+     */
+    private TestResult testConverterFullInventory() {
+        if (getServer() == null || getServer().getPlayerList().getPlayers().isEmpty()) return skip("no online player");
+        net.minecraft.server.level.ServerPlayer player = getServer().getPlayerList().getPlayers().get(0);
+        UUID uuid = player.getUUID();
+        ItemID money = net.kroia.banksystem.minecraft.item.custom.money.MoneyItem.getItemID();
+        long worth = ((net.kroia.banksystem.minecraft.item.custom.money.MoneyItem) money.getStack().getItem()).worth();
+        var cache = net.kroia.banksystem.banking.converter.ConverterCacheManager.get();
+        var inventory = player.getInventory();
+        List<ItemStack> saved = new ArrayList<>();
+        for (int i = 0; i < inventory.getContainerSize(); i++) saved.add(inventory.getItem(i).copy());
+        net.minecraft.world.level.GameType mode = player.gameMode.getGameModeForPlayer();
+        long before = cache.getCache(uuid);
+        try {
+            player.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
+            for (int i = 0; i < inventory.getContainerSize(); i++) inventory.setItem(i, new ItemStack(Items.STONE, 64));
+            cache.deposit(uuid, 3 * worth);
+            var packet = new net.kroia.banksystem.networking.entity.ConverterWithdrawPacket(new HashMap<>(Map.of(money, 3L)));
+            Method handle = packet.getClass().getDeclaredMethod("handleOnServer", net.minecraft.server.level.ServerPlayer.class);
+            handle.setAccessible(true);
+            handle.invoke(packet, player);
+            return assertEquals("value back in the cache", before + 3 * worth, cache.getCache(uuid));
+        } catch (Exception e) {
+            return fail("converter withdraw failed: " + e);
+        } finally {
+            long extra = cache.getCache(uuid) - before;
+            if (extra > 0) cache.withdraw(uuid, extra);
+            for (int i = 0; i < inventory.getContainerSize(); i++) inventory.setItem(i, saved.get(i));
+            player.setGameMode(mode);
+        }
     }
 }

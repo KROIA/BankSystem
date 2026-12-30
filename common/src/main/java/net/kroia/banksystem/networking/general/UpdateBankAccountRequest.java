@@ -7,7 +7,6 @@ import net.kroia.banksystem.banking.ledger.TransactionLedger;
 import net.kroia.banksystem.networking.multi_server.ClientConsoleMessagePacket;
 import net.kroia.banksystem.util.BankSystemTextMessages;
 import java.util.ArrayList;
-import net.kroia.banksystem.util.ItemStackNbt;
 import net.kroia.banksystem.BankSystemModSettings;
 import net.kroia.banksystem.api.bank.BankStatus;
 import net.kroia.banksystem.api.bank.ISyncServerBank;
@@ -26,23 +25,20 @@ import net.kroia.banksystem.banking.binding.BankAccountBindings;
 import net.kroia.banksystem.banking.clientdata.BankAccountData;
 import net.kroia.banksystem.util.BankSystemGenericRequest;
 import net.kroia.banksystem.util.ItemID;
+import net.kroia.banksystem.util.ItemIDManager;
 import net.kroia.modutilities.ServerPlayerUtilities;
 import net.kroia.modutilities.networking.ExtraCodecUtils;
 import net.minecraft.core.UUIDUtil;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
@@ -56,7 +52,7 @@ public class UpdateBankAccountRequest extends BankSystemGenericRequest<UpdateBan
 
     public record InputData(int accountNumber,
                             String accountName,
-                            @Nullable ItemStack accountIcon,
+                            @Nullable ItemID accountIcon, // an existing item number; null = unchanged
                             List<BankData> bankData,
                             Map<UUID, Integer> setUsers,
                             int setFrozen) // Task #117: -1 = unchanged, 0 = unfreeze, 1 = freeze (admins only)
@@ -92,50 +88,10 @@ public class UpdateBankAccountRequest extends BankSystemGenericRequest<UpdateBan
             );
         }
 
-        /**
-         * NBT-based codec for {@link #accountIcon} — see the class-level Javadoc on
-         * {@link net.kroia.banksystem.networking.general.SyncItemIDsPacket#STREAM_CODEC}
-         * for the underlying rationale (Task #25): vanilla's
-         * {@link ItemStack#STREAM_CODEC} encodes by runtime numeric registry ID, which
-         * is stable client↔server but NOT stable when this request is forwarded
-         * slave→master (each server has an independent numeric ID table). Encoding by
-         * resource key via {@link ItemStack#save(net.minecraft.core.HolderLookup.Provider, Tag)}
-         * is stable across processes; unresolvable icons (mod missing on the receiving
-         * side) decode to {@link ItemStack#EMPTY} and the {@code InputData} canonical
-         * constructor coerces that to {@code null} → account keeps its previous icon
-         * (or none) instead of silently binding to a wrong item.
-         */
-        private static final StreamCodec<RegistryFriendlyByteBuf, ItemStack> ITEM_STACK_NBT_CODEC = StreamCodec.of(
-                (buf, stack) -> {
-                    try
-                    {
-                        Tag stackTag = ItemStackNbt.save(stack, buf.registryAccess(), new CompoundTag());
-                        if(stackTag instanceof CompoundTag compoundTag)
-                            ByteBufCodecs.TRUSTED_COMPOUND_TAG.encode(buf, compoundTag);
-                        else
-                            ByteBufCodecs.TRUSTED_COMPOUND_TAG.encode(buf, new CompoundTag());
-                    }
-                    catch(Exception ignored)
-                    {
-                        // Unserializable in the current registry context: send an empty
-                        // tag so the receiver's parseOptional degrades to EMPTY (→ null
-                        // icon via the canonical InputData ctor).
-                        ByteBufCodecs.TRUSTED_COMPOUND_TAG.encode(buf, new CompoundTag());
-                    }
-                },
-                buf -> {
-                    CompoundTag stackTag = ByteBufCodecs.TRUSTED_COMPOUND_TAG.decode(buf);
-                    if(stackTag.isEmpty())
-                        return ItemStack.EMPTY;
-                    Optional<ItemStack> parsed = ItemStackNbt.parse(buf.registryAccess(), stackTag);
-                    return parsed.orElse(ItemStack.EMPTY);
-                }
-        );
-
         public static final StreamCodec<RegistryFriendlyByteBuf, InputData> STREAM_CODEC = StreamCodec.composite(
                 ByteBufCodecs.INT, InputData::accountNumber,
                 ByteBufCodecs.STRING_UTF8, InputData::accountName,
-                ExtraCodecUtils.nullable(ITEM_STACK_NBT_CODEC), InputData::accountIcon,
+                ExtraCodecUtils.nullable(ItemID.STREAM_CODEC), InputData::accountIcon,
                 ExtraCodecUtils.listStreamCodec(BankData.STREAM_CODEC), InputData::bankData,
                 ExtraCodecUtils.mapStreamCodec(UUIDUtil.STREAM_CODEC, ByteBufCodecs.INT, HashMap<UUID, Integer>::new), InputData::setUsers,
                 ByteBufCodecs.INT, InputData::setFrozen,
@@ -145,7 +101,7 @@ public class UpdateBankAccountRequest extends BankSystemGenericRequest<UpdateBan
 
         public InputData(int accountNumber,
                          String accountName,
-                         @Nullable ItemStack accountIcon,
+                         @Nullable ItemID accountIcon,
                          List<BankData> bankData,
                          Map<UUID, Integer> setUsers)
         {
@@ -154,7 +110,7 @@ public class UpdateBankAccountRequest extends BankSystemGenericRequest<UpdateBan
 
         public InputData(int accountNumber,
                          String accountName,
-                         @Nullable ItemStack accountIcon,
+                         @Nullable ItemID accountIcon,
                          List<BankData> bankData,
                          Map<UUID, Integer> setUsers,
                          int setFrozen)
@@ -162,19 +118,7 @@ public class UpdateBankAccountRequest extends BankSystemGenericRequest<UpdateBan
             this.setFrozen = setFrozen;
             this.accountNumber = accountNumber;
             this.accountName = accountName;
-            if(accountIcon != null)
-            {
-                if(accountIcon.isEmpty())
-                {
-                    this.accountIcon = null;
-                }
-                else
-                {
-                    this.accountIcon = accountIcon;
-                }
-            }
-            else
-                this.accountIcon = null;
+            this.accountIcon = accountIcon;
             this.bankData = bankData;
             this.setUsers = setUsers;
         }
@@ -406,11 +350,16 @@ public class UpdateBankAccountRequest extends BankSystemGenericRequest<UpdateBan
         }
         if(input.accountIcon != null)
         {
-            ItemID iconID = ItemID.getOrRegisterFromItemStackServerSide_direct(input.accountIcon);
+            // Only items that already have a number: an icon never creates one (the ids are limited and never freed)
+            ItemID iconID = ItemIDManager.resolveAlias(input.accountIcon);
             ItemID oldIcon = account.getAccountIcon();
-            account.setAccountIcon(iconID);
-            if (oldIcon == null || !oldIcon.equals(iconID))
-                edits.add("icon " + iconID.getName());
+            if (!iconID.isValid()) {
+                ClientConsoleMessagePacket.sendRefusalFromMaster(sender, BankSystemTextMessages.getUnknownIconMessage());
+            } else {
+                account.setAccountIcon(iconID);
+                if (oldIcon == null || !oldIcon.equals(iconID))
+                    edits.add("icon " + iconID.getName());
+            }
         }
         if (!edits.isEmpty())
             TransactionLedger.logRow(input.accountNumber, LedgerType.ADMIN_ACCOUNT_EDIT, ItemID.INVALID_ID, 0L,

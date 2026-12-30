@@ -411,6 +411,14 @@ public class BankSystemTextMessages {
     {
         return replaceVariable(ACCOUNT_FROZEN.getString(), Variables.ACCOUNT, String.valueOf(accountNumber));
     }
+    public static String getUnknownIconMessage()
+    {
+        return Component.translatable(prefix+"account_icon_unknown").getString();
+    }
+    public static String getDeleteFrozenAccountMessage(int accountNumber)
+    {
+        return replaceVariable(Component.translatable(prefix+"delete_frozen_account").getString(), Variables.ACCOUNT, String.valueOf(accountNumber));
+    }
     public static String getAccountFreezeSetMessage(int accountNumber)
     {
         return replaceVariable(ACCOUNT_FREEZE_SET.getString(), Variables.ACCOUNT, String.valueOf(accountNumber));

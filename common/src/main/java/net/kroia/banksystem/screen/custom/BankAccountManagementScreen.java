@@ -23,18 +23,15 @@ import net.kroia.banksystem.util.BankSystemGuiScreen;
 import net.kroia.banksystem.util.BankSystemTextMessages;
 import net.kroia.banksystem.util.ItemID;
 import net.kroia.banksystem.util.ItemIDManager;
-import net.kroia.modutilities.ItemUtilities;
 import net.kroia.modutilities.gui.Gui;
 import net.kroia.modutilities.gui.client.GuiScreen;
 import net.kroia.modutilities.gui.elements.*;
 import net.kroia.modutilities.gui.elements.base.GuiElement;
 import net.kroia.modutilities.gui.elements.base.ListView;
 import net.kroia.modutilities.gui.layout.LayoutGrid;
-import net.kroia.modutilities.gui.screens.CreativeModeItemSelectionScreen;
 import net.kroia.modutilities.gui.screens.ItemSelectionScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
@@ -127,6 +124,7 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
 
     private Button selectAccountButton;
     private boolean accountIconChangedFlag = false;
+    private @Nullable ItemID pickedIcon;
     private ItemViewButton accountIconButton;
     private Label accountNameLabel;
     private TextBox accountNameTextBox;
@@ -1096,7 +1094,7 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
             accountName = accountNameLabel.getText();
         }
 
-        UpdateBankAccountRequest.InputData input = new UpdateBankAccountRequest.InputData(accountNumber, accountName, accountIconButton.itemView.getItemStack(), bankData, setUsers, pendingFrozen);
+        UpdateBankAccountRequest.InputData input = new UpdateBankAccountRequest.InputData(accountNumber, accountName, accountIconChangedFlag ? pickedIcon : null, bankData, setUsers, pendingFrozen);
         accountIconChangedFlag = false;
         // BS-350: card changes go out after the account save (members first), edits before deletes
         java.util.Deque<PaymentRequest.Input> cardOps = new ArrayDeque<>();
@@ -1377,40 +1375,27 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
         });
     }
 
+    /** Only items that already have an item number: an account icon never creates one. */
     private void onIconButtonClicked() {
-        FeatureFlagSet enabledFeatures = minecraft.player.level().enabledFeatures();
-        boolean showOperatorTab = false; // Set this to `true` if you need the operator tab
-
-        boolean isPlayerInCreativeMode = minecraft.player.isCreative();
-
-        if (isPlayerInCreativeMode)
-        {
-            CreativeModeItemSelectionScreen creativeModeItemSelectionScreen = new CreativeModeItemSelectionScreen((itemStack) ->
-            {
-                accountIconChangedFlag = true;
-                accountIconButton.setItem(itemStack);
-                net.kroia.modutilities.gui.client.ClientCompat.setScreen(this);
-            }, () ->
-            {
-                net.kroia.modutilities.gui.client.ClientCompat.setScreen(this);
-            });
-            net.kroia.modutilities.gui.client.ClientCompat.setScreen(creativeModeItemSelectionScreen);
-        }
-        else
-        {
-            List<ItemStack> allItems = ItemUtilities.getSearchCreativeItems("");
-            ItemSelectionScreen itemSelectionScreen = new ItemSelectionScreen(
-                    this,
-                    allItems,
-                    (itemStack)->{
+        List<ItemStack> items = new ArrayList<>();
+        for (ItemID id : ItemIDManager.getItemIDMap().keySet())
+            if (ItemIDManager.isResolvableOnThisServer(id))
+                items.add(id.getStack());
+        ItemSelectionScreen itemSelectionScreen = new ItemSelectionScreen(
+                this,
+                items,
+                (itemStack)->{
+                    ItemID id = ItemIDManager.getItemID(itemStack);
+                    if (id.isValid()) {
+                        pickedIcon = id;
                         accountIconChangedFlag = true;
                         accountIconButton.setItem(itemStack);
-                        net.kroia.modutilities.gui.client.ClientCompat.setScreen(this);
                     }
-            );
-            itemSelectionScreen.sortItems();
-            net.kroia.modutilities.gui.client.ClientCompat.setScreen(itemSelectionScreen);
-        }
+                    net.kroia.modutilities.gui.client.ClientCompat.setScreen(this);
+                }
+        );
+        itemSelectionScreen.sortItems();
+        net.kroia.modutilities.gui.client.ClientCompat.setScreen(itemSelectionScreen);
     }
     /**
      * Opens {@link BankAccountBindingsScreen} for the current account (Task #33 Stage 3).

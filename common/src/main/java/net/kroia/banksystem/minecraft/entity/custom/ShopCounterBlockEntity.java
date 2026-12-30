@@ -462,7 +462,7 @@ public class ShopCounterBlockEntity extends BlockEntity {
         String detail = "counter " + worldPosition.getX() + "," + worldPosition.getY() + "," + worldPosition.getZ();
         if (BACKEND_INSTANCES == null || !BACKEND_INSTANCES.isSlaveServer)
             return CompletableFuture.completedFuture(PaymentService.chargeCard(payer, ref, target, pay, amt, detail));
-        return BankSystemNetworking.PAYMENT_REQUEST.sendRequestToMaster(payer, new PaymentRequest.Input(
+        return BankSystemNetworking.CARD_BLOCK_REQUEST.sendRequestToMaster(payer, new PaymentRequest.Input(
                 PaymentRequest.Op.CARD_CHARGE, ref.accountNr(), target, ref.cardId(), pay, amt, 0, 0, false, detail, 0, 0))
                 .thenApply(PaymentRequest.Output::result);
     }

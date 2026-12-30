@@ -1301,6 +1301,7 @@ public class BankTerminalBlockEntity  extends BlockEntity implements MenuProvide
                                         // main thread); on a slave they forward and their callbacks may run
                                         // off-thread, so container writes inside them are re-marshaled.
                                         runOnMainThread(() -> {
+                                            if (releaseIfRemoved(bank, itemID, reducedAmount, accountNr)) return;
                                             long itemsToDeposit = reducedAmount / ratio;
                                             long addedAmount = inventory.addItem(itemID, itemsToDeposit);
                                             if (addedAmount > 0) {
@@ -1353,6 +1354,7 @@ public class BankTerminalBlockEntity  extends BlockEntity implements MenuProvide
                             // drives the debit/unlock decision, so the whole region runs on the main
                             // server thread so broadcastChanges() can sync the new slots to the client.
                             runOnMainThread(() -> {
+                                if (releaseIfRemoved(bank, itemID, withdrawAmountFinal, accountNr)) return;
                                 long itemsToDeposit = withdrawAmountFinal / ratio;
                                 long addedAmount = inventory.addItem(itemID, itemsToDeposit);
                                 if (addedAmount > 0) {
@@ -1402,6 +1404,14 @@ public class BankTerminalBlockEntity  extends BlockEntity implements MenuProvide
                 setChanged();
             });
         });
+    }
+
+    /** The block was broken or unloaded while the lock was on its way: nothing put into it would be kept, so unlock. */
+    private boolean releaseIfRemoved(IAsyncBank bank, ItemID itemID, long locked, int accountNr) {
+        if (!isRemoved()) return false;
+        bank.unlockAmountAsync(locked);
+        warn("Terminal at " + worldPosition.toShortString() + " is gone, " + locked + " (raw) " + itemID + " stays on account " + accountNr);
+        return true;
     }
 
     /**

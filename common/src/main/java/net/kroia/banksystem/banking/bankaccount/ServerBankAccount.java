@@ -719,6 +719,10 @@ public class ServerBankAccount implements ServerSaveable, IServerBankAccount {
 
     @Override
     public void setAccountIcon(@Nullable ItemID accountIcon) {
+        if (accountIcon != null) {
+            accountIcon = ItemIDManager.resolveAlias(accountIcon);
+            if (!accountIcon.isValid()) return; // an icon never creates an item number: unknown ids keep the old icon
+        }
         hasChanges |= !java.util.Objects.equals(this.accountIcon, accountIcon);
         this.accountIcon = accountIcon;
     }

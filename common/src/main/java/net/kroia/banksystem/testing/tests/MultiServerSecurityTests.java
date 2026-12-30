@@ -96,6 +96,10 @@ public class MultiServerSecurityTests extends TestSuite {
         // Task #141 — bank download block: settings gate and owner recheck
         addTest("downloadBlock_rejects_settings_without_withdraw", this::testDownloadBlockRejectsSettingsWithoutWithdraw);
         addTest("downloadBlock_rechecks_owner_withdraw", this::testDownloadBlockRechecksOwnerWithdraw);
+
+        // BS-392
+        addTest("listAccountItemBalances_no_admin_shortcut_for_untrusted_slave", this::testItemBalancesUntrustedAdmin);
+        addTest("deleteBankAccount_frozen_only_by_admin", this::testDeleteFrozenNeedsAdmin);
     }
 
     @Override
@@ -895,6 +899,73 @@ public class MultiServerSecurityTests extends TestSuite {
             master.untrustSlaveServer(now);
             master.removeUser(moved);
             master.removeUser(player);
+        }
+    }
+
+    /** BS-392: an untrusted slave names a real admin to read the balances of a company that admin has nothing to do with. */
+    private TestResult testItemBalancesUntrustedAdmin() {
+        var cm = net.kroia.banksystem.banking.company.CompanyManager.get();
+        if (manager == null || cm == null) return fail("Test manager not set up");
+        String untrustedSlaveID = "untrusted_slave_test";
+        if (manager.isSlaveServerTrusted(untrustedSlaveID)) manager.untrustSlaveServer(untrustedSlaveID);
+        if (!manager.userExists(TEST_ADMIN)) manager.addUser(new User(TEST_ADMIN, TEST_ADMIN_NAME));
+        var company = cm.createCompany("Bs392Balances" + testAccountNr, testAccountNr, TEST_OWNER, 100L).company;
+        if (company == null) return fail("test company not created");
+        boolean admin = manager.isBanksystemAdmin(TEST_ADMIN);
+        try {
+            manager.setBanksystemAdminMode(TEST_ADMIN, true);
+            var input = net.kroia.banksystem.banking.company.AsyncCompanyManager.InputData.of(
+                    net.kroia.banksystem.banking.company.AsyncCompanyManager.FunctionType.LIST_ACCOUNT_ITEM_BALANCES,
+                    new net.kroia.banksystem.banking.company.AsyncCompanyManager.ListItemBalancesInput(company.getCompanyId(), TEST_ADMIN));
+            var request = new net.kroia.banksystem.banking.company.AsyncCompanyManager.Request();
+            net.kroia.banksystem.banking.company.AsyncCompanyManager.ListItemBalancesOutput trusted =
+                    request.handleOnMasterServer(input, "", TEST_ADMIN).join().decodeResult();
+            TestResult r = assertEquals("admin on the master", net.kroia.banksystem.banking.company.AsyncCompanyManager.CODE_OK, trusted.resultCode());
+            if (!r.passed()) return r;
+            net.kroia.banksystem.banking.company.AsyncCompanyManager.ListItemBalancesOutput forged =
+                    request.handleOnMasterServer(input, untrustedSlaveID, TEST_ADMIN).join().decodeResult();
+            return assertEquals("admin named by an untrusted slave",
+                    net.kroia.banksystem.banking.company.AsyncCompanyManager.CODE_NO_PERMISSION, forged.resultCode());
+        } finally {
+            manager.setBanksystemAdminMode(TEST_ADMIN, admin);
+            cm.deleteCompany(company.getCompanyId());
+        }
+    }
+
+    /** BS-392: a member with MANAGE cannot delete a frozen account and is told why; an admin can. */
+    private TestResult testDeleteFrozenNeedsAdmin() {
+        if (manager == null) return fail("Test manager not set up");
+        if (!manager.userExists(TEST_ADMIN)) manager.addUser(new User(TEST_ADMIN, TEST_ADMIN_NAME));
+        IServerBankAccount account = manager.createBankAccount("Bs392Frozen");
+        if (account == null) return fail("account not created");
+        int nr = account.getAccountNumber();
+        account.addUser(manager.getUserByUUID(TEST_OWNER), BankPermission.getAllPermissions());
+        boolean admin = manager.isBanksystemAdmin(TEST_ADMIN);
+        java.util.List<String> told = new java.util.ArrayList<>();
+        var sink = net.kroia.banksystem.networking.multi_server.ClientConsoleMessagePacket.sendSink_forTesting;
+        net.kroia.banksystem.networking.multi_server.ClientConsoleMessagePacket.sendSink_forTesting = (m, t) -> {
+            if (m.equals(net.kroia.banksystem.util.BankSystemTextMessages.getDeleteFrozenAccountMessage(nr))) told.add(m); // not the admins' alerts
+        };
+        try {
+            manager.setBanksystemAdminMode(TEST_ADMIN, true);
+            manager.setAccountFrozen(nr, true, net.kroia.banksystem.api.ledger.LedgerActor.system());
+            var input = net.kroia.banksystem.banking.bankmanager.AsyncBankManager.InputData.of(
+                    net.kroia.banksystem.banking.bankmanager.AsyncBankManager.FunctionType.DeleteBankAccountAsync, nr);
+            var request = net.kroia.banksystem.banking.bankmanager.AsyncBankManager.Request.instance;
+            request.handleOnMasterServer(input, "", TEST_OWNER).join();
+            TestResult r = assertTrue("frozen account deleted by a member", manager.getBankAccount(nr) != null);
+            if (!r.passed()) return r;
+            r = assertEquals("the member is told why", 1, told.size());
+            if (!r.passed()) return r;
+            request.handleOnMasterServer(input, "", TEST_ADMIN).join();
+            return assertTrue("the admin deletes it", manager.getBankAccount(nr) == null);
+        } finally {
+            net.kroia.banksystem.networking.multi_server.ClientConsoleMessagePacket.sendSink_forTesting = sink;
+            manager.setBanksystemAdminMode(TEST_ADMIN, admin);
+            if (manager.getBankAccount(nr) != null) {
+                manager.setAccountFrozen(nr, false, net.kroia.banksystem.api.ledger.LedgerActor.system());
+                manager.deleteBankAccount(nr);
+            }
         }
     }
 }

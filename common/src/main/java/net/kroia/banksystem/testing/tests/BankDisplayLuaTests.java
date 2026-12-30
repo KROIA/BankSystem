@@ -20,6 +20,7 @@ import net.kroia.testkit.TestCategory;
 import net.kroia.testkit.TestResult;
 import net.kroia.testkit.TestSuite;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import org.jetbrains.annotations.Nullable;
@@ -69,6 +70,7 @@ public class BankDisplayLuaTests extends TestSuite {
         addTest("configure_refuses_foreign_account_and_bad_type", this::configureRefused);
         addTest("frame_in_client_sync_tag_owner_not_refresh_without_frame", this::syncTag);
         addTest("placeholder_switch_saved_and_synced", this::placeholder);
+        addTest("display_blanks_while_configuring_player_has_no_access", this::accessLost); // BS-379
     }
 
     @Override
@@ -429,5 +431,49 @@ public class BankDisplayLuaTests extends TestSuite {
         //client.loadWithComponents(net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING, registries, be.getUpdateTag(registries))); // mc>=1.21.6
         if (!client.isPlaceholderEnabled()) return fail("switching it back on did not reach the client");
         return pass("placeholder flag via Lua, in the sync tag, default on");
+    }
+
+    /** BS-379: a placed display drops its data while the player who set it up has no access; without a stored player it does not. */
+    private TestResult accessLost() {
+        if (getServer() == null) return skip("no server");
+        net.minecraft.server.level.ServerLevel level = getServer().overworld();
+        BlockPos pos = new BlockPos(40_308, 100, 40_308);
+        level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+        level.setBlockAndUpdate(pos, BankSystemBlocks.BANKSYSTEM_DISPLAY_BLOCK.get().defaultBlockState());
+        var account = manager.getBankAccount(mine);
+        try {
+            if (!(level.getBlockEntity(pos) instanceof BankSystemDisplayBlockEntity be)) return fail("no display placed");
+            account.getOrCreateBank(net.kroia.banksystem.minecraft.item.custom.money.MoneyItem.getItemID()).deposit(100L);
+            be.setOwner(OWNER);
+            be.applyConfig(BankSystemDisplayBlockEntity.DisplayType.BALANCE_OVERVIEW, mine); // the Lua path: the owner
+            if (!be.saveWithoutMetadata(level.registryAccess()).contains("ConfiguredBy")) return fail("configuring player not saved");
+            if (be.refreshTag(level.registryAccess()).contains("ConfiguredBy")) return fail("configuring player sent to clients");
+            if (!be.captureTransferState().contains("ConfiguredBy")) return fail("configuring player lost on a group rebuild");
+            tick(be);
+            if (slots(be, level) != 1) return fail("expected 1 slot with access, got " + slots(be, level));
+            account.removeUser(OWNER);
+            tick(be);
+            CompoundTag blank = be.refreshTag(level.registryAccess());
+            if (!blank.contains("accessLost") || slots(be, level) != 0 || blank.contains("ovAccountText"))
+                return fail("data still shown after losing access: " + blank);
+            account.addUser(manager.getUserByUUID(OWNER), BankPermission.DEPOSIT.getValue());
+            tick(be);
+            if (slots(be, level) != 1) return fail("data not back with the access: " + be.refreshTag(level.registryAccess()));
+            be.setConfig(BankSystemDisplayBlockEntity.DisplayType.BALANCE_OVERVIEW, mine); // saved before the player was stored
+            account.removeUser(OWNER);
+            tick(be);
+            return assertEquals("display without a stored player keeps showing", 1, slots(be, level));
+        } finally {
+            if (!account.hasUser(OWNER)) account.addUser(manager.getUserByUUID(OWNER), BankPermission.DEPOSIT.getValue());
+            level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+        }
+    }
+
+    private static void tick(BankSystemDisplayBlockEntity be) {
+        for (int i = 0; i < 45; i++) be.serverTick(); // more than two overview polls
+    }
+
+    private static int slots(BankSystemDisplayBlockEntity be, net.minecraft.server.level.ServerLevel level) {
+        return net.kroia.modutilities.NbtCompat.getList(be.refreshTag(level.registryAccess()), "ovSlots", 10).size();
     }
 }

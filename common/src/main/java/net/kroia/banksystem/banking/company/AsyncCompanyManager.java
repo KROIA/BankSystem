@@ -1358,7 +1358,8 @@ public final class AsyncCompanyManager {
                     yield OutputData.of(FunctionType.LIST_PLAYER_ACCOUNTS_WITH_FILTER,
                             visibleTo(full, in.callerUUID(), in.subject(), bm).withoutPermissionBits());
                 }
-                case LIST_ACCOUNT_ITEM_BALANCES -> handleListItemBalances(input.decodeParams(), bm, cm);
+                case LIST_ACCOUNT_ITEM_BALANCES -> handleListItemBalances(input.decodeParams(), bm, cm,
+                        !isFromUntrustedSlave(slaveID)); // no admin shortcut: the slave can forge the caller
                 case PAY_MISSED                -> handlePayMissed(input.decodeParams(), bm, cm);
                 case LIST_DIVIDEND_HISTORY     -> {
                     ListDividendHistoryInput in = input.decodeParams();
@@ -2178,8 +2179,8 @@ public final class AsyncCompanyManager {
 
     /** Spec B.3 — non-zero item balances on the company's bank account (money excluded). */
     private static OutputData handleListItemBalances(ListItemBalancesInput in,
-                                                     IServerBankManager bm, CompanyManager cm) {
-        int gate = gateManage(in.companyId, in.callerUUID, bm, cm);
+                                                     IServerBankManager bm, CompanyManager cm, boolean adminBypass) {
+        int gate = gateManage(in.companyId, in.callerUUID, bm, cm, adminBypass);
         if (gate != CODE_OK) {
             return OutputData.of(FunctionType.LIST_ACCOUNT_ITEM_BALANCES,
                     new ListItemBalancesOutput(gate, List.of()));

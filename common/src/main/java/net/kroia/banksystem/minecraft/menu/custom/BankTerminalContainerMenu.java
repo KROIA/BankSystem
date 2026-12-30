@@ -1218,8 +1218,14 @@ public class BankTerminalContainerMenu extends AbstractBankContainerMenu {
         ServerPlayerUtilities.printToClientConsole(player.getUUID(),
                 BankSystemTextMessages.getCraftingDepositFallbackMessage(output.getHoverName().getString()));
         runOnMainThread(() -> {
-            player.getInventory().placeItemBackInInventory(output); // mc<=26.2
-            //player.getInventory().placeItemBackInInventory(output, net.minecraft.util.Prediction.SERVER_ONLY); // mc>=26.3
+            if (player.isRemoved() || (player instanceof ServerPlayer gone && gone.hasDisconnected())) {
+                // the player logged out meanwhile: their inventory is saved and gone, so drop it at the terminal
+                net.minecraft.core.BlockPos pos = blockEntity.getBlockPos();
+                net.minecraft.world.Containers.dropItemStack(blockEntity.getLevel(), pos.getX(), pos.getY(), pos.getZ(), output);
+            } else {
+                player.getInventory().placeItemBackInInventory(output); // mc<=26.2
+                //player.getInventory().placeItemBackInInventory(output, net.minecraft.util.Prediction.SERVER_ONLY); // mc>=26.3
+            }
             if (journal != null)
                 net.kroia.banksystem.data.TransferJournal.step(journal.transferId(), net.kroia.banksystem.data.TransferJournal.RETURNED, null, reason);
         });

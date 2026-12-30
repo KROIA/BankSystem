@@ -448,9 +448,15 @@ public class AsyncBankManager implements IAsyncBankManager {
                         IServerBankAccount bankAccount = bankManager.getBankAccount(bankAccountNr);
                         if(bankAccount == null)
                             yield OutputData.of(input.function);
-                        if(!bankManager.isBanksystemAdmin(playerSender) &&
-                           !bankAccount.hasPermission(playerSender, BankPermission.MANAGE))
+                        boolean admin = bankManager.isBanksystemAdmin(playerSender);
+                        if(!admin && !bankAccount.hasPermission(playerSender, BankPermission.MANAGE))
                             yield OutputData.of(input.function);
+                        if(!admin && bankManager.isAccountFrozen(bankAccountNr)) {
+                            // the assets of an account under review are not destroyed by its members
+                            net.kroia.banksystem.networking.multi_server.ClientConsoleMessagePacket.sendRefusalFromMaster(playerSender,
+                                    net.kroia.banksystem.util.BankSystemTextMessages.getDeleteFrozenAccountMessage(bankAccountNr));
+                            yield OutputData.of(input.function, false);
+                        }
                     }
                     yield OutputData.of(input.function, net.kroia.banksystem.banking.ledger.TransactionLedger.withActor(ledgerActor(playerSender),
                             () -> bankManager.deleteBankAccount(bankAccountNr)));
