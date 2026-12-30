@@ -36,6 +36,10 @@ public final class StockMarketBridge {
     private static Method   mGetCloseReason;
     /** BS-317: null on a StockMarket without investment accounts. */
     private static Method   mCloseInvestmentAccount;
+    /** BS-382: null on a StockMarket that doesn't tell whether its saved data was read. */
+    private static Method   mIsAccountDataReadable;
+    /** BS-382: in-game tests replace the SM answer; null in production. */
+    private static volatile java.util.function.BooleanSupplier accountDataTestHook;
     /** BS-330: SM-492 trading currency; null on a StockMarket without it. Only the Method is cached, never the value. */
     private static Method   mGetTradingCurrency;
     /** BS-330: in-game tests replace the SM answer; null in production. */
@@ -93,6 +97,7 @@ public final class StockMarketBridge {
             mSetMarketOpenReason = optionalMethod(integCls, "setMarketOpen", ItemID.class, boolean.class, String.class);
             mGetCloseReason      = optionalMethod(integCls, "getMarketCloseReason", ItemID.class);
             mCloseInvestmentAccount = optionalMethod(integCls, "closeInvestmentAccount", int.class);
+            mIsAccountDataReadable = optionalMethod(integCls, "isAccountDataReadable");
             mGetTradingCurrency = optionalMethod(integCls, "getTradingCurrency");
 
             available = true;
@@ -286,6 +291,30 @@ public final class StockMarketBridge {
                 note(t, "closeInvestmentAccount");
             }
         });
+    }
+
+    /** BS-382: test seam for {@link #isAccountDataReadable}; null removes it. */
+    public static void setAccountDataTestHook(java.util.function.BooleanSupplier hook) {
+        accountDataTestHook = hook;
+    }
+
+    /**
+     * BS-382: false while StockMarket could not read its saved markets or investments, or gives no answer: orders and
+     * investments of an account may exist that nobody can close now, so no account may be deleted. True without
+     * StockMarket and with a version that doesn't have the call. Server thread, master only; never throws.
+     */
+    public static boolean isAccountDataReadable() {
+        java.util.function.BooleanSupplier hook = accountDataTestHook;
+        if (hook != null) return hook.getAsBoolean();
+        if (!initReflection() || mIsAccountDataReadable == null) return true;
+        Object integ = getIntegration();
+        if (integ == null) return false;
+        try {
+            return (boolean) mIsAccountDataReadable.invoke(integ);
+        } catch (Throwable t) {
+            note(t, "isAccountDataReadable");
+            return false;
+        }
     }
 
     /** BS-282: why the market is closed (a translation key), or null when open / plain pause / unsupported. */
