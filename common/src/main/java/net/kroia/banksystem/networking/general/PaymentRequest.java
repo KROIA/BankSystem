@@ -49,9 +49,9 @@ import java.util.concurrent.CompletableFuture;
  *   <li>BS-330 card ops. CARD_CREATE, CARD_EDIT, CARD_DELETE, CARD_RESET: mutations as above (untrusted slave refused;
  *       MANAGE on the account, checked in {@link PaymentService}). No admin bypass here (BS-361): on a slave a client's
  *       packet reaches the master unread, so the player's game mode is unknown. Admins in creative edit, delete and reset
- *       through {@link CardManageRequest}. CARD_CHARGE and CARD_STAMP: only from a trusted
- *       slave (the counter's server code forwards it; payer = the requesting player); a direct client packet is refused,
- *       so a client cannot charge without a counter. A counter on the master calls {@link PaymentService#chargeCard}
+ *       through {@link CardManageRequest}. CARD_CHARGE and CARD_STAMP: only as a {@link CardBlockRequest} from a trusted
+ *       slave (the counter's server code sends it; payer = the requesting player); this request refuses both ops, because a
+ *       slave forwards a client packet unread, so a client cannot charge without a counter. A counter on the master calls {@link PaymentService#chargeCard}
  *       directly. CARD_LIST: members of the account or admin (like LIST). CARD_INFO: members of the account or admin;
  *       being listed on the card is not enough (BS-341). Also through an untrusted slave (reads only).</li>
  * </ul>
@@ -409,8 +409,9 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
         }
         // Mutations: untrusted slave refused, actor = the requesting player.
         if (isBlockedForUntrustedSlave(slaveID) || sender == null) return done(PaymentResult.NO_PERMISSION);
-        if ((in.op() == Op.CARD_CHARGE || in.op() == Op.CARD_STAMP) && slaveID.isEmpty()) { // only a block's server code (via a trusted slave)
-            debug("Denied " + in.op() + " from a direct client packet of " + sender);
+        if ((in.op() == Op.CARD_CHARGE || in.op() == Op.CARD_STAMP)
+                && (slaveID.isEmpty() || !(this instanceof CardBlockRequest))) { // only a block's server code (via a trusted slave)
+            debug("Denied " + in.op() + " not sent by a block's server code, player " + sender);
             return done(PaymentResult.NO_PERMISSION);
         }
         Output out = mutate(in, sender, manager);
@@ -615,8 +616,11 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
         TransactionLogManager ledger = BACKEND_INSTANCES.TRANSACTION_LOG_MANAGER;
         if (ledger == null) return done(PaymentResult.FAILED);
         int limit = Math.min(MAX_HISTORY_PAGE, Math.max(1, in.limit()));
+        // the account names are read on the server thread (the account map is not thread safe)
+        net.minecraft.server.MinecraftServer server = net.kroia.modutilities.UtilitiesPlatform.getServer();
+        java.util.concurrent.Executor serverThread = server != null ? server : Runnable::run;
         return ledger.getPage(in.accountNr(), LedgerType.TRANSFER.code(), 0, Math.max(0, in.offset()), limit + 1)
-                .thenApply(rows -> {
+                .thenApplyAsync(rows -> {
                     List<HistoryRow> out = new ArrayList<>(Math.min(rows.size(), limit));
                     for (int i = 0; i < rows.size() && i < limit; i++) {
                         TransactionLogRecord r = rows.get(i);
@@ -627,7 +631,7 @@ public class PaymentRequest extends BankSystemGenericRequest<PaymentRequest.Inpu
                     }
                     return new Output(PaymentResult.OK, 0, false, List.of(), List.of(), List.of(), List.of(), out,
                             rows.size() > limit);
-                })
+                }, serverThread)
                 .exceptionally(t -> Output.of(PaymentResult.FAILED));
     }
 

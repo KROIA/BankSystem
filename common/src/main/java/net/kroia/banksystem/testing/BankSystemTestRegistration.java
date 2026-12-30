@@ -144,6 +144,7 @@ public class BankSystemTestRegistration {
         // Task #55 (v2.1.1) — persistence dirty-flag contract (timer-gated save safety).
         TestRegistry.register(new net.kroia.banksystem.testing.tests.SaveDirtyFlagTests());
         TestRegistry.register(new net.kroia.banksystem.testing.tests.CompatItemIDsRecoveryTests()); // Issue #60
+        TestRegistry.register(new net.kroia.banksystem.testing.tests.UnreadableSaveTests()); // BS-378
         TestRegistry.register(new net.kroia.banksystem.testing.tests.TerminalInventoryLoadTests()); // Issue #81
         TestRegistry.register(new net.kroia.banksystem.testing.tests.UploadRestoreTests()); // Issue #82
         TestRegistry.register(new net.kroia.banksystem.testing.tests.DownloadLockFailureTests()); // Issue #87
@@ -151,6 +152,7 @@ public class BankSystemTestRegistration {
         TestRegistry.register(new net.kroia.banksystem.testing.tests.PortCheckTests()); // BS-210
         TestRegistry.register(new net.kroia.banksystem.testing.tests.StartupRefusalContributorTests()); // BS-327
         TestRegistry.register(new net.kroia.banksystem.testing.tests.UploadHopperWorldTests()); // TK-5 (scenario side)
+        TestRegistry.register(new net.kroia.banksystem.testing.tests.UxTextTests()); // BS-389, offline
         if (net.kroia.banksystem.integration.computercraft.ComputerCraftBuild.INCLUDED)
             TestRegistry.register(new net.kroia.banksystem.testing.tests.BankInterfaceTests()); // BS-300 (MASTER_ONLY)
         if (net.kroia.banksystem.integration.computercraft.ComputerCraftBuild.INCLUDED)

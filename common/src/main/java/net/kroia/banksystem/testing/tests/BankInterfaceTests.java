@@ -57,6 +57,7 @@ public class BankInterfaceTests extends TestSuite {
     @Override
     public void registerTests() {
         addTest("face_rules", this::faceRules);
+        addTest("mined_with_pickaxe", this::minedWithPickaxe); // BS-390
         addTest("no_owner_answers_nil", this::noOwner);
         addTest("setting_off_refuses_and_keeps_items", this::settingOff);
         addTest("deposit_withdraw_balance", this::depositWithdraw);
@@ -187,6 +188,12 @@ public class BankInterfaceTests extends TestSuite {
     }
 
     // ---------------------------------------------------------------- tests
+
+    private TestResult minedWithPickaxe() {
+        return assertTrue("bank_interface_block is in the pickaxe tag",
+                net.kroia.banksystem.minecraft.block.BankSystemBlocks.BANK_INTERFACE_BLOCK.get().defaultBlockState()
+                        .is(net.minecraft.tags.BlockTags.MINEABLE_WITH_PICKAXE));
+    }
 
     private TestResult faceRules() {
         BankInterfaceBlockEntity be = block(OWNER);

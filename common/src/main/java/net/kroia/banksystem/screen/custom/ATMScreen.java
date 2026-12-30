@@ -9,17 +9,16 @@ import net.kroia.banksystem.networking.entity.GetConverterCachePacket;
 import net.kroia.banksystem.screen.custom.atm.ConverterView;
 import net.kroia.banksystem.screen.custom.atm.WithdrawView;
 import net.kroia.banksystem.util.BankSystemGuiScreen;
-import net.kroia.modutilities.ColorUtilities;
 import net.kroia.modutilities.gui.Gui;
-import net.kroia.modutilities.gui.elements.Button;
 import net.kroia.modutilities.gui.elements.Frame;
+import net.kroia.modutilities.gui.elements.TabElement;
 import net.kroia.modutilities.gui.elements.base.GuiElement;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 
 /**
- * ATM screen — Task #39 refactor. Container hosting a two-button tab bar and two
+ * ATM screen — Task #39 refactor. Container hosting a tab bar ({@link TabElement}) and two
  * panels ({@link WithdrawView}, {@link ConverterView}).
  *
  * <p>The {@code selectAccountButton} lives at the screen level and drives both:
@@ -48,16 +47,9 @@ public class ATMScreen extends BankSystemGuiScreen {
     private static final String TOOLTIP_TAB_CONVERT_KEY    = COMPONENT_STR_START + "tooltip.tab_convert";
     private static final String TOOLTIP_SELECT_ACCOUNT_KEY = COMPONENT_STR_START + "tooltip.select_account";
 
-    private static final int TAB_ACTIVE_COLOR   = ColorUtilities.getRGB(80, 150, 220);
-    private static final int TAB_INACTIVE_COLOR = ColorUtilities.getRGB(60, 60, 60);
-
-    private static final int TAB_WITHDRAW_IDX = 0;
-    private static final int TAB_CONVERT_IDX  = 1;
-
     private final Frame rootElement;
 
-    private final Button tabWithdrawButton;
-    private final Button tabConvertButton;
+    private final TabElement tabs = new TabElement();
 
     private final BankAccountSelectionScreen.AccountButton selectAccountButton;
 
@@ -68,7 +60,6 @@ public class ATMScreen extends BankSystemGuiScreen {
     private static boolean tickListenerRegistered = false;
     private static long lastTickCount = 0;
 
-    private int activeTab = TAB_WITHDRAW_IDX;
     private int currentSelectedAccountNumber = 0;
 
     public ATMScreen() {
@@ -98,23 +89,20 @@ public class ATMScreen extends BankSystemGuiScreen {
             net.kroia.modutilities.gui.client.ClientCompat.setScreen(selectionScreen);
         });
         applyTopTooltip(selectAccountButton, TOOLTIP_SELECT_ACCOUNT_KEY);
-        rootElement.addChild(selectAccountButton);
-
-        // --- Tab bar -----------------------------------------------------------------
-        tabWithdrawButton = new Button(TAB_WITHDRAW.getString(), () -> setActiveTab(TAB_WITHDRAW_IDX));
-        tabConvertButton  = new Button(TAB_CONVERT.getString(),  () -> setActiveTab(TAB_CONVERT_IDX));
-        tabWithdrawButton.setHeight(20);
-        tabConvertButton.setHeight(20);
-        applyTopTooltip(tabWithdrawButton, TOOLTIP_TAB_WITHDRAW_KEY);
-        applyTopTooltip(tabConvertButton, TOOLTIP_TAB_CONVERT_KEY);
-        rootElement.addChild(tabWithdrawButton);
-        rootElement.addChild(tabConvertButton);
+        // drawn over the free right part of the tab title row
+        selectAccountButton.setOverlay(true);
 
         // --- Panels ------------------------------------------------------------------
         withdrawView  = new WithdrawView(() -> currentSelectedAccountNumber);
         converterView = new ConverterView(() -> currentSelectedAccountNumber);
-        rootElement.addChild(withdrawView);
-        rootElement.addChild(converterView);
+
+        // --- Tab bar -----------------------------------------------------------------
+        String[] tabTooltips = {TOOLTIP_TAB_WITHDRAW_KEY, TOOLTIP_TAB_CONVERT_KEY};
+        tabs.setTitleElementHoverTooltipSupplier(i -> Component.translatable(tabTooltips[i]).getString());
+        tabs.addTab(TAB_WITHDRAW.getString(), withdrawView); // the first tab is the selected one
+        tabs.addTab(TAB_CONVERT.getString(), converterView);
+        rootElement.addChild(tabs);
+        rootElement.addChild(selectAccountButton); // after the tabs: drawn over them and clicked first
 
         // --- Tick registration --------------------------------------------------------
         lastTickCount = System.currentTimeMillis();
@@ -124,8 +112,6 @@ public class ATMScreen extends BankSystemGuiScreen {
         }
         instance = this;
 
-        // Default: withdraw tab.
-        setActiveTab(TAB_WITHDRAW_IDX);
         updateBalanceView();
 
         getBankManager().getPersonalBankAccountDataAsync(Minecraft.getInstance().player.getUUID())
@@ -169,23 +155,11 @@ public class ATMScreen extends BankSystemGuiScreen {
     }
 
     /**
-     * Top-of-screen tooltip helper — tooltip renders BELOW the cursor so it clears
-     * the screen title area. Applied to the tab-bar buttons and shared account
-     * selector.
+     * Tooltip helper for the shared account selector.
      */
     private static void applyTopTooltip(GuiElement el, String translationKey) {
         final String text = Component.translatable(translationKey).getString();
         el.setHoverTooltipSupplier(() -> text);
-        el.setHoverTooltipMousePositionAlignment(GuiElement.Alignment.TOP);
-    }
-
-    private void setActiveTab(int tabIdx) {
-        this.activeTab = tabIdx;
-        boolean withdrawActive = (tabIdx == TAB_WITHDRAW_IDX);
-        withdrawView.setEnabled(withdrawActive);
-        converterView.setEnabled(!withdrawActive);
-        tabWithdrawButton.setBackgroundColor(withdrawActive ? TAB_ACTIVE_COLOR : TAB_INACTIVE_COLOR);
-        tabConvertButton.setBackgroundColor(!withdrawActive ? TAB_ACTIVE_COLOR : TAB_INACTIVE_COLOR);
     }
 
     @Override
@@ -203,22 +177,11 @@ public class ATMScreen extends BankSystemGuiScreen {
         int innerWidth = rootElement.getWidth() - 2 * innerPadding;
         int innerHeight = rootElement.getHeight() - 2 * innerPadding;
 
-        // Top row: account selector = 50% of innerWidth, Withdraw = 25%, Convert = 25%
-        // (each share is inclusive of its trailing spacing gap; the two gaps sum to 2*spacing).
-        int topRowSpacing = spacing;
-        int accountWidth  = innerWidth / 2 - topRowSpacing;
-        int withdrawWidth = innerWidth / 4 - topRowSpacing;
-        selectAccountButton.setBounds(innerPadding, innerPadding, accountWidth, 20);
-        tabWithdrawButton.setBounds(selectAccountButton.getRight() + topRowSpacing, innerPadding, withdrawWidth, 20);
-        tabConvertButton.setBounds(tabWithdrawButton.getRight() + topRowSpacing, innerPadding,
-                innerWidth - selectAccountButton.getWidth() - tabWithdrawButton.getWidth() - 2 * topRowSpacing, 20);
-
-        // Panel row: active panel fills the remaining space. The inactive panel is
-        // disabled (hidden) via setEnabled(false) in setActiveTab.
-        int panelTop = selectAccountButton.getBottom() + spacing;
-        int panelHeight = innerHeight - panelTop + innerPadding;
-        withdrawView.setBounds(innerPadding, panelTop, innerWidth, panelHeight);
-        converterView.setBounds(innerPadding, panelTop, innerWidth, panelHeight);
+        // The tabs fill the frame (their content starts below the 20 px title row); the account selector takes the
+        // right half of that row.
+        tabs.setBounds(innerPadding, innerPadding, innerWidth, innerHeight);
+        int accountWidth = innerWidth / 2 - spacing;
+        selectAccountButton.setBounds(innerPadding + innerWidth - accountWidth, innerPadding, accountWidth, 20);
     }
 
     private static void onClientTick(Player player) {

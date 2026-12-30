@@ -5,6 +5,7 @@ import net.kroia.banksystem.banking.BankPermission;
 import net.kroia.banksystem.banking.company.AsyncCompanyManager;
 import net.kroia.banksystem.util.BankSystemGuiScreen;
 import net.kroia.modutilities.gui.Gui;
+import net.kroia.modutilities.gui.GuiColors;
 import net.kroia.modutilities.gui.client.GuiScreen;
 import net.kroia.modutilities.gui.elements.Button;
 import net.kroia.modutilities.gui.elements.Frame;
@@ -44,6 +45,7 @@ public class SplitPlayerAccountPickerPopup extends BankSystemGuiScreen {
     private static final Component LOADING = Component.translatable(PREFIX + "loading");
     private static final Component CONFIRM = Component.translatable(PREFIX + "confirm");
     private static final Component CANCEL = Component.translatable(PREFIX + "cancel");
+    private static final Component CONFIRM_REASON = Component.translatable(PREFIX + "confirm_reason");
     private static final Component DEPOSIT_OK = Component.translatable(PREFIX + "deposit_ok");
 
     private final GuiScreen parent;
@@ -91,7 +93,8 @@ public class SplitPlayerAccountPickerPopup extends BankSystemGuiScreen {
         }
 
         confirmButton = new Button(CONFIRM.getString(), this::onConfirm);
-        confirmButton.setEnabled(false);
+        confirmButton.setHoverTooltipSupplier(() -> selectedAccountId < 0 ? CONFIRM_REASON.getString() : null);
+        confirmButton.setInteractive(false);
         // BUG 1 fix — deferred swap; direct setScreen inside a click callback CMEs.
         cancelButton = new Button(CANCEL.getString(), () -> switchScreen(parent));
 
@@ -209,11 +212,12 @@ public class SplitPlayerAccountPickerPopup extends BankSystemGuiScreen {
                     if (selectedPlayerButton != null)
                         selectedPlayerButton.setBackgroundColor(0xFF404040);
                     selectedPlayerButton = rowRef[0];
-                    rowRef[0].setBackgroundColor(0xFF3355AA);
+                    rowRef[0].setBackgroundColor(GuiColors.SELECTED);
                     onPlayerSelected(uuid, name);
                 });
                 rowRef[0].setHeight(20);
                 rowRef[0].setBackgroundColor(0xFF404040);
+                ellipsize(rowRef[0]);
                 playerList.addChild(rowRef[0]);
             }
         }
@@ -231,7 +235,7 @@ public class SplitPlayerAccountPickerPopup extends BankSystemGuiScreen {
         selectedAccountId = -1;
         selectedAccountName = "";
         selectedAccountButton = null;
-        confirmButton.setEnabled(false);
+        confirmButton.setInteractive(false);
         accountsHeader.setText(Component.translatable(ACCOUNTS_HEADER_KEY, name).getString());
         accountList.removeChilds();
         Label loading = new Label(LOADING.getString());
@@ -257,19 +261,26 @@ public class SplitPlayerAccountPickerPopup extends BankSystemGuiScreen {
                             if (selectedAccountButton != null)
                                 selectedAccountButton.setBackgroundColor(0xFF404040);
                             selectedAccountButton = rowRef[0];
-                            rowRef[0].setBackgroundColor(0xFF3355AA);
+                            rowRef[0].setBackgroundColor(GuiColors.SELECTED);
                             selectedAccountId = entry.accountId();
                             selectedAccountName = entry.accountName();
-                            confirmButton.setEnabled(true);
+                            confirmButton.setInteractive(true);
                         });
                         rowRef[0].setHeight(20);
                         rowRef[0].setBackgroundColor(0xFF404040);
+                        ellipsize(rowRef[0]);
                         accountList.addChild(rowRef[0]);
                     }
                 }
                 updateLayout(getGui());
             });
         });
+    }
+
+    /** A name wider than its list ends in "..." and is whole in the tooltip. */
+    private static void ellipsize(Button b) {
+        b.setEllipsisEnabled(true);
+        b.setHoverTooltipSupplier(b::getText);
     }
 
     private void onConfirm() {
@@ -290,7 +301,8 @@ public class SplitPlayerAccountPickerPopup extends BankSystemGuiScreen {
     protected void updateLayout(Gui gui) {
         int width = getWidth();
         int height = getHeight();
-        frame.setBounds((width - frameWidth) / 2, (height - frameHeight) / 2, frameWidth, frameHeight);
+        int fw = Math.min(frameWidth, width - 10), fh = Math.min(frameHeight, height - 10);
+        frame.setBounds((width - fw) / 2, (height - fh) / 2, fw, fh);
         int p = 5;
         int colW = (frame.getWidth() - 3 * p) / 2;
         titleLabel.setBounds(p, p, frame.getWidth() - 2 * p, 15);
@@ -300,7 +312,7 @@ public class SplitPlayerAccountPickerPopup extends BankSystemGuiScreen {
         int listBottom = frame.getHeight() - p - 20 - 5;
         playerList.setBounds(p, listTop, colW, listBottom - listTop);
         accountList.setBounds(p * 2 + colW, listTop, colW, listBottom - listTop);
-        cancelButton.setBounds(p, frame.getHeight() - p - 20, 80, 20);
-        confirmButton.setBounds(frame.getWidth() - p - 80, frame.getHeight() - p - 20, 80, 20);
+        cancelButton.setBounds(frame.getWidth() - p - 80, frame.getHeight() - p - 20, 80, 20);
+        confirmButton.setBounds(cancelButton.getLeft() - p - 80, cancelButton.getTop(), 80, 20);
     }
 }

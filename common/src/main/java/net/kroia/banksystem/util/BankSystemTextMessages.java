@@ -411,6 +411,14 @@ public class BankSystemTextMessages {
     {
         return replaceVariable(ACCOUNT_FROZEN.getString(), Variables.ACCOUNT, String.valueOf(accountNumber));
     }
+    public static String getUnknownIconMessage()
+    {
+        return Component.translatable(prefix+"account_icon_unknown").getString();
+    }
+    public static String getDeleteFrozenAccountMessage(int accountNumber)
+    {
+        return replaceVariable(Component.translatable(prefix+"delete_frozen_account").getString(), Variables.ACCOUNT, String.valueOf(accountNumber));
+    }
     public static String getAccountFreezeSetMessage(int accountNumber)
     {
         return replaceVariable(ACCOUNT_FREEZE_SET.getString(), Variables.ACCOUNT, String.valueOf(accountNumber));
@@ -688,33 +696,6 @@ public class BankSystemTextMessages {
         return NEED_CREATIVE_MODE_FOR_THIS_SCREEN.getString();
     }
 
-
-    private static final Component ATM_SUM_TEXT = Component.translatable(ATMScreen.COMPONENT_STR_START + "sum_text");
-    public static String getATMSumTextMessage(long sum)
-    {
-        String msg = ATM_SUM_TEXT.getString();
-        String normalized = ServerBank.getFormattedAmountStatic(sum);
-        msg = replaceVariable(msg, Variables.AMOUNT, normalized);
-        return msg;
-    }
-
-    private static final Component ATM_AVAILABLE_TEXT = Component.translatable(ATMScreen.COMPONENT_STR_START + "available_text");
-    public static String getATMAvailableTextMessage(long sum)
-    {
-        String msg = ATM_AVAILABLE_TEXT.getString();
-        String normalized = ServerBank.getFormattedAmountStatic(sum);
-        msg = replaceVariable(msg, Variables.AMOUNT, normalized);
-        return msg;
-    }
-
-    private static final Component ATM_NOT_ENOUGH_BALANCE_TEXT = Component.translatable(ATMScreen.COMPONENT_STR_START + "not_enough_money_in_bank");
-    public static String getATMNotEnoughBalance(long sum)
-    {
-        String msg = ATM_NOT_ENOUGH_BALANCE_TEXT.getString();
-        String normalized = ServerBank.getFormattedAmountStatic(sum);
-        msg = replaceVariable(msg, Variables.AMOUNT, normalized);
-        return msg;
-    }
 
 
 

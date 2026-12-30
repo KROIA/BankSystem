@@ -213,9 +213,11 @@ public final class BankBlockTransfer {
                     return;
                 }
                 TransferJournal.Ref journal = journalRef(site);
-                TransactionLedger.atBlock(site.blockEntity(), () -> TransactionLedger.tagged(LedgerType.UPLOAD_DEPOSIT, site.owner(),
+                CompletableFuture<BankStatus> sent = send(() -> TransactionLedger.atBlock(site.blockEntity(), () -> TransactionLedger.tagged(LedgerType.UPLOAD_DEPOSIT, site.owner(),
                         note(site, "coin " + itemID.getName() + " x" + stack.getCount()), journal,
-                        () -> baseBank.depositAsync(finalDeposit))).thenAccept(status -> {
+                        () -> baseBank.depositAsync(finalDeposit))));
+                parkIfUnknown(sent, site, accountNumber, baseSlotId, finalDeposit, journal);
+                sent.thenAccept(status -> {
                     if (status != BankStatus.SUCCESS) {
                         site.restore(slot, stack, journal, status);
                         result.complete(0L);
@@ -260,8 +262,9 @@ public final class BankBlockTransfer {
             if (isMoney) {
                 long finalAmount = amount * ((MoneyItem) stack.getItem()).worth();
                 TransferJournal.Ref journal = journalRef(site);
-                CompletableFuture<BankStatus> depositStatusFuture = TransactionLedger.atBlock(site.blockEntity(), () -> TransactionLedger.tagged(LedgerType.UPLOAD_DEPOSIT, site.owner(),
-                        note(site, "banknote " + itemID.getName() + " x" + amount), journal, () -> bank.depositAsync(finalAmount)));
+                CompletableFuture<BankStatus> depositStatusFuture = send(() -> TransactionLedger.atBlock(site.blockEntity(), () -> TransactionLedger.tagged(LedgerType.UPLOAD_DEPOSIT, site.owner(),
+                        note(site, "banknote " + itemID.getName() + " x" + amount), journal, () -> bank.depositAsync(finalAmount))));
+                parkIfUnknown(depositStatusFuture, site, accountNumber, bank.getItemIDAsync(), finalAmount, journal);
                 depositStatusFuture.thenAccept(depositStatus -> {
                     if (depositStatus != BankStatus.SUCCESS) {
                         site.restore(slot, stack, journal, depositStatus); // Restore item on failure
@@ -273,8 +276,10 @@ public final class BankBlockTransfer {
                 }).exceptionally(ex -> { result.completeExceptionally(ex); return null; });
             } else {
                 TransferJournal.Ref journal = journalRef(site);
-                CompletableFuture<BankStatus> depositStatusFuture = TransactionLedger.atBlock(site.blockEntity(), () -> TransactionLedger.tagged(LedgerType.UPLOAD_DEPOSIT, site.owner(),
-                        note(site, null), journal, () -> bank.depositRealAsync((double) amount)));
+                CompletableFuture<BankStatus> depositStatusFuture = send(() -> TransactionLedger.atBlock(site.blockEntity(), () -> TransactionLedger.tagged(LedgerType.UPLOAD_DEPOSIT, site.owner(),
+                        note(site, null), journal, () -> bank.depositRealAsync((double) amount))));
+                parkIfUnknown(depositStatusFuture, site, accountNumber, bank.getItemIDAsync(),
+                        amount * BankSystemModSettings.ITEM_FRACTION_SCALE_FACTOR, journal);
                 depositStatusFuture.thenAccept(depositStatus -> {
                     if (depositStatus != BankStatus.SUCCESS) {
                         site.restore(slot, stack, journal, depositStatus); // Restore item on failure
@@ -288,6 +293,25 @@ public final class BankBlockTransfer {
             }
         }).exceptionally(ex -> { result.completeExceptionally(ex); return null; });
         return result;
+    }
+
+    /** A deposit that throws counts as outcome unknown (it may have been applied): parked, never refunded blindly. */
+    private static CompletableFuture<BankStatus> send(java.util.function.Supplier<CompletableFuture<BankStatus>> deposit) {
+        try {
+            return deposit.get();
+        } catch (RuntimeException e) {
+            return CompletableFuture.failedFuture(e);
+        }
+    }
+
+    /** The stack left its slot and the outcome stayed unknown: nothing is put back, the transfer is parked for the admin. */
+    private static void parkIfUnknown(CompletableFuture<BankStatus> sent, Site site, int accountNumber, ItemID item, long raw,
+                                      TransferJournal.Ref journal) {
+        sent.whenComplete((status, ex) -> {
+            if (ex != null)
+                AdminAudit.parkTransfer(accountNumber, item, raw, journal.transferId(), site.owner(),
+                        note(site, null) + " deposit", ex);
+        });
     }
 
     /**
@@ -339,6 +363,15 @@ public final class BankBlockTransfer {
                 {
                     result.complete(0);
                     return; // Failed to lock the amount, return 0
+                }
+
+                // The block was broken or unloaded while the calls ran: nothing put into it would be kept.
+                if (be.isRemoved()) {
+                    itemBank.unlockAmountAsync(amountToReserveFinal);
+                    BACKEND_INSTANCES.LOGGER.warn("[" + site.logTag() + "] Block at " + where + " is gone, "
+                            + amountToReserveFinal + " (raw) " + item + " stays on account " + accountNumber);
+                    result.complete(0);
+                    return;
                 }
 
                 // Try to fill the container with the item. Keep the exact stack we insert so a
