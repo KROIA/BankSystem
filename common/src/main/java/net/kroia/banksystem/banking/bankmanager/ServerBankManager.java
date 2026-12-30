@@ -1030,13 +1030,28 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
 
     @Override
     public @Nullable User getUserByName(String name) {
-        String lowerCaseName = name.toLowerCase();
-        for (User user : userMap.values()) {
-            if (user.getName().toLowerCase().equals(lowerCaseName)) {
-                return user;
-            }
+        List<User> matches = new ArrayList<>();
+        for (User user : userMap.values())
+            if (user.getName().equalsIgnoreCase(name))
+                matches.add(user);
+        if (matches.stream().anyMatch(u -> u.getName().equals(name)))
+            matches.removeIf(u -> !u.getName().equals(name)); // offline mode: "Steve" and "steve" are two players
+        if (matches.size() <= 1)
+            return matches.isEmpty() ? null : matches.get(0);
+        // BS-380: a renamed player who did not join since keeps the old name here, and another player can have it now.
+        // The one who joined last has the name; an untrusted slave's word does not count. Unknown: refuse, don't guess.
+        User latest = null;
+        synchronized (lastServer) {
+            for (Map.Entry<UUID, String> join : lastServer.entrySet())
+                if (join.getValue().isEmpty() || isSlaveServerTrusted(join.getValue()))
+                    for (User user : matches)
+                        if (user.getUUID().equals(join.getKey()))
+                            latest = user;
         }
-        return null;
+        if (latest == null)
+            warn("Several players are stored with the name '" + name + "' and none of them joined since the server start: "
+                    + "the name is refused until one of them joins.");
+        return latest;
     }
 
     @Override
@@ -2305,6 +2320,44 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
     @Override
     public void onPlayerJoin(UUID playerUUID, String playerName)
     {
+        onPlayerJoin(playerUUID, playerName, "");
+    }
+
+    /**
+     * The server (this one = "" or a trusted slave) each player joined last since the start, in join order. A player who
+     * left stays.
+     */
+    private final Map<UUID, String> lastServer = Collections.synchronizedMap(new LinkedHashMap<>());
+    /**
+     * The untrusted slave that reported the player's join after that. It can report any player, so this only adds that
+     * slave to the receivers of the player's own chat lines. Bounded, the UUIDs come from outside.
+     */
+    private final Map<UUID, String> untrustedServer = Collections.synchronizedMap(new LinkedHashMap<>() {
+        @Override protected boolean removeEldestEntry(Map.Entry<UUID, String> eldest) { return size() > 10_000; }
+    });
+
+    /** @return the trusted slave the player joined last, "" for the master itself, null when neither is known */
+    public @Nullable String getLastServer(UUID playerUUID) {
+        return lastServer.get(playerUUID);
+    }
+
+    /** @return the untrusted slave that says the player joined it last, or null */
+    public @Nullable String getUntrustedServer(UUID playerUUID) {
+        return untrustedServer.get(playerUUID);
+    }
+
+    /** @param slaveID the slave that reports the join, "" for a join on this server */
+    public void onPlayerJoin(UUID playerUUID, String playerName, String slaveID)
+    {
+        if (!slaveID.isEmpty() && !isSlaveServerTrusted(slaveID)) {
+            untrustedServer.put(playerUUID, slaveID); // no account, no name change
+            return;
+        }
+        untrustedServer.remove(playerUUID);
+        synchronized (lastServer) {
+            lastServer.remove(playerUUID); // to the end of the join order
+            lastServer.put(playerUUID, slaveID);
+        }
         if(!userExists(playerUUID)) {
             addUser(playerUUID, playerName);
         }
@@ -2679,14 +2732,8 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
     }
     public @Nullable ServerBankAccount getPersonalBankAccount_internal(String userName)
     {
-        for(Map.Entry<Integer, ServerBankAccount> entry : bankAccounts.entrySet()) {
-            ServerBankAccount account = entry.getValue();
-            User creator = account.getPersonalBankOwner();
-            if(creator != null && creator.getName().equals(userName)) {
-                return account; // Found the personal bank account
-            }
-        }
-        return null; // No personal bank account found for this user
+        User user = getUserByName(userName); // BS-380
+        return user == null ? null : getPersonalBankAccount_internal(user.getUUID());
     }
     public @Nullable ServerBankAccount getOrCreatePersonalBankAccount_internal(UUID userUUID)
     {

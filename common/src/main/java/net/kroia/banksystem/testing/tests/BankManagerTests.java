@@ -13,7 +13,10 @@ import net.kroia.banksystem.banking.bank.ServerBank;
 import net.kroia.banksystem.banking.bankaccount.ServerBankAccount;
 import net.kroia.banksystem.banking.bankmanager.AsyncBankManager;
 import net.kroia.banksystem.banking.bankmanager.BankManager;
+import net.kroia.banksystem.banking.bankmanager.ServerBankManager;
 import net.kroia.banksystem.banking.company.AsyncCompanyManager;
+import net.kroia.banksystem.banking.ledger.TransactionLedger;
+import net.kroia.banksystem.minecraft.command.ServerBankSystemCommandHandler;
 import net.kroia.banksystem.minecraft.item.custom.money.MoneyItem;
 import net.kroia.banksystem.testing.BankSystemTestCategories;
 import net.kroia.banksystem.testing.LiveStateGuard;
@@ -27,7 +30,9 @@ import net.minecraft.world.item.Items;
 
 import java.util.ArrayList;
 import java.util.ConcurrentModificationException;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
@@ -90,6 +95,8 @@ public class BankManagerTests extends TestSuite {
         // Task #144 — small lookups only for readers of the account
         addTest("personal_account_lookups_need_reader", this::testPersonalAccountLookupsNeedReader);
         addTest("company_account_list_visible_to_caller", this::testCompanyAccountListVisibleToCaller);
+        // BS-380 — two stored players with one name
+        addTest("same_name_latest_join_wins", this::testSameNameLatestJoinWins);
         // BS-303 — the master's async API runs its work on the server thread
         addTest("async_api_runs_on_server_thread", this::testAsyncApiRunsOnServerThread);
     }
@@ -819,5 +826,72 @@ public class BankManagerTests extends TestSuite {
         } finally {
             if (!wasBlacklisted) manager.allowItemID(money);
         }
+    }
+
+    /**
+     * BS-380: A was renamed and did not join since, B took the name. By-name lookups and commands mean B once B joined;
+     * B's own commands always mean B; without a join, or with only an untrusted slave's word, the name is refused.
+     */
+    private TestResult testSameNameLatestJoinWins() {
+        if (!(manager instanceof ServerBankManager master)) return fail("no master bank manager");
+        String name = "BS380Alpha", untrusted = "bs380-untrusted-slave";
+        if (master.isSlaveServerTrusted(untrusted)) return fail("test slave id is trusted");
+        ItemID money = MoneyItem.getItemID();
+        // both orders of the UUIDs: a hash map returns the same one first every time
+        UUID[] ids = {UUID.fromString("00000000-0000-0000-0000-000000038001"), UUID.fromString("00000000-0000-0000-0000-000000038002"),
+                UUID.fromString("00000000-0000-0000-0000-000000038003")};
+        UUID sender = ids[2];
+        ServerBankSystemCommandHandler commands = (ServerBankSystemCommandHandler) BankSystemModBackend.getInstances_forTesting().COMMAND_HANDLER.getSync();
+        Map<UUID, List<String>> lines = new HashMap<>();
+        for (int first = 0; first < 2; first++) {
+            UUID a = ids[first], b = ids[1 - first];
+            try {
+                master.addUser(new User(a, name)); // stored from an earlier session, no join
+                master.addUser(new User(b, name));
+                master.addUser(new User(sender, "BS380Sender"));
+                IServerBankAccount accA = master.getOrCreatePersonalBankAccount(a), accB = master.getOrCreatePersonalBankAccount(b),
+                        accS = master.getOrCreatePersonalBankAccount(sender);
+                TransactionLedger.withoutRawLog(() -> { accA.getOrCreateBank(money).setBalance(0); accB.getOrCreateBank(money).setBalance(0);
+                    return accS.getOrCreateBank(money).setBalance(10_000); });
+                if (first == 0) { // later rounds have joins from the first one
+                    if (master.getUserByName(name) != null) return fail("nobody joined: the name must be refused");
+                    if (commands.money_send_user(sender, name, 1) || accS.getBank(money).getBalance() != 10_000)
+                        return fail("money was sent to an ambiguous name");
+                    master.onPlayerJoin(b, name, untrusted);
+                    if (master.getUserByName(name) != null) return fail("an untrusted slave's join decided the name");
+                }
+                master.onPlayerJoin(b, name);
+                if (master.getUserByName(name) == null || !master.getUserByName(name).getUUID().equals(b)) return fail("the name does not mean the player who joined last");
+                if (master.getPersonalBankAccount(name) != accB) return fail("the account by name is not B's");
+                if (!commands.money_send_user(sender, name, 1)) return fail("/money send failed");
+                if (accA.getBank(money).getBalance() != 0 || accB.getBank(money).getBalance() == 0) return fail("/money send paid the wrong player");
+
+                // own commands: A joined last, B still means B
+                master.onPlayerJoin(a, name);
+                master.setBanksystemAdminMode(b, true);
+                long before = accB.getBank(money).getBalance();
+                if (!commands.money_add_user(b, name, 5) || accB.getBank(money).getBalance() <= before || accA.getBank(money).getBalance() != 0)
+                    return fail("/money add for oneself changed the other account");
+                master.setBanksystemAdminMode(b, false);
+                lines.clear();
+                ServerBankSystemCommandHandler.messageListener_forTesting = (p, m) -> lines.computeIfAbsent(p, k -> new ArrayList<>()).add(m);
+                if (!commands.bank_show_user(b, name)) return fail("/bank failed");
+                if (!lines.getOrDefault(b, List.of()).equals(List.of(accB.toJsonString()))) return fail("/bank showed another account: " + lines);
+
+                // offline mode: an exact spelling wins over another player's different case
+                master.addUser(new User(UUID.fromString("00000000-0000-0000-0000-000000038004"), name.toLowerCase()));
+                User lower = master.getUserByName(name.toLowerCase());
+                if (lower == null || !lower.getName().equals(name.toLowerCase())) return fail("the exact spelling was not preferred");
+            } finally {
+                ServerBankSystemCommandHandler.messageListener_forTesting = null;
+                master.setBanksystemAdminMode(b, false);
+                for (UUID id : List.of(a, b, sender, UUID.fromString("00000000-0000-0000-0000-000000038004"))) {
+                    if (master.getPersonalBankAccount(id) != null && master.getPersonalBankAccount(id).getBank(money) != null)
+                        TransactionLedger.withoutRawLog(() -> master.getPersonalBankAccount(id).getBank(money).setBalance(0)); // removeUser drops the account
+                    master.removeUser(id);
+                }
+            }
+        }
+        return pass("the name means the player who joined last, own commands mean oneself, an unclear name is refused");
     }
 }

@@ -508,7 +508,7 @@ public class AsyncBankManager implements IAsyncBankManager {
                 case FunctionType.ToJsonStringAsync -> fullRead ? OutputData.of(input.function, bankManager.toJsonString()) : OutputData.of(input.function);
                 case FunctionType.OnPlayerJoinAsync -> {
                     ParamGroup_UUID_String  param = input.decodeParams();
-                    bankManager.onPlayerJoin(param.uuid, param.string);
+                    ((ServerBankManager) bankManager).onPlayerJoin(param.uuid, param.string, slaveID);
                     yield OutputData.of(input.function);
                 }
 

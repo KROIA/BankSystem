@@ -368,6 +368,16 @@ public class ServerBankSystemCommandHandler implements IServerBankSystemCommandH
     }
 
 
+    /** BS-380: the executor's own name always means the executor, also when another stored player has the same name. */
+    private static @Nullable User resolveUser(UUID executor, String userName) {
+        ISyncServerBankManager bankManager = BACKEND_INSTANCES.SERVER_BANK_MANAGER.getSync();
+        User self = bankManager.getUserByUUID(executor);
+        return self != null && self.getName().equals(userName) ? self : bankManager.getUserByName(userName);
+    }
+    private static @Nullable ISyncServerBank personalMoneyBank(@Nullable User user) {
+        return user == null ? null : BACKEND_INSTANCES.SERVER_BANK_MANAGER.getSync().getOrCreatePersonalBank(user.getUUID(), MoneyItem.getItemID());
+    }
+
     @Override
     public boolean money_add(@NotNull UUID executor, double amount) {
         String userName = tryGetPlayerName(executor);
@@ -388,8 +398,7 @@ public class ServerBankSystemCommandHandler implements IServerBankSystemCommandH
     public boolean money_add_user(@NotNull UUID executor, String userName, double amount) {
         if(!isPlayerAdmin(executor))
             return false;
-        ISyncServerBankManager bankManager = BACKEND_INSTANCES.SERVER_BANK_MANAGER.getSync();
-        ISyncServerBank bank = bankManager.getOrCreatePersonalBank(userName, MoneyItem.getItemID());
+        ISyncServerBank bank = personalMoneyBank(resolveUser(executor, userName));
         if(bank == null)
         {
             ClientConsoleMessagePacket.sendMessageFromMaster(executor, BankSystemTextMessages.getBankNotFoundMessage(userName, MoneyItem.getMoneyItemName()));
@@ -441,8 +450,7 @@ public class ServerBankSystemCommandHandler implements IServerBankSystemCommandH
     public boolean money_set_user(@NotNull UUID executor, String userName, double amount) {
         if(!isPlayerAdmin(executor))
             return false;
-        ISyncServerBankManager bankManager = BACKEND_INSTANCES.SERVER_BANK_MANAGER.getSync();
-        ISyncServerBank bank = bankManager.getOrCreatePersonalBank(userName, MoneyItem.getItemID());
+        ISyncServerBank bank = personalMoneyBank(resolveUser(executor, userName));
         if(bank == null)
         {
             sendMessage(executor, BankSystemTextMessages.getBankNotFoundMessage(userName, MoneyItem.getMoneyItemName()));
@@ -452,7 +460,7 @@ public class ServerBankSystemCommandHandler implements IServerBankSystemCommandH
         net.kroia.banksystem.banking.ledger.TransactionLedger.withoutRawLog(() -> bank.setRealBalance(amount)); // BS-254: ADMIN_SET row below
         net.kroia.banksystem.banking.ledger.TransactionLedger.logBank(bank, net.kroia.banksystem.api.ledger.LedgerType.ADMIN_SET, Math.abs(bank.getBalance() - oldBalance),
                 net.kroia.banksystem.banking.ledger.TransactionLedger.admin(executor), "money set " + userName + ": " + oldBalance + "->" + bank.getBalance());
-        User owner = bankManager.getUserByName(userName);
+        User owner = resolveUser(executor, userName);
         if (owner == null) {
             sendMessage(executor, BankSystemTextMessages.getUserNotFoundMessage(userName));
             return true;
@@ -493,8 +501,7 @@ public class ServerBankSystemCommandHandler implements IServerBankSystemCommandH
     public boolean money_remove_user(@NotNull UUID executor, String userName, double amount) {
         if(!isPlayerAdmin(executor))
             return false;
-        ISyncServerBankManager bankManager = BACKEND_INSTANCES.SERVER_BANK_MANAGER.getSync();
-        ISyncServerBank bank = bankManager.getOrCreatePersonalBank(userName, MoneyItem.getItemID());
+        ISyncServerBank bank = personalMoneyBank(resolveUser(executor, userName));
         if(bank == null)
         {
             sendMessage(executor, BankSystemTextMessages.getBankNotFoundMessage(userName, MoneyItem.getMoneyItemName()));
@@ -526,13 +533,14 @@ public class ServerBankSystemCommandHandler implements IServerBankSystemCommandH
     public boolean money_send_user(@NotNull UUID executor, String toUserName, double amount) {
         String fromUserName = tryGetPlayerName(executor);
         ISyncServerBankManager bankManager = BACKEND_INSTANCES.SERVER_BANK_MANAGER.getSync();
-        ISyncServerBank fromBank = bankManager.getOrCreatePersonalBank(fromUserName, MoneyItem.getItemID());
+        ISyncServerBank fromBank = bankManager.getOrCreatePersonalBank(executor, MoneyItem.getItemID());
         if(fromBank == null)
         {
             sendMessage(executor, BankSystemTextMessages.getBankNotFoundMessage(fromUserName, MoneyItem.getMoneyItemName()));
             return false;
         }
-        ISyncServerBank toBank = bankManager.getOrCreatePersonalBank(toUserName, MoneyItem.getItemID());
+        User toUser = resolveUser(executor, toUserName);
+        ISyncServerBank toBank = personalMoneyBank(toUser);
         if(toBank == null)
         {
             sendMessage(executor, BankSystemTextMessages.getBankNotFoundMessage(toUserName, MoneyItem.getMoneyItemName()));
@@ -547,8 +555,8 @@ public class ServerBankSystemCommandHandler implements IServerBankSystemCommandH
         // BS-329: the shared payment service checks WITHDRAW, frozen accounts (Task #117), allowed item, auto-accept
         // and the queue limit, and moves the money as a tagged TRANSFER.
         net.kroia.banksystem.banking.payment.PaymentResult result = net.kroia.banksystem.banking.payment.PaymentService.send(
-                executor, bankManager.getOrCreatePersonalBankAccount(fromUserName).getAccountNumber(),
-                bankManager.getOrCreatePersonalBankAccount(toUserName).getAccountNumber(),
+                executor, bankManager.getOrCreatePersonalBankAccount(executor).getAccountNumber(),
+                bankManager.getOrCreatePersonalBankAccount(toUser.getUUID()).getAccountNumber(),
                 MoneyItem.getItemID(), fromBank.convertToRawAmount(amount));
         switch (result) {
             case PAID:
@@ -752,7 +760,8 @@ public class ServerBankSystemCommandHandler implements IServerBankSystemCommandH
                 return false;
         }
 
-        IServerBankAccount account = bankManager.getOrCreatePersonalBankAccount(userName);
+        User user = resolveUser(executor, userName);
+        IServerBankAccount account = user == null ? null : bankManager.getOrCreatePersonalBankAccount(user.getUUID());
         if (account == null) {
             sendMessage(executor, BankSystemTextMessages.getBankNotFoundMessage(userName, MoneyItem.getMoneyItemName()));
             return false;
