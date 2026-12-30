@@ -666,6 +666,17 @@ public interface ISyncServerBankManager {
 
 
     /**
+     * The part of a slot's locked balance that BankSystem itself holds for good: the queued payments this account
+     * sent. Locks of other mods and the short locks of a running withdrawal (Bank Terminal, Download block,
+     * crafting) are not included. Master, server thread.
+     *
+     * @return the raw amount, or empty when it can't be told: no such account or slot, or the slot is bound to an
+     *         external currency that is suspended or unavailable
+     * @since 2.4.0
+     */
+    java.util.OptionalLong getReservedByBankSystem(int accountNumber, ItemID itemID);
+
+    /**
      * Call this function when a player joins the server to setup its bank account
      * @param playerUUID
      * @param playerName
