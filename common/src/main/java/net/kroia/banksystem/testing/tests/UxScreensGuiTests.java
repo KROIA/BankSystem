@@ -3,9 +3,12 @@ package net.kroia.banksystem.testing.tests;
 import net.kroia.banksystem.screen.custom.ATMScreen;
 import net.kroia.banksystem.screen.custom.AuditScreen;
 import net.kroia.banksystem.screen.custom.CompanyManagementScreen;
+import net.kroia.banksystem.screen.uiElements.PickerPopup;
+import net.kroia.banksystem.screen.uiElements.tabbody.DangerTabBody;
 import net.kroia.banksystem.screen.uiElements.tabbody.StatisticsTabBody;
 import net.kroia.banksystem.testing.BankSystemTestCategories;
 import net.kroia.modutilities.gui.elements.Button;
+import net.kroia.modutilities.gui.elements.TextBox;
 import net.kroia.testkit.TestCategory;
 import net.kroia.testkit.TestResult;
 import net.kroia.testkit.TestSuite;
@@ -36,12 +39,14 @@ public class UxScreensGuiTests extends TestSuite {
         addTest("atm_withdraw_greyed_without_amount", this::atmNoAmount);
         addTest("statistics_bar_sections", this::barSections);
         addTest("company_payouts_tab_and_danger_zone", this::companyTabs);
+        addTest("danger_zone_confirm_takes_long_names", this::longCompanyName);
+        addTest("founder_picker_says_could_not_load", this::founderPickerNoData);
     }
 
     @Override
     public void teardown() {
         if (Gui.screen() instanceof ATMScreen || Gui.screen() instanceof AuditScreen
-                || Gui.screen() instanceof CompanyManagementScreen) Gui.close();
+                || Gui.screen() instanceof CompanyManagementScreen || Gui.screen() instanceof PickerPopup) Gui.close();
     }
 
     private static String text(String key, Object... args) {
@@ -116,6 +121,35 @@ public class UxScreensGuiTests extends TestSuite {
         if (buttons.size() != 1) return fail("Transfer button not shown before a founder is picked");
         return assertTrue("Transfer greyed out until a founder is picked",
                 !Gui.onClient(() -> ((Button) buttons.get(0).handle()).isClickable()));
+    }
+
+    private TestResult longCompanyName() {
+        String name = "A company name far longer than twenty characters";
+        Gui.onClient(() -> net.kroia.modutilities.gui.client.ClientCompat.setScreen(
+                new CompanyManagementScreen(Integer.MAX_VALUE, name, true, true)));
+        Gui.waitForScreen(CompanyManagementScreen.class, 100);
+        Gui.waitTicks(20);
+        Gui.click(text("gui.banksystem.company_management_screen.tab.danger"));
+        Gui.waitTicks(10);
+        var boxes = Gui.findAll(n -> n.visible() && n.handle() instanceof TextBox);
+        if (boxes.isEmpty()) return fail("no confirm box");
+        for (var box : boxes)
+            if (Gui.onClient(() -> ((TextBox) box.handle()).getMaxChars()) < name.length())
+                return fail("the confirm box can't hold the company name");
+        return pass("confirm box takes " + name.length() + " characters");
+    }
+
+    /** No account data (here: no such account) is not "no other workers". */
+    private TestResult founderPickerNoData() {
+        Gui.onClient(() -> {
+            var screen = new CompanyManagementScreen(Integer.MAX_VALUE, "UxTestCo", true, true);
+            net.kroia.modutilities.gui.client.ClientCompat.setScreen(screen);
+            new DangerTabBody(screen).openTargetPicker(Integer.MAX_VALUE);
+        });
+        Gui.waitForScreen(PickerPopup.class, 100);
+        String expected = text("gui.banksystem.request.could_not_load");
+        for (int i = 0; i < 600 && shown(expected) == 0; i++) Gui.waitTicks(1);
+        return assertTrue("the picker says it could not load", shown(expected) == 1);
     }
 
     private TestResult barSections() {

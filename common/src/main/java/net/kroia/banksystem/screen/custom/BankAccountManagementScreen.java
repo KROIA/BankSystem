@@ -999,8 +999,8 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
     }
 
 
-    /** BS-234: asks what happens to removed shares (one popup per share item), then saves. */
-    private void onSaveChangesButtonClicked()
+    /** BS-234: asks what happens to removed shares (one popup per share item), then saves. Public for the GUI test. */
+    public void onSaveChangesButtonClicked()
     {
         Deque<BankAccountManagementItem> todo = new ArrayDeque<>();
         if (canManage) {
@@ -1106,7 +1106,6 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
         }
 
         UpdateBankAccountRequest.InputData input = new UpdateBankAccountRequest.InputData(accountNumber, accountName, accountIconChangedFlag ? pickedIcon : null, bankData, setUsers, pendingFrozen);
-        accountIconChangedFlag = false;
         // BS-350: card changes go out after the account save (members first), edits before deletes
         java.util.Deque<PaymentRequest.Input> cardOps = new ArrayDeque<>();
         for (Map.Entry<Integer, PaymentRequest.CardEdit> e : pendingCardEdits.entrySet())
@@ -1368,6 +1367,18 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
                 }));
     }
 
+    /** The new account icon, sent with the next save. Public for the GUI test. */
+    public void pickIcon(ItemID id, ItemStack itemStack) {
+        pickedIcon = id;
+        accountIconChangedFlag = true;
+        accountIconButton.setItem(itemStack);
+    }
+
+    /** A picked icon the server has not accepted yet. For the GUI test. */
+    public boolean iconPending() {
+        return accountIconChangedFlag;
+    }
+
     /** Only items that already have an item number: an account icon never creates one. */
     private void onIconButtonClicked() {
         List<ItemStack> items = new ArrayList<>();
@@ -1379,11 +1390,8 @@ public class BankAccountManagementScreen extends BankSystemGuiScreen {
                 items,
                 (itemStack)->{
                     ItemID id = ItemIDManager.getItemID(itemStack);
-                    if (id.isValid()) {
-                        pickedIcon = id;
-                        accountIconChangedFlag = true;
-                        accountIconButton.setItem(itemStack);
-                    }
+                    if (id.isValid())
+                        pickIcon(id, itemStack);
                     net.kroia.modutilities.gui.client.ClientCompat.setScreen(this);
                 }
         );

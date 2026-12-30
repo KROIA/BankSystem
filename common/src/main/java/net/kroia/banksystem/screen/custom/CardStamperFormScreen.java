@@ -176,6 +176,11 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
 
     /** Before another card replaces the edits of a loaded one: ask. A new card's fields have nothing to save to. */
     private void keepEdits(Runnable then) {
+        keepEdits(then, then);
+    }
+
+    /** {@code afterSave} runs instead of {@code then} when the edits were saved first. */
+    private void keepEdits(Runnable then, Runnable afterSave) {
         if (cardId == 0 || !isDirty()) {
             then.run();
             return;
@@ -183,7 +188,7 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
         ClientCompat.setScreen(QuestionScreen.unsavedChanges(this, () -> {
             revert();
             then.run();
-        }, () -> save(then)));
+        }, () -> save(afterSave)));
     }
 
     /** The form as a request payload; null (with a status text) when a limit amount is unreadable. */
@@ -295,7 +300,8 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
                     if (out.result() != PaymentResult.OK) { showResult(out.result()); return; }
                     for (PaymentRequest.CardView c : out.cards()) {
                         Button b = new Button(c.name().isEmpty() ? "#" + c.cardId() : c.name() + " (#" + c.cardId() + ")",
-                                () -> keepEdits(() -> apply(c)));
+                                // after a save, c is the card from before it: take the card from the reload that follows
+                                () -> keepEdits(() -> apply(c), () -> pendingCardId = c.cardId()));
                         b.setId("card_pick_" + c.cardId());
                         b.setHeight(20);
                         cardList.addChild(b);

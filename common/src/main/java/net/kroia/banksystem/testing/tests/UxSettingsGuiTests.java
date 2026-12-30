@@ -50,6 +50,7 @@ public class UxSettingsGuiTests extends TestSuite {
     public void registerTests() {
         addTest("settings_search_finds_texts_and_values", this::settingsSearch);
         addTest("settings_name_the_missing_answer", this::noAnswer);
+        addTest("settings_search_finds_on_and_off", this::searchOnOff);
         addTest("display_setup_save_and_unsaved", this::displaySetup);
         addTest("block_settings_ask_when_unsaved", this::blockSettings);
         addTest("balance_history_empty_line", this::emptyHistory);
@@ -84,6 +85,29 @@ public class UxSettingsGuiTests extends TestSuite {
                     + (list.getListView().getChilds().size() == all);
         });
         return assertEquals("all categories, by value, nothing, cleared", "true 1 0 true", got);
+    }
+
+    /** A check box shows no word; the search finds it by "on" / "off" of the current language. */
+    private TestResult searchOnOff() {
+        String got = Gui.onClient(() -> {
+            StringBuilder out = new StringBuilder();
+            String off = " " + Component.translatable("options.off").getString();
+            for (boolean on : new boolean[]{false, true}) {
+                BankSystemModSettings settings = new BankSystemModSettings();
+                settings.UTILITIES.LOGGING_ENABLE_INFO.set(on); // a row
+                settings.INTEGRATIONS.DISCORD_ENABLED.set(on);  // a section
+                ModSettingsScreen screen = new ModSettingsScreen(null);
+                screen.handleResponse(new ModSettingsRequest.OutputData(true, "",
+                        new SettingsStore().toJsonString(settings.getEditableGroups())), "");
+                SettingsList list = screen.getSettingsList();
+                for (String key : List.of("Utilities.LOGGING_ENABLE_INFO", "Integrations.DISCORD_ENABLED")) {
+                    list.setSearch(Component.translatable(SETTINGS + "setting." + key).getString() + off);
+                    out.append(list.getListView().getChilds().size()).append(' ');
+                }
+            }
+            return out.toString().trim();
+        });
+        return assertEquals("found by 'off' only while off (row, section)", "1 1 0 0", got);
     }
 
     private TestResult noAnswer() {

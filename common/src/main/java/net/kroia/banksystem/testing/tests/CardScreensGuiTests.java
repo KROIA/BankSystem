@@ -71,6 +71,7 @@ public class CardScreensGuiTests extends TestSuite {
         addTest("management_card_settings_close_asks", this::settingsCloseAsks); // BS-388 K1
         addTest("management_admin_edits_foreign_card_in_creative_only", this::foreignCardCreativeOnly); // BS-361
         addTest("management_layout_scale_2_and_3", this::managementLayout);
+        addTest("management_picked_icon_kept_until_the_save_is_accepted", this::iconPendingUntilSaved);
     }
 
     @Override
@@ -388,6 +389,27 @@ public class CardScreensGuiTests extends TestSuite {
         } finally {
             fixture(Op.CLEANUP, 0, 0, 0); // game mode and admin flag back
         }
+    }
+
+    /** A failed save must not lose the picked icon: it stays pending until the server has accepted it. */
+    private TestResult iconPendingUntilSaved() {
+        if (skipsHere()) return skip("untrusted slave or master down");
+        Output fx = fixture(Op.PREPARE, 0, 0, 0);
+        if (fx.account() == 0) return fail("fixture not prepared");
+        openManagement(fx.account());
+        byId("card_row_" + fx.card()); // the account data is there
+        boolean pending = Gui.onClient(() -> {
+            var screen = (BankAccountManagementScreen) net.kroia.modutilities.gui.client.ClientCompat.screen();
+            var id = net.kroia.banksystem.util.ItemIDManager.getItemIDMap().keySet().stream()
+                    .filter(net.kroia.banksystem.util.ItemIDManager::isResolvableOnThisServer).findFirst().orElseThrow();
+            screen.pickIcon(id, id.getStack());
+            screen.onSaveChangesButtonClicked();
+            return screen.iconPending(); // the answer cannot be here yet
+        });
+        if (!pending) return fail("the picked icon is dropped before the server answered");
+        return assertTrue("cleared by the accepted save", Gui.waitUntil(() ->
+                net.kroia.modutilities.gui.client.ClientCompat.screen() instanceof BankAccountManagementScreen s
+                        && !s.iconPending(), WAIT_TICKS));
     }
 
     private TestResult managementLayout() {

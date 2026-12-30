@@ -1,6 +1,7 @@
 package net.kroia.banksystem.screen.uiElements.tabbody;
 
 import net.kroia.banksystem.BankSystemMod;
+import net.kroia.banksystem.banking.clientdata.BankUserData;
 import net.kroia.banksystem.banking.company.AsyncCompanyManager;
 import net.kroia.banksystem.screen.custom.CompanyManagementScreen;
 import net.kroia.banksystem.screen.uiElements.PickerPopup;
@@ -14,7 +15,7 @@ import net.kroia.modutilities.gui.screens.QuestionScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
-import java.util.List;
+import java.util.Comparator;
 import java.util.UUID;
 
 /**
@@ -42,7 +43,7 @@ public class DangerTabBody extends TabBody {
     private final TextBox dissolveConfirmBox;
     private final Button dissolveButton;
 
-    private String selectedTarget = "";
+    private BankUserData selectedTarget;
 
     public DangerTabBody(CompanyManagementScreen screen) {
         super(screen);
@@ -67,6 +68,7 @@ public class DangerTabBody extends TabBody {
         dissolveHintLabel = new Label(tr("dissolve_hint"));
         dissolveHintLabel.setAlignment(Label.Alignment.LEFT);
         dissolveConfirmBox = new TextBox();
+        dissolveConfirmBox.setMaxChars(Short.MAX_VALUE); // company names have no length limit (default: 20)
         dissolveButton = new Button(tr("dissolve"), this::onDissolve);
         setAllowed(dissolveButton, false, tr("dissolve_hint"));
         dissolveConfirmBox.setOnTextChanged(t -> setAllowed(dissolveButton, nameMatches(dissolveConfirmBox), tr("dissolve_hint")));
@@ -74,6 +76,7 @@ public class DangerTabBody extends TabBody {
         closeHintLabel = new Label(tr("close_market_confirm_msg"));
         closeHintLabel.setAlignment(Label.Alignment.LEFT);
         closeConfirmBox = new TextBox();
+        closeConfirmBox.setMaxChars(Short.MAX_VALUE);
         closeMarketButton = new Button(tr("close_market"), this::onCloseMarket);
         net.kroia.modutilities.gui.GuiColors.setButtonColor(closeMarketButton, net.kroia.modutilities.gui.GuiColors.DANGER);
         setAllowed(closeMarketButton, false, tr("close_market_confirm_msg"));
@@ -129,42 +132,47 @@ public class DangerTabBody extends TabBody {
     private void onPickTarget() {
         var info = screen.info();
         if (info == null || !info.present()) return;
+        openTargetPicker(info.bankAccountNr());
+    }
+
+    /** Public for the GUI test. */
+    public void openTargetPicker(int accountNr) {
         var bank = screen.clientBankManager();
-        int accountNr = info.bankAccountNr();
-        List<String> founders = info.founderNames() == null ? List.of() : info.founderNames();
         UUID self = screen.callerUUID();
-        BankSystemGuiScreen.switchScreen(new PickerPopup<String>(screen, PlayerPickerPopup.TITLE, PlayerPickerPopup.CANCEL,
-                Component.translatable(PREFIX + "no_other_workers"), name -> name, this::chooseTarget) {
+        BankSystemGuiScreen.switchScreen(new PickerPopup<BankUserData>(screen, PlayerPickerPopup.TITLE, PlayerPickerPopup.CANCEL,
+                Component.translatable(PREFIX + "no_other_workers"), u -> u.userName, this::chooseTarget) {
             {
-                bank.getBankAccountDataAsync(accountNr).thenAccept(data -> onClientThread(() -> setItems(data == null ? List.of()
-                        : data.users.values().stream()
-                                .filter(u -> !u.userUUID.equals(self) && !founders.contains(u.userName))
-                                .map(u -> u.userName)
-                                .sorted(String.CASE_INSENSITIVE_ORDER)
-                                .toList())));
+                bank.getBankAccountDataAsync(accountNr).whenComplete((data, ex) -> onClientThread(() -> {
+                    if (data == null) fail(Component.translatable("gui.banksystem.request.could_not_load"));
+                    else setItems(data.users.values().stream()
+                            .filter(u -> !u.userUUID.equals(self)) // the server refuses anyone who is a founder already
+                            .sorted(Comparator.comparing((BankUserData u) -> u.userName, String.CASE_INSENSITIVE_ORDER))
+                            .toList());
+                }));
             }
         });
     }
 
-    private void chooseTarget(String name) {
-        selectedTarget = name;
-        targetPickerButton.setText(name);
+    private void chooseTarget(BankUserData target) {
+        selectedTarget = target;
+        targetPickerButton.setText(target.userName);
         setAllowed(transferButton, true, "");
     }
 
     private void onTransfer() {
-        if (selectedTarget.isEmpty()) return;
+        BankUserData target = selectedTarget;
+        if (target == null) return;
         String msg = tr("transfer_confirm_msg")
                 .replace("%company%", canonicalName())
-                .replace("%target%", selectedTarget);
+                .replace("%target%", target.userName);
         BankSystemGuiScreen.switchScreen(new QuestionScreen(screen, tr("transfer_confirm_title"), msg, tr("transfer"),
-                () -> AsyncCompanyManager.transferFounderAsync(canonicalName(), screen.callerUUID(), selectedTarget)
+                () -> AsyncCompanyManager.transferFounderAsync(canonicalName(), screen.callerUUID(), target.userUUID)
                         .thenAccept(out -> onClientThread(() -> {
                             if (out != null && out.resultCode() == AsyncCompanyManager.CODE_OK) {
                                 screen.onClose();
                             } else {
                                 error(out != null && out.resultCode() == AsyncCompanyManager.CODE_NOT_A_WORKER
-                                        ? tr("transfer_not_worker").replace("%target%", selectedTarget) : tr("action_failed"));
+                                        ? tr("transfer_not_worker").replace("%target%", target.userName) : tr("action_failed"));
                             }
                         }))).danger());
     }

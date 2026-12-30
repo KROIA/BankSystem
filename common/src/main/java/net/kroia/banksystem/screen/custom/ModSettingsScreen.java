@@ -370,8 +370,13 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
         String searchText = Texts.setting(group.getName(), toggle.getName()).getString() + " "
                 + Texts.settingDescription(group.getName(), toggle.getName()).getString()
                 + (section.isRestartRequired() ? " " + Texts.RESTART_REQUIRED.getString() : "");
-        settingsList.addRow(category, section, () -> searchText);
+        settingsList.addRow(category, section, () -> searchText + " " + onOffText(section.isFeatureEnabled()));
         return section;
+    }
+
+    /** The word the search finds a check box by; the box itself shows none. */
+    private static String onOffText(boolean on) {
+        return Component.translatable(on ? "options.on" : "options.off").getString();
     }
 
     /**
@@ -585,6 +590,7 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
         /** What the search box finds this row by: its texts and current value. */
         String searchText() {
             StringBuilder text = new StringBuilder(nameLabel.getText()).append(' ').append(tooltip);
+            if (checkBox != null) text.append(' ').append(onOffText(checkBox.isChecked()));
             if (textBox != null) text.append(' ').append(textBox.getText());
             if (itemView != null && itemView.getItemStack() != null && !itemView.getItemStack().isEmpty())
                 text.append(' ').append(itemView.getItemStack().getHoverName().getString());
