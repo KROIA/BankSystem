@@ -175,7 +175,12 @@ public class PayoutRowWidget extends BankSystemGuiElement {
             player = str.length() > 8 ? str.substring(0, 8) : str;
         }
         return s.getTargetAccountName().isEmpty() ? player
-                : "Player: \"" + player + "\", Bank: \"" + s.getTargetAccountName() + "\"";
+                : playerAndBank(player, s.getTargetAccountName());
+    }
+
+    /** Spec A.9 — translated "Player: ..., Bank: ..." text of a payout target. */
+    public static String playerAndBank(String player, String account) {
+        return Component.translatable(PREFIX + "player_and_bank", player, account).getString();
     }
 
     /** Spec A.8 — translated per-reason status text (was a cryptic "!?" glyph). */

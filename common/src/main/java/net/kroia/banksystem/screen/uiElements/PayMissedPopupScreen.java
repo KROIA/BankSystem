@@ -81,7 +81,7 @@ public class PayMissedPopupScreen extends BankSystemGuiScreen {
         amountLabel = new Label(AMOUNT.getString());
         amountBox = new TextBox();
         amountBox.setMatchRegex(TextBox.createRegex_onlyNumerical(true, false, 12, 2));
-        amountBox.setText(MoneyFormat.format(schedule.getMissedAmount()));
+        amountBox.setText(MoneyFormat.plain(schedule.getMissedAmount()));
         amountBox.setHoverTooltipSupplier(() ->
                 (money ? AMOUNT_TOOLTIP_MONEY : AMOUNT_TOOLTIP_ITEM).getString());
 

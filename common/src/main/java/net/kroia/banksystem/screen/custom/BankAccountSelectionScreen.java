@@ -189,6 +189,11 @@ public class BankAccountSelectionScreen extends BankSystemGuiScreen {
     }
 
 
+    /** Permission bits an account must have to be listed (for the GUI test). */
+    public int permissionFilter() {
+        return permissionFilter;
+    }
+
     @Override
     protected void updateLayout(Gui gui) {
         int width = getWidth();

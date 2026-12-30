@@ -193,6 +193,8 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
     private final Button defaultsButton;
     private final Button reloadButton;
     private final Button applyButton;
+    /** The fields hold the server's settings; until then Apply would overwrite them with the empty form. */
+    private boolean loaded = false;
 
     /**
      * Creates the screen and immediately fetches the current settings from the master.
@@ -256,6 +258,11 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
         var player = Minecraft.getInstance().player;
         return isMasterServer() && player != null
                 && net.kroia.modutilities.PermissionCompat.hasPermission(player, ModSettingsRequest.REQUIRED_OP_LEVEL);
+    }
+
+    /** For the GUI test. */
+    public boolean isApplyClickable() {
+        return applyButton.isClickable();
     }
 
     @Override
@@ -643,6 +650,10 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
      * re-displayed (so any clamped value becomes immediately visible).
      */
     private void onApply() {
+        if (!loaded) { // the unsaved-changes popup gets here without the Apply button
+            closeAfterSave = false;
+            return;
+        }
         for (FieldBinding binding : bindings)
             binding.storeToSetting();
 
@@ -684,9 +695,11 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
      *
      * @param output        the server response
      * @param successStatus status text shown when the response reports success
+     *
+     * <p>Public for the GUI test.
      */
-    private void handleResponse(ModSettingsRequest.OutputData output, String successStatus) {
-        applyButton.setClickable(true);
+    public void handleResponse(ModSettingsRequest.OutputData output, String successStatus) {
+        applyButton.setClickable(loaded);
         boolean closeNow = closeAfterSave;
         closeAfterSave = false;
         if (output == null) {
@@ -698,6 +711,8 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
                 new SettingsStore().fromJson(workingCopy.getEditableGroups(),
                         JsonParser.parseString(output.settingsJson()));
                 refreshFields();
+                loaded = true;
+                applyButton.setClickable(true);
             } catch (Exception e) {
                 error("Failed to parse mod settings response", e);
                 setStatus(Texts.STATUS_FAILED.getString(), STATUS_COLOR_ERROR);

@@ -5,6 +5,8 @@ import net.kroia.banksystem.banking.company.AsyncCompanyManager;
 import net.kroia.banksystem.banking.company.PayoutSchedule;
 import net.kroia.banksystem.screen.uiElements.AskPopupScreen;
 import net.kroia.banksystem.screen.uiElements.ItemBalancePickerPopup;
+import net.kroia.banksystem.screen.uiElements.PayoutRowWidget;
+import net.kroia.banksystem.screen.uiElements.WrappedLabel;
 import net.kroia.banksystem.screen.uiElements.SplitPlayerAccountPickerPopup;
 import net.kroia.banksystem.screen.util.PayoutCurrencyPrefs;
 import net.kroia.banksystem.util.BankSystemGuiScreen;
@@ -89,6 +91,7 @@ public class PayoutEditScreen extends BankSystemGuiScreen {
     private static final long[] INTERVAL_PRESETS = { 1200L, 72000L, 24000L };
     /** Ticks per real-time minute (custom interval is entered in minutes). */
     private static final long TICKS_PER_MINUTE = 1200L;
+    private static final int COLOR_ERROR = 0xFFFF5555;
     private static final int RADIO_SELECTED_COLOR = 0xFF3d7a48;
     private static final int RADIO_IDLE_COLOR = GuiElement.DEFAULT_BACKGROUND_COLOR;
 
@@ -132,6 +135,7 @@ public class PayoutEditScreen extends BankSystemGuiScreen {
     private Button saveButton;
     private Button cancelButton;
     private Button deleteButton;
+    private Label statusLabel;
 
     public PayoutEditScreen(GuiScreen parent, int companyId, PayoutSchedule schedule,
                             UUID caller, boolean canManage, Runnable onDirty) {
@@ -183,8 +187,8 @@ public class PayoutEditScreen extends BankSystemGuiScreen {
         currencyIcon.setShowCount(false);
         currencyButton.addChild(currencyIcon);
         // BUG 1 fix (v2.1.0) — fixed-point applies to all currencies (money AND items).
-        applyCurrency(currencyItem, original == null ? MoneyFormat.format(100L * MoneyFormat.SCALE)
-                : MoneyFormat.format(original.getAmount()));
+        applyCurrency(currencyItem, original == null ? MoneyFormat.plain(100L * MoneyFormat.SCALE)
+                : MoneyFormat.plain(original.getAmount()));
 
         intervalLabel = new Label(INTERVAL.getString() + ":");
         intervalLabel.setAlignment(Label.Alignment.RIGHT);
@@ -287,6 +291,8 @@ public class PayoutEditScreen extends BankSystemGuiScreen {
         saveButton = new Button(SAVE.getString(), this::onSaveClicked);
         saveButton.setEnabled(canManage);
         cancelButton = new Button(CANCEL.getString(), this::onClose);
+        statusLabel = new WrappedLabel("");
+        statusLabel.setTextColor(COLOR_ERROR);
         if (original != null && canManage) {
             deleteButton = new Button(DELETE.getString(), this::onDeleteClicked);
         }
@@ -315,6 +321,7 @@ public class PayoutEditScreen extends BankSystemGuiScreen {
         addElement(historyListView);
         addElement(saveButton);
         addElement(cancelButton);
+        addElement(statusLabel);
         if (deleteButton != null) addElement(deleteButton);
 
         applyModeVisibility(dividendCheckBox.isChecked());
@@ -382,7 +389,7 @@ public class PayoutEditScreen extends BankSystemGuiScreen {
         if (targetName.isEmpty()) return "-";
         // Spec A.9 — Player: "<player-name>", Bank: "<bank-account-name>".
         return targetAccountName.isEmpty() ? targetName
-                : "Player: \"" + targetName + "\", Bank: \"" + targetAccountName + "\"";
+                : PayoutRowWidget.playerAndBank(targetName, targetAccountName);
     }
 
     /** Apply the chosen currency: icon, amount regex (2 decimals for money, integers for items). */
@@ -445,7 +452,7 @@ public class PayoutEditScreen extends BankSystemGuiScreen {
             String amount = MoneyFormat.format(row.amount());
             String target = row.targetPlayerName().isEmpty() ? "" :
                     (row.targetAccountName().isEmpty() ? row.targetPlayerName()
-                            : "Player: \"" + row.targetPlayerName() + "\", Bank: \"" + row.targetAccountName() + "\"");
+                            : PayoutRowWidget.playerAndBank(row.targetPlayerName(), row.targetAccountName()));
             String catchUp = row.typeOrdinal() == 1 ? " [" + TYPE_CATCH_UP.getString() + "]" : "";
             label = new Label(TimeFormat.formatTimestamp(row.time()) + "  " + amount
                     + (target.isEmpty() ? "" : "  " + target)
@@ -518,11 +525,17 @@ public class PayoutEditScreen extends BankSystemGuiScreen {
     }
 
     private void onSaveClicked() {
-        if (!canManage) return;
+        if (!canManage || !saveButton.isClickable()) return;
         long amount = parsedAmount();
-        if (amount <= 0L) return;
+        if (amount <= 0L) {
+            showError("gui.banksystem.pay_missed_popup.result_invalid");
+            return;
+        }
         long intervalTicks = selectedIntervalTicks();
-        if (intervalTicks <= 0L) return;
+        if (intervalTicks <= 0L) {
+            showError(PREFIX + "result_invalid_interval");
+            return;
+        }
         boolean dividend = dividendCheckBox.isChecked();
         boolean oneTime = oneTimeCheckBox.isChecked();
         // ONE_TIME schedules must not be paused (they self-delete after one run).
@@ -532,62 +545,99 @@ public class PayoutEditScreen extends BankSystemGuiScreen {
         byte mode = (byte) modeEnum.ordinal();
         UUID target = dividend ? null : targetUUID;
         int accountNr = dividend ? PayoutSchedule.NO_TARGET_ACCOUNT : targetAccountNr;
-        if (modeEnum != PayoutSchedule.Mode.DIVIDEND && target == null) return; // BS-293: server refuses it too
+        if (modeEnum != PayoutSchedule.Mode.DIVIDEND && target == null) { // BS-293: the server refuses it too
+            showError(PREFIX + "result_no_target");
+            return;
+        }
 
+        // The editor closes only when the server confirmed; callbacks hop to the client thread.
+        setBusy(true);
         if (original == null) {
             AsyncCompanyManager.createPayoutAsync(companyId, target, amount, intervalTicks, 0L, caller,
                             accountNr, mode, currencyItem)
-                    // Bug D fix (v2.1.0) — hop to render thread before firing onDirty
-                    // (refresh) and swapping screens. Off-thread refresh races GUI init.
-                    .thenAccept(out -> Minecraft.getInstance().tell(() -> { // mc<=1.21.1
-                    //.thenAccept(out -> Minecraft.getInstance().schedule(() -> { // mc>=1.21.2
-                        if (out != null && out.resultCode() == AsyncCompanyManager.CODE_SHARES_UNDER_REVIEW) {
-                            showSharesUnderReview();
-                            return;
+                    .exceptionally(t -> null)
+                    .thenAccept(out -> Minecraft.getInstance().execute(() -> {
+                        if (out == null || out.resultCode() != AsyncCompanyManager.CODE_OK) {
+                            showFailure(out == null ? null : out.resultCode());
+                        } else if (paused && out.scheduleId() != 0L) {
+                            pauseThenClose(out.scheduleId(), true, false);
+                        } else {
+                            saved();
                         }
-                        if (out != null && out.resultCode() == AsyncCompanyManager.CODE_OK
-                                && paused && out.scheduleId() != 0L) {
-                            AsyncCompanyManager.pausePayoutAsync(companyId, out.scheduleId(), true, caller);
-                        }
-                        if (onDirty != null) onDirty.run();
-                        closeToParent();
                     }));
         } else {
-            final boolean finalPaused = paused;
             AsyncCompanyManager.updatePayoutAsync(companyId, original.getScheduleId(), amount, intervalTicks,
-                    caller, target, accountNr, mode, currencyItem)
-                    .thenAccept(out -> Minecraft.getInstance().tell(() -> { // mc<=1.21.1
-                    //.thenAccept(out -> Minecraft.getInstance().schedule(() -> { // mc>=1.21.2
-                        if (out != null && out.resultCode() == AsyncCompanyManager.CODE_SHARES_UNDER_REVIEW) {
-                            showSharesUnderReview();
-                            return;
+                            caller, target, accountNr, mode, currencyItem)
+                    .exceptionally(t -> null)
+                    .thenAccept(out -> Minecraft.getInstance().execute(() -> {
+                        if (out == null || out.resultCode() != AsyncCompanyManager.CODE_OK) {
+                            showFailure(out == null ? null : out.resultCode());
+                        } else if (paused != original.isPaused()) {
+                            pauseThenClose(original.getScheduleId(), paused, true);
+                        } else {
+                            saved();
                         }
-                        if (finalPaused != original.isPaused()) {
-                            AsyncCompanyManager.pausePayoutAsync(companyId, original.getScheduleId(), finalPaused, caller);
-                        }
-                        if (onDirty != null) onDirty.run();
-                        closeToParent();
                     }));
         }
     }
 
-    /** BS-241: the server refused a shareholder schedule while dividends are paused; the editor stays open. */
-    private void showSharesUnderReview() {
-        net.kroia.banksystem.screen.uiElements.InfoPopupScreen popup = new net.kroia.banksystem.screen.uiElements.InfoPopupScreen(this,
-                net.kroia.banksystem.screen.uiElements.InfoPopupScreen.TITLE.getString(),
-                Component.translatable("gui.banksystem.company_shares_under_review").getString());
-        popup.setSize(300, 100);
-        switchScreen(popup);
+    /** The payout is stored; now (un)pause it. A new payout must not be saved twice, so no retry for it. */
+    private void pauseThenClose(long scheduleId, boolean paused, boolean retry) {
+        AsyncCompanyManager.pausePayoutAsync(companyId, scheduleId, paused, caller)
+                .exceptionally(t -> null)
+                .thenAccept(out -> Minecraft.getInstance().execute(() -> {
+                    if (out != null && out.resultCode() == AsyncCompanyManager.CODE_OK) {
+                        saved();
+                        return;
+                    }
+                    showError(PREFIX + "result_not_paused");
+                    setBusy(!retry);
+                    if (onDirty != null) onDirty.run();
+                }));
+    }
+
+    private void saved() {
+        dirty = false;
+        if (onDirty != null) onDirty.run();
+        closeToParent();
+    }
+
+    /** Save and Delete are grayed out while the server has not answered. */
+    private void setBusy(boolean busy) {
+        saveButton.setClickable(!busy);
+        if (deleteButton != null) deleteButton.setClickable(!busy);
+        if (busy) statusLabel.setText("");
+    }
+
+    private void showError(String key) {
+        statusLabel.setText(Component.translatable(key).getString());
+    }
+
+    /** {@code code} null = no answer: the change may have been stored, so Save and Delete stay off. */
+    private void showFailure(Integer code) {
+        if (code == null) {
+            showError(PREFIX + "result_no_answer");
+            return;
+        }
+        setBusy(false);
+        showError(switch (code) {
+            case AsyncCompanyManager.CODE_NO_PERMISSION -> "gui.banksystem.pay_dividend_screen.result_no_permission";
+            case AsyncCompanyManager.CODE_NOT_FOUND -> "gui.banksystem.pay_dividend_screen.result_not_found";
+            case AsyncCompanyManager.CODE_SCHEDULE_MISSING -> PREFIX + "result_schedule_missing";
+            case AsyncCompanyManager.CODE_SHARES_UNDER_REVIEW -> "gui.banksystem.company_shares_under_review";
+            case AsyncCompanyManager.CODE_UNTRUSTED_SLAVE -> PREFIX + "result_untrusted";
+            default -> PREFIX + "result_refused";
+        });
     }
 
     private void onDeleteClicked() {
-        if (!canManage || original == null) return;
-        // Bug D fix (v2.1.0) — hop to render thread before onDirty/refresh + screen swap.
-        AsyncCompanyManager.deletePayoutAsync(companyId, original.getScheduleId(), caller).thenAccept(o ->
-                Minecraft.getInstance().tell(() -> { // mc<=1.21.1
-                //Minecraft.getInstance().schedule(() -> { // mc>=1.21.2
-                    if (onDirty != null) onDirty.run();
-                    closeToParent();
+        if (!canManage || original == null || !deleteButton.isClickable()) return;
+        setBusy(true);
+        AsyncCompanyManager.deletePayoutAsync(companyId, original.getScheduleId(), caller)
+                .exceptionally(t -> null)
+                .thenAccept(out -> Minecraft.getInstance().execute(() -> {
+                    if (out != null && out.resultCode() == AsyncCompanyManager.CODE_OK) saved();
+                    else showFailure(out == null ? null : out.resultCode());
                 }));
     }
 
@@ -698,12 +748,13 @@ public class PayoutEditScreen extends BankSystemGuiScreen {
         y += 25;
 
         // History frame ends just above the button row (buttons at getHeight()-25).
-        int btnAreaTop = getHeight() - 25;
+        int btnAreaTop = getHeight() - 25 - 22; // status line above the buttons
         int historyFrameBottom = btnAreaTop - spacing;
         int listHeight = Math.max(0, historyFrameBottom - y);
         historyListView.setBounds(padding, y, width, listHeight);
         historyFrame.setBounds(padding, historyY - fp, width, historyFrameBottom - (historyY - fp));
 
+        statusLabel.setBounds(padding, getHeight() - 25 - 22, width, 20);
         int btnW = (width - 2 * spacing) / 3;
         saveButton.setBounds(padding, getHeight() - 25, btnW, 20);
         cancelButton.setBounds(padding + btnW + spacing, getHeight() - 25, btnW, 20);

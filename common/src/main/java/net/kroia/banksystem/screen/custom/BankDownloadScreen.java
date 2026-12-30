@@ -507,12 +507,17 @@ public class BankDownloadScreen extends BankSystemGuiContainerScreen<BankDownloa
                 parent.onConnectDisconnectButtonClicked(0); // Disconnect
                 return;
             }
-            BankAccountSelectionScreen selectionScreen = new BankAccountSelectionScreen(parent, parent.minecraft.player.getUUID(), parent::onConnectDisconnectButtonClicked, BankPermission.DEPOSIT.getValue());
+            BankAccountSelectionScreen selectionScreen = accountSelection(parent, parent.minecraft.player.getUUID(), parent::onConnectDisconnectButtonClicked);
             net.kroia.modutilities.gui.client.ClientCompat.setScreen(selectionScreen);
         }
 
     }
 
+
+    /** The accounts this block can use: it takes items out, so the server asks for WITHDRAW. */
+    public static BankAccountSelectionScreen accountSelection(net.minecraft.client.gui.screens.Screen parent, java.util.UUID player, java.util.function.Consumer<Integer> onSelected) {
+        return new BankAccountSelectionScreen(parent, player, onSelected, BankPermission.WITHDRAW.getValue());
+    }
 
     private final BlockPos pos;
     private final ContainerView<BankDownloadContainerMenu> inventoryView;

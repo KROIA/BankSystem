@@ -202,8 +202,8 @@ public class PayoutsOverviewScreen extends BankSystemGuiScreen {
         // 18px icon gutter, reserved slot for Pay-Missed (always), and weighted
         // columns Target 35 / Amount 12 / Interval 12 / Next 15 / Status 26.
         int headerTop = countLabel.getBottom() + spacing;
-        int editW = closeButton.getTextWidth("Edit") + 10;
-        int missedW = closeButton.getTextWidth("Pay Missed") + 10;
+        int editW = closeButton.getTextWidth(Component.translatable("gui.banksystem.payout_row_widget.edit").getString()) + 10;
+        int missedW = closeButton.getTextWidth(Component.translatable("gui.banksystem.payout_row_widget.pay_missed").getString()) + 10;
         int rest = Math.max(0, width - editW - missedW - 18);
         int targetW = rest * 35 / 100;
         int amountW = rest * 12 / 100;

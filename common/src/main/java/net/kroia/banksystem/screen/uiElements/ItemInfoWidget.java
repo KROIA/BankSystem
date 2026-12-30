@@ -16,6 +16,7 @@ import net.kroia.modutilities.gui.layout.LayoutVertical;
 import net.minecraft.network.chat.Component;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 
 public class ItemInfoWidget extends BankSystemGuiElement {
@@ -45,7 +46,8 @@ public class ItemInfoWidget extends BankSystemGuiElement {
     final Label searchLabel;
     final TextBox searchTextBox;
     final ListView playerDataView;
-    final HashMap<Integer, ItemInfoUserWidget> playerDataWidgets = new HashMap<>();
+    /** Iteration order = order by amount, so that a search keeps it. */
+    final LinkedHashMap<Integer, ItemInfoUserWidget> playerDataWidgets = new LinkedHashMap<>();
 
 
 
@@ -166,11 +168,12 @@ public class ItemInfoWidget extends BankSystemGuiElement {
             if(userWidget == null)
             {
                 userWidget = new ItemInfoUserWidget();
-                playerDataWidgets.put(account.accountNumber, userWidget);
                 playerDataView.addChild(userWidget);
             }
             else
                 toRemoveItems.remove(account.accountNumber);
+            playerDataWidgets.remove(account.accountNumber); // re-insert: moves it to its place in the order
+            playerDataWidgets.put(account.accountNumber, userWidget);
 
             userWidget.setBalance(bankDataItem.balance());
             userWidget.setLockedBalance(bankDataItem.lockedBalance());
@@ -189,7 +192,8 @@ public class ItemInfoWidget extends BankSystemGuiElement {
         layoutChangedInternal();
     }
 
-    private void applyPlayerFiler(String name)
+    /** Public for the GUI test. */
+    public void applyPlayerFiler(String name)
     {
         name = name.toLowerCase();
         playerDataView.removeChilds();
@@ -198,5 +202,12 @@ public class ItemInfoWidget extends BankSystemGuiElement {
             if(widget.hasUserName(name))
                 playerDataView.addChild(widget);
         }
+    }
+
+    /** Account numbers of the listed rows, top to bottom (for the GUI test). */
+    public List<Integer> shownAccounts() {
+        return playerDataView.getChilds().stream()
+                .filter(c -> c instanceof ItemInfoUserWidget)
+                .map(c -> ((ItemInfoUserWidget) c).getAccountNumber()).toList();
     }
 }
