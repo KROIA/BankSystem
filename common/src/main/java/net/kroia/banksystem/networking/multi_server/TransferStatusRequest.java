@@ -270,6 +270,11 @@ public class TransferStatusRequest extends BankSystemGenericRequest<TransferStat
         check(new Retry(send, System.currentTimeMillis() + Results.TTL_MS, done));
     }
 
+    /** SM-542: like {@link #retryWhileNoAnswer}, but never gives up while the server runs. */
+    static void retryUntilAnswer(Supplier<CompletableFuture<OutputData>> send, Consumer<OutputData> done) {
+        check(new Retry(send, Long.MAX_VALUE, done));
+    }
+
     private static void check(Retry r) {
         try {
             r.ask().get().whenComplete((st, ex) -> {
