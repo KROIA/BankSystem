@@ -1088,14 +1088,14 @@ public class BankTerminalBlockEntity  extends BlockEntity implements MenuProvide
                                 Math.multiplyExact(amount, variantBaseUnits);
                             } catch (ArithmeticException overflow) {
                                 net.kroia.banksystem.util.MultiServerUtils.refuse(playerID,
-                                        BankSystemTextMessages.getItemNotAllowedMessage(itemID.getName()));
+                                        BankSystemTextMessages.getItemNotAllowedMessage(net.kroia.banksystem.util.ItemDisplayName.of(itemID)));
                                 continue;
                             }
                             long units = variantBaseUnits; // n <= amount, so n * units cannot overflow (checked above)
                             bankAccount.getOrCreateBankAsync(baseSlotId).thenAccept(baseBank -> {
                                 if (baseBank == null) {
                                     net.kroia.banksystem.util.MultiServerUtils.refuse(playerID,
-                                            BankSystemTextMessages.getItemNotAllowedMessage(itemID.getName()));
+                                            BankSystemTextMessages.getItemNotAllowedMessage(net.kroia.banksystem.util.ItemDisplayName.of(itemID)));
                                     return;
                                 }
                                 // Task #109: tagged so a slave's request carries the row type to the master.
@@ -1143,7 +1143,7 @@ public class BankTerminalBlockEntity  extends BlockEntity implements MenuProvide
                         }
                         bankFuture.thenAccept(bank -> {
                             if (bank == null) {
-                                net.kroia.banksystem.util.MultiServerUtils.refuse(playerID, BankSystemTextMessages.getItemNotAllowedMessage(itemID.getName()));
+                                net.kroia.banksystem.util.MultiServerUtils.refuse(playerID, BankSystemTextMessages.getItemNotAllowedMessage(net.kroia.banksystem.util.ItemDisplayName.of(itemID)));
                                 return;
                             }
                             final long unit = isMoney ? ((MoneyItem) Objects.requireNonNull(itemID.getStack()).getItem()).worth()
@@ -1267,7 +1267,7 @@ public class BankTerminalBlockEntity  extends BlockEntity implements MenuProvide
                     CompletableFuture<@Nullable IAsyncBank> bankFuture = bankAccount.getOrCreateBankAsync(itemID);
                     bankFuture.thenAccept(bank -> {
                         if (bank == null) {
-                            net.kroia.banksystem.util.MultiServerUtils.refuse(playerID, BankSystemTextMessages.getItemNotAllowedMessage(itemID.getName()));
+                            net.kroia.banksystem.util.MultiServerUtils.refuse(playerID, BankSystemTextMessages.getItemNotAllowedMessage(net.kroia.banksystem.util.ItemDisplayName.of(itemID)));
                             return;
                         }
 
