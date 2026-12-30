@@ -103,7 +103,7 @@ public final class PaymentService {
                 System.currentTimeMillis(), sourceOrderId));
         // BS-337: whoever can accept it hears about it, on every server
         notifyMembers(to, BankPermission.DEPOSIT, BankSystemTextMessages.getPaymentQueuedNotice(
-                from.getAccountName(), to.getAccountName(), MoneyFormat.format(amount), item.getName()));
+                from.getAccountName(), to.getAccountName(), MoneyFormat.format(amount), net.kroia.banksystem.util.ItemDisplayName.of(item)));
         return PaymentResult.QUEUED;
     }
 
@@ -133,7 +133,7 @@ public final class PaymentService {
         if (status != BankStatus.SUCCESS) return statusToResult(status, PaymentResult.OK);
         to.removeQueuedPayment(paymentId);
         notifyMembers(from, BankPermission.WITHDRAW, BankSystemTextMessages.getPaymentAcceptedNotice(
-                to.getAccountName(), MoneyFormat.format(p.amount()), p.itemID().getName()));
+                to.getAccountName(), MoneyFormat.format(p.amount()), net.kroia.banksystem.util.ItemDisplayName.of(p.itemID())));
         return PaymentResult.OK;
     }
 
@@ -147,7 +147,7 @@ public final class PaymentService {
         ServerBankAccount from = account(p.senderAccountNr());
         if (from != null)
             notifyMembers(from, BankPermission.WITHDRAW, BankSystemTextMessages.getPaymentDeniedNotice(
-                    to.getAccountName(), MoneyFormat.format(p.amount()), p.itemID().getName()));
+                    to.getAccountName(), MoneyFormat.format(p.amount()), net.kroia.banksystem.util.ItemDisplayName.of(p.itemID())));
         return PaymentResult.OK;
     }
 
