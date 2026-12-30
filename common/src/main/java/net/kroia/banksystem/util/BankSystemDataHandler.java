@@ -210,8 +210,10 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
                 + "This data was not changed or moved, and nothing is saved in this session: " + getAbsoluteSavePath(name).toAbsolutePath().normalize() + "\n"
                 + "What to do: if another program (backup, virus scanner, sync tool) may have locked the file, start again. "
                 + "Otherwise restore the BankSystem data folder of this world from a backup. "
-                + "Only to start with empty bank data on purpose: move Bank_data.dat, " + ITEM_IDS_FILE_NAME + ", " + BANK_DATA_FOLDER_NAME
-                + " and " + COMPANIES_FOLDER_NAME + " out of that folder.");
+                + (name.equals(BANK_ACCOUNT_BINDINGS_FILE_NAME)
+                ? "Only to go on without the links to other currency mods on purpose: move this file out of that folder."
+                : "Only to start with empty bank data on purpose: move Bank_data.dat, " + ITEM_IDS_FILE_NAME + ", " + BANK_DATA_FOLDER_NAME
+                + ", " + BANK_ACCOUNT_BINDINGS_FILE_NAME + " and " + COMPANIES_FOLDER_NAME + " out of that folder."));
     }
 
     /**
@@ -714,9 +716,7 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
     /**
      * Loads {@code BankAccountBindings.nbt}. A missing file is treated as a fresh
      * world (state becomes {@link LoadState#FRESH} so saves may create it); a
-     * present-but-unreadable file marks the subsystem
-     * {@link LoadState#NOT_LOADED} so its data can be backed up aside by
-     * {@link #backupFailedSubsystemData()} and a clean file written next pass.
+     * present-but-unreadable file refuses the start (BS-378).
      */
     public boolean load_bankAccountBindings()
     {
@@ -738,12 +738,9 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
             bankAccountBindingsLoadState = LoadState.LOADED;
             return true;
         }
-        // File exists but is unreadable / schema mismatch: keep it in place so the
-        // load-failure fallback can back it up aside. Save stays prohibited until then.
+        // BS-378: the file holds the locked and leftover amounts of linked accounts
         bankAccountBindingsLoadState = LoadState.NOT_LOADED;
-        error("BankAccountBindings.nbt exists but could not be loaded — the file will "
-                + "be backed up aside before a fresh empty one is written (see load-failure "
-                + "recovery flow).");
+        refuseUnreadable(BANK_ACCOUNT_BINDINGS_FILE_NAME);
         return false;
     }
 
@@ -1309,9 +1306,7 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
         }
         if (bankLoadState == LoadState.NOT_LOADED && backupPath(getAbsoluteSavePath(BANK_DATA_FOLDER_NAME), suffix))
             bankLoadState = LoadState.FRESH;
-        // Task #33 (v2.0.5): mirror the pattern for BankAccountBindings.nbt — an
-        // unreadable file gets moved aside so the recovery-save writes a fresh empty
-        // one in its place.
+        // Only when the compatibility mode skipped load_bankAccountBindings(); an unreadable file refuses the start (BS-378).
         if (bankAccountBindingsLoadState == LoadState.NOT_LOADED
                 && backupPath(getAbsoluteSavePath(BANK_ACCOUNT_BINDINGS_FILE_NAME), suffix))
             bankAccountBindingsLoadState = LoadState.FRESH;

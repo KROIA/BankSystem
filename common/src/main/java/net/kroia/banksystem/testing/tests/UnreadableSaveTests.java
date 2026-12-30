@@ -56,6 +56,7 @@ public class UnreadableSaveTests extends TestSuite {
         addTest("damaged_bank_chunk_refuses_start", () -> damaged("Bank_data", "Bank_data/bankAccounts"));
         addTest("damaged_users_chunk_refuses_start", () -> damaged("Bank_data", "Bank_data/users"));
         addTest("damaged_companies_refuses_start", () -> damaged("Companies", "Companies/companies"));
+        addTest("damaged_bindings_refuses_start", () -> damaged("BankAccountBindings.nbt", "BankAccountBindings.nbt"));
         addTest("damaged_item_ids_refuses_start", () -> damaged("ItemIDs.nbt", "ItemIDs.nbt"));
         addTest("missing_metadata_keeps_accounts", () -> inScratchWorld(root -> {
             Files.delete(data(root).resolve("Meta_data.nbt"));
