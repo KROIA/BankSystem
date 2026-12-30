@@ -1299,7 +1299,8 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
     public java.util.OptionalLong getReservedByBankSystem(int accountNumber, ItemID itemID)
     {
         ServerBank bank = getBankAccount(accountNumber) instanceof ServerBankAccount account ? account.getBank(itemID) : null;
-        if (bank == null || bank.isExternalUnavailable()) return java.util.OptionalLong.empty();
+        if (bank == null || bank.isExternalUnavailable()
+                || net.kroia.banksystem.banking.ledger.KeptReserves.isOpen(accountNumber, itemID)) return java.util.OptionalLong.empty();
         return java.util.OptionalLong.of(net.kroia.banksystem.banking.payment.PaymentService.queuedOutgoing(accountNumber, itemID));
     }
 

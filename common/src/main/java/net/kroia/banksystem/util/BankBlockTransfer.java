@@ -419,11 +419,13 @@ public final class BankBlockTransfer {
                             long removed = ContainerItemInsertion.removeItems(target, withdrawalStack, filledAmount);
                             // Items that already left the block (hopper) were not paid for: their part stays locked.
                             long escapedRaw = Math.max(0L, filledAmount - removed) * ratio;
-                            if (removed < filledAmount)
+                            if (removed < filledAmount) {
                                 BACKEND_INSTANCES.LOGGER.error("[" + site.logTag() + "] Withdraw of " + filledAmount + " " + item
                                         + " at " + where + " failed (" + withdrawStatus
                                         + ") and only " + removed + " item(s) could be taken back out of the block; transfer "
                                         + journal.transferId() + ", " + escapedRaw + " (raw) left locked for the admin");
+                                AdminAudit.parkUndebited(accountNumber, item, escapedRaw, journal.transferId(), note(site, null) + " withdraw");
+                            }
                             long unlock = Math.max(0L, amountToReserveFinal - escapedRaw);
                             if (unlock > 0)
                                 itemBank.unlockAmountAsync(unlock); // not applied: release our lock, minus the escaped items
