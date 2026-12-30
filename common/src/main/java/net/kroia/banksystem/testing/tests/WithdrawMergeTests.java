@@ -14,6 +14,7 @@ import net.kroia.banksystem.minecraft.block.BankSystemBlocks;
 import net.kroia.banksystem.networking.multi_server.TransferStatusRequest;
 import net.kroia.banksystem.minecraft.entity.custom.BankTerminalBlockEntity;
 import net.kroia.banksystem.minecraft.menu.custom.BankTerminalContainerMenu;
+import net.kroia.banksystem.banking.ledger.KeptReserves;
 import net.kroia.banksystem.banking.ledger.SuspicionChecks;
 import net.kroia.banksystem.data.table.record.SuspicionFlagRecord;
 import net.kroia.banksystem.testing.BankSystemTestCategories;
@@ -87,6 +88,7 @@ public class WithdrawMergeTests extends TestSuite {
         addTest("download_unknown_keeps_items_and_lock", this::testDownloadUnknownParks); // BS-267
         addTest("terminal_withdraw_unknown_keeps_items_and_lock", this::testTerminalWithdrawUnknownParks); // BS-267
         addTest("craft_deposit_unknown_parks", this::testCraftDepositUnknownParks); // BS-267
+        addTest("craft_not_debited_raises_parked_flag", this::testCraftNotDebitedParks); // SM-542
         addTest("craft_unlock_frees_only_own_lock", this::testCraftUnlockOwnLockOnly); // BS-267
         addTest("terminal_withdraw_into_removed_terminal_unlocks", this::testRemovedTerminalUnlocks); // BS-392
         addTest("upload_deposit_unknown_parks", this::testUploadDepositUnknownParks); // BS-392
@@ -397,7 +399,9 @@ public class WithdrawMergeTests extends TestSuite {
         // Detached block entity: its own 27-slot inventory is the container a hopper below would pull from.
         BankDownloadBlockEntity block = new BankDownloadBlockEntity(BlockPos.ZERO,
                 BankSystemBlocks.BANK_DOWNLOAD_BLOCK.get().defaultBlockState());
-        long ratio = BankAccountBindings.getRawUnitsPerItem(0, paperId); // the block's account is 0 (unset)
+        final int accountNr = Integer.MAX_VALUE - 5421; // never a real account
+        long since = System.currentTimeMillis();
+        long ratio = BankAccountBindings.getRawUnitsPerItem(accountNr, paperId);
         List<Long> unlocked = new ArrayList<>();
         List<String> errors = new ArrayList<>();
         int[] pulled = {0};
@@ -405,6 +409,9 @@ public class WithdrawMergeTests extends TestSuite {
         Object[] filled = {null};
         withErrorCapture(errors, () -> {
             try {
+                java.lang.reflect.Field nr = BankDownloadBlockEntity.class.getDeclaredField("bankAccountNumber");
+                nr.setAccessible(true);
+                nr.setInt(block, accountNr);
                 Method fill = BankDownloadBlockEntity.class.getDeclaredMethod("withdrawAndFillInventory",
                         ItemID.class, int.class, IAsyncBank.class);
                 fill.setAccessible(true);
@@ -421,8 +428,10 @@ public class WithdrawMergeTests extends TestSuite {
         if (!r.passed()) return r;
         r = assertEquals("only the returned part is unlocked", List.of((long) (FILL - ESCAPED) * ratio), unlocked);
         if (!r.passed()) return r;
-        return assertTrue("escaped part logged as left locked, got " + errors, errors.stream().anyMatch(e ->
+        r = assertTrue("escaped part logged as left locked, got " + errors, errors.stream().anyMatch(e ->
                 e.contains("only " + (FILL - ESCAPED) + " item(s)") && e.contains(ESCAPED * ratio + " (raw) left locked")));
+        if (!r.passed()) return r;
+        return assertKept(accountNr, paperId, since, "download block");
     }
 
     /**
@@ -444,6 +453,7 @@ public class WithdrawMergeTests extends TestSuite {
         UUID player = UUID.randomUUID();
         BankTerminalBlockEntity.TerminalInventory inventory = terminal.getInventory(player);
         final int accountNr = Integer.MAX_VALUE - 201; // never a real account
+        long since = System.currentTimeMillis();
         long ratio = BankAccountBindings.getRawUnitsPerItem(accountNr, paperId);
         List<Long> unlocked = new ArrayList<>();
         List<String> errors = new ArrayList<>();
@@ -459,8 +469,47 @@ public class WithdrawMergeTests extends TestSuite {
         if (!r.passed()) return r;
         r = assertEquals("only the returned part is unlocked", List.of((long) (FILL - ESCAPED) * ratio), unlocked);
         if (!r.passed()) return r;
-        return assertTrue("escaped part logged as left locked, got " + errors, errors.stream().anyMatch(e ->
+        r = assertTrue("escaped part logged as left locked, got " + errors, errors.stream().anyMatch(e ->
                 e.contains("Withdraw rollback: " + ESCAPED + " ") && e.contains(ESCAPED * ratio + " (raw) left locked")));
+        if (!r.passed()) return r;
+        return assertKept(accountNr, paperId, since, "terminal withdraw");
+    }
+
+    /** SM-542: {@link #assertParked}, and {@code item} of the account counts as kept locked on purpose, other items don't. */
+    private TestResult assertKept(int accountNr, ItemID item, long sinceMs, String what) {
+        TestResult r = assertParked(accountNr, sinceMs, what);
+        if (!r.passed()) return r;
+        r = assertTrue("kept reserve known for the item", KeptReserves.isOpen(accountNr, item));
+        if (!r.passed()) return r;
+        r = assertTrue("other item not affected", !KeptReserves.isOpen(accountNr, ItemIDManager.getItemID(new ItemStack(Items.DIAMOND))));
+        KeptReserves.settle(accountNr, item, true);
+        if (!r.passed()) return r;
+        return assertTrue("settled", !KeptReserves.isOpen(accountNr, item));
+    }
+
+    /**
+     * SM-542: a craft whose ingredients were not debited because the master can't be reached keeps its lock and raises the
+     * parked flag; a normal refusal frees the lock without a flag.
+     */
+    private TestResult testCraftNotDebitedParks() {
+        final int accountNr = Integer.MAX_VALUE - 5422; // never a real account
+        ItemID paperId = ItemIDManager.getItemID(new ItemStack(Items.PAPER));
+        if (!paperId.isValid())
+            return fail("Plain paper is not registered — default ItemIDs missing on this server?");
+        List<Long> unlocked = new ArrayList<>();
+        IAsyncBank locked = lockedBank(100L, unlocked);
+        IAsyncBank bank = delegating(IAsyncBank.class, locked, (m, args) -> m.getName().equals("getItemIDAsync") ? paperId : null);
+        long since = System.currentTimeMillis();
+        BankTerminalContainerMenu.settleRefusedCraft(bank, 100L, BankStatus.FAILED_ACCOUNT_FROZEN, accountNr, TransferJournal.newTransferId());
+        TestResult r = assertEquals("refused: lock freed", List.of(100L), unlocked);
+        if (!r.passed()) return r;
+        r = assertTrue("refused: nothing kept", !KeptReserves.isOpen(accountNr, paperId));
+        if (!r.passed()) return r;
+        unlocked.clear();
+        BankTerminalContainerMenu.settleRefusedCraft(bank, 100L, BankStatus.FAILED_NO_MASTER_CONNECTION, accountNr, TransferJournal.newTransferId());
+        r = assertEquals("no master: lock kept", List.of(), unlocked);
+        if (!r.passed()) return r;
+        return assertKept(accountNr, paperId, since, "craft ingredient withdraw");
     }
 
     /**
