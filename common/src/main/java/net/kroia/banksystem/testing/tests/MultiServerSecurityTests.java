@@ -801,28 +801,34 @@ public class MultiServerSecurityTests extends TestSuite {
             master.trustSlaveServer(home);
             master.onPlayerJoin(player, name, home);
             master.onPlayerJoin(player, name, other);
-            TestResult r = assertNull("claim for a player on a trusted slave", master.getUntrustedServer(player));
+            TestResult r = assertNull("claim for a player on a trusted slave", master.getUntrustedServer(player, s -> true));
             if (!r.passed()) return r;
             master.onPlayerLeave(player, home); // late leave report of a real switch
-            r = assertEquals("switch, leave after join", other, master.getUntrustedServer(player));
+            r = assertEquals("switch, leave after join", other, master.getUntrustedServer(player, s -> true));
             if (!r.passed()) return r;
             master.onPlayerJoin(player, name, home);
             master.onPlayerLeave(player, home);
             master.onPlayerJoin(player, name, other);
-            r = assertEquals("switch, leave before join", other, master.getUntrustedServer(player));
+            r = assertEquals("switch, leave before join", other, master.getUntrustedServer(player, s -> true));
             if (!r.passed()) return r;
             master.onPlayerJoin(player, name, home);
-            r = assertNull("back on the trusted slave", master.getUntrustedServer(player));
+            r = assertNull("back on the trusted slave", master.getUntrustedServer(player, s -> true));
             if (!r.passed()) return r;
             master.onPlayerJoin(player, name, other);
+            r = assertEquals("the trusted slave is not connected (its join came after the disconnect)", other, master.getUntrustedServer(player, s -> false));
+            if (!r.passed()) return r;
             master.onPlayerLeave(player, "bs385-third"); // a slave the player is not on
-            r = assertNull("a leave report of another slave does not count", master.getUntrustedServer(player));
+            r = assertNull("a leave report of another slave does not count", master.getUntrustedServer(player, s -> true));
+            if (!r.passed()) return r;
+            r = assertEquals("joined server while the player is there", home, master.getJoinedServer(player));
             if (!r.passed()) return r;
             master.onSlaveDisconnected(home); // e.g. it crashed and the player moved on
-            r = assertEquals("trusted slave gone", other, master.getUntrustedServer(player));
+            r = assertEquals("trusted slave gone", other, master.getUntrustedServer(player, s -> true));
+            if (!r.passed()) return r;
+            r = assertNull("no joined server after that: once untrusted, it gets no more lines", master.getJoinedServer(player));
             if (!r.passed()) return r;
             master.onPlayerLeave(player, other);
-            return assertNull("left the untrusted slave", master.getUntrustedServer(player));
+            return assertNull("left the untrusted slave", master.getUntrustedServer(player, s -> true));
         } finally {
             master.untrustSlaveServer(home);
             master.removeUser(player);
@@ -862,6 +868,11 @@ public class MultiServerSecurityTests extends TestSuite {
             master.trustSlaveServer(now);
             master.onPastPlayerJoin(moved, "BS381Player", late); // joined while the master was away, left again
             r = assertTrue("a join reported late creates the user", master.userExists(moved));
+            if (!r.passed()) return r;
+            master.removeUser(moved); // e.g. deleted by an admin: a late report creates the account again
+            master.onPlayerJoin(moved, "BS381Player", "untrusted1");
+            master.onPastPlayerJoin(moved, "BS381Player", late);
+            r = assertEquals("a join reported late keeps the untrusted slave the player is on", "untrusted1", master.getUntrustedServer(moved));
             if (!r.passed()) return r;
             master.onPlayerJoin(moved, "BS381Player", now);
             master.onPastPlayerJoin(moved, "BS381Old", late);

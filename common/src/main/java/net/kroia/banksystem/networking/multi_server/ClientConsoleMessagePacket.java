@@ -80,7 +80,7 @@ public class ClientConsoleMessagePacket extends BankSystemNetworkPacket {
         else if (ServerPlayerUtilities.getOnlinePlayer(player) == null
                 && BACKEND_INSTANCES.SERVER_BANK_MANAGER != null
                 && BACKEND_INSTANCES.SERVER_BANK_MANAGER.getSync() instanceof ServerBankManager manager)
-            for (String slave : targetSlaves(manager.getLastServer(player), manager.getUntrustedServer(player),
+            for (String slave : targetSlaves(manager.getJoinedServer(player), manager.getUntrustedServer(player),
                     MultiServerManager.getConnectedSlaveIDs(), manager::isSlaveServerTrusted, trustedOnly))
                 packet.sendToSlave(slave);
         packet.handle(); // Print to players that are on this server
@@ -89,13 +89,13 @@ public class ClientConsoleMessagePacket extends BankSystemNetworkPacket {
     /**
      * BS-381: the slaves that get a line for one player who is not on the master: every trusted one (the noted location can
      * be out of date), and an untrusted one only when the player is there: it says so ({@code untrustedServer}), or it was
-     * trusted when the player joined it ({@code lastServer}).
+     * trusted when the player joined it ({@code joinedServer}).
      */
-    public static List<String> targetSlaves(@Nullable String lastServer, @Nullable String untrustedServer,
+    public static List<String> targetSlaves(@Nullable String joinedServer, @Nullable String untrustedServer,
                                             Collection<String> connected, Predicate<String> trusted, boolean trustedOnly)
     {
         return connected.stream()
-                .filter(s -> trusted.test(s) || (!trustedOnly && (s.equals(lastServer) || s.equals(untrustedServer))))
+                .filter(s -> trusted.test(s) || (!trustedOnly && (s.equals(joinedServer) || s.equals(untrustedServer))))
                 .toList();
     }
     public static void sendMessageFromMaster(String message)

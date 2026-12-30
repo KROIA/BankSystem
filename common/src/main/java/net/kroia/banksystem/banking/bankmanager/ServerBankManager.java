@@ -2356,8 +2356,17 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
      * it comes after the join.
      */
     public @Nullable String getUntrustedServer(UUID playerUUID) {
-        String trusted = onTrustedSlave.contains(playerUUID) ? lastServer.get(playerUUID) : null;
-        return trusted != null && isSlaveServerTrusted(trusted) ? null : untrustedServer.get(playerUUID);
+        return getUntrustedServer(playerUUID, net.kroia.modutilities.networking.multi_server.MultiServerManager.getConnectedSlaveIDs()::contains);
+    }
+
+    public @Nullable String getUntrustedServer(UUID playerUUID, java.util.function.Predicate<String> connected) {
+        String trusted = getJoinedServer(playerUUID);
+        return trusted != null && isSlaveServerTrusted(trusted) && connected.test(trusted) ? null : untrustedServer.get(playerUUID);
+    }
+
+    /** @return the slave the player is on, as reported while it was trusted; null after the player left it */
+    public @Nullable String getJoinedServer(UUID playerUUID) {
+        return onTrustedSlave.contains(playerUUID) ? lastServer.get(playerUUID) : null;
     }
 
     /**
@@ -2367,8 +2376,10 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
      */
     public void onPastPlayerJoin(UUID playerUUID, String playerName, String slaveID) {
         if (!isSlaveServerTrusted(slaveID) || (userExists(playerUUID) && lastServer.containsKey(playerUUID))) return;
+        String untrusted = untrustedServer.get(playerUUID);
         onPlayerJoin(playerUUID, playerName, slaveID);
         onPlayerLeave(playerUUID, slaveID);
+        if (untrusted != null) untrustedServer.put(playerUUID, untrusted); // where the player says to be now
         synchronized (lastServer) {
             Map<UUID, String> later = new LinkedHashMap<>(lastServer);
             later.remove(playerUUID);
