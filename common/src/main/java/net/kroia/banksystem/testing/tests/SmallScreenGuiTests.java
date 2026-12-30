@@ -88,37 +88,34 @@ public class SmallScreenGuiTests extends TestSuite {
         return assertEquals("", widths);
     }
 
-    /** The Bank Terminal and the bank settings at 1920x1080, GUI scale 2: no button text is wider than its button. */
+    /** The Bank Terminal and the bank settings at 1920x1080, GUI scale 2: no text is wider than its button or label. */
     private TestResult buttonTextsFit() {
-        String clipped = Gui.onClient(() -> {
-            Minecraft mc = Minecraft.getInstance();
-            var before = net.minecraft.locale.Language.getInstance();
-            StringBuilder out = new StringBuilder();
-            try {
-                for (String code : List.of("en_us", "de_de", "de_ch", "zh_cn")) {
-                    net.minecraft.locale.Language.inject(net.minecraft.client.resources.language.ClientLanguage
-                            .loadFrom(mc.getResourceManager(), List.of("en_us", code), false));
-                    var terminal = new BankTerminalBlockEntity(BlockPos.ZERO,
-                            BankSystemBlocks.BANK_TERMINAL_BLOCK.get().defaultBlockState());
-                    clippedButtons(code, new BankTerminalScreen(new BankTerminalContainerMenu(9_502, mc.player.getInventory(), terminal),
-                            mc.player.getInventory(), Component.empty()), out);
-                    clippedButtons(code, new net.kroia.banksystem.screen.custom.BankSystemSettingScreen(), out);
-                }
-            } finally {
-                net.minecraft.locale.Language.inject(before);
+        Minecraft mc = Minecraft.getInstance();
+        var before = net.minecraft.locale.Language.getInstance();
+        StringBuilder clipped = new StringBuilder();
+        try {
+            for (String code : List.of("en_us", "de_de", "de_ch", "zh_cn")) {
+                Gui.onClient(() -> net.minecraft.locale.Language.inject(net.minecraft.client.resources.language.ClientLanguage
+                        .loadFrom(mc.getResourceManager(), List.of("en_us", code), false)));
+                clippedTexts(code, () -> new BankTerminalScreen(new BankTerminalContainerMenu(9_502, mc.player.getInventory(),
+                        new BankTerminalBlockEntity(BlockPos.ZERO, BankSystemBlocks.BANK_TERMINAL_BLOCK.get().defaultBlockState())),
+                        mc.player.getInventory(), Component.empty()), clipped);
+                clippedTexts(code, net.kroia.banksystem.screen.custom.BankSystemSettingScreen::new, clipped);
             }
-            return out.toString();
-        });
-        return assertEquals("", clipped);
+        } finally {
+            Gui.onClient(() -> net.minecraft.locale.Language.inject(before));
+        }
+        return assertEquals("", clipped.toString());
     }
 
-    private static void clippedButtons(String language, net.minecraft.client.gui.screens.Screen screen, StringBuilder out) {
-        net.kroia.modutilities.gui.client.ClientCompat.setScreen(screen);
+    private static void clippedTexts(String language, java.util.function.Supplier<net.minecraft.client.gui.screens.Screen> screen,
+                                     StringBuilder out) {
+        Gui.onClient(() -> net.kroia.modutilities.gui.client.ClientCompat.setScreen(screen.get()));
         try {
             for (var p : Gui.layoutProblems(1920, 1080, 2))
                 if (p.kind() == net.kroia.testkit.gui.Layout.Kind.TEXT) out.append(language).append(' ').append(p).append("; ");
         } finally {
-            screen.onClose();
+            Gui.onClient(() -> net.kroia.modutilities.gui.client.ClientCompat.setScreen(null));
         }
     }
 
