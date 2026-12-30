@@ -40,8 +40,8 @@ import java.util.function.Consumer;
 public class CardSettingsElement extends GuiElement {
     private static final String PREFIX = "gui." + BankSystemMod.MOD_ID + ".card_stamper.";
     /** The swatches of the layered look editor (share design), so cards and shares offer one colour set. */
-    public static final int[] PALETTE = {0xFFFFFF, 0xD0D0D0, 0x808080, 0x303030, 0xE03030, 0xE07020, 0xE0D020, 0x80D020,
-            0x20A020, 0x20C0A0, 0x20A0E0, 0x2040E0, 0x8020E0, 0xE020C0, 0xE08090, 0x804020};
+    public static final int[] PALETTE = java.util.Arrays.stream(
+            net.kroia.modutilities.layered.client.LayeredLookEditor.palette()).map(c -> c & 0xFFFFFF).toArray();
     private static final long[] PERIODS = {CardSpec.PERIOD_NEVER, CardSpec.PERIOD_HOUR, CardSpec.PERIOD_DAY,
             CardSpec.PERIOD_WEEK, CardSpec.PERIOD_MONTH};
     private static final String[] PERIOD_KEYS = {"period_never", "period_hour", "period_day", "period_week", "period_month"};
