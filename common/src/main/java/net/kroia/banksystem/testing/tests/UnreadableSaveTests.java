@@ -1,0 +1,274 @@
+package net.kroia.banksystem.testing.tests;
+
+import net.kroia.banksystem.BankSystemModBackend;
+import net.kroia.banksystem.banking.bank.ServerBank;
+import net.kroia.banksystem.banking.bankaccount.ServerBankAccount;
+import net.kroia.banksystem.banking.bankmanager.BankManager;
+import net.kroia.banksystem.banking.bankmanager.ServerBankManager;
+import net.kroia.banksystem.banking.binding.BankAccountBindings;
+import net.kroia.banksystem.banking.company.CompanyManager;
+import net.kroia.banksystem.banking.ledger.TransactionLedger;
+import net.kroia.banksystem.minecraft.item.custom.money.MoneyItem;
+import net.kroia.banksystem.testing.BankSystemTestCategories;
+import net.kroia.banksystem.testing.LiveStateGuard;
+import net.kroia.banksystem.util.BankSystemDataHandler;
+import net.kroia.banksystem.util.BankSystemEvents;
+import net.kroia.banksystem.util.BankSystemStartupAbortException;
+import net.kroia.banksystem.util.ItemIDManager;
+import net.kroia.testkit.TestCategory;
+import net.kroia.testkit.TestResult;
+import net.kroia.testkit.TestSuite;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtIo;
+import org.jetbrains.annotations.Nullable;
+
+import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.UUID;
+import java.util.stream.Stream;
+
+/**
+ * BS-378: one unreadable save file must never cost bank data. Each test runs the real load and save paths of the backend
+ * on a scratch world in a temp folder, with scratch managers swapped in; "restart" is a new handler and new managers.
+ * Dedicated server only: in singleplayer the client reads the ItemID registry that is swapped meanwhile.
+ */
+public class UnreadableSaveTests extends TestSuite {
+
+    private static final UUID PLAYER = UUID.fromString("00000000-0000-0000-0000-000000037801");
+    private static final long BALANCE = 123_456L;
+
+    private interface Body { TestResult run(Path root) throws Exception; }
+
+    @Override
+    public TestCategory getCategory() {
+        return BankSystemTestCategories.DATA_PERSISTENCE;
+    }
+
+    @Override
+    public void registerTests() {
+        addTest("restart_keeps_account_and_company", () -> inScratchWorld(root -> expectLoaded(root)));
+        addTest("damaged_bank_chunk_refuses_start", () -> damaged("Bank_data", "Bank_data/bankAccounts"));
+        addTest("damaged_users_chunk_refuses_start", () -> damaged("Bank_data", "Bank_data/users"));
+        addTest("damaged_companies_refuses_start", () -> damaged("Companies", "Companies/companies"));
+        addTest("damaged_item_ids_refuses_start", () -> damaged("ItemIDs.nbt", "ItemIDs.nbt"));
+        addTest("missing_metadata_keeps_accounts", () -> inScratchWorld(root -> {
+            Files.delete(data(root).resolve("Meta_data.nbt"));
+            return expectLoaded(root);
+        }));
+        addTest("damaged_metadata_keeps_accounts", () -> inScratchWorld(root -> {
+            Files.write(data(root).resolve("Meta_data.nbt"), garbage());
+            return expectLoaded(root);
+        }));
+        addTest("damaged_old_format_refuses_start", () -> inScratchWorld(root -> {
+            delete(data(root));
+            Files.createDirectories(data(root));
+            Files.write(data(root).resolve("Bank_data.dat"), garbage());
+            Files.writeString(data(root).resolve("settings.json"), "{}"); // else the default settings are created
+            return refusedUnchanged(root, "Bank_data.dat");
+        }));
+        addTest("old_format_world_still_starts", () -> inScratchWorld(this::oldFormat));
+    }
+
+    /** Damages the file (or the first chunk of the folder) {@code target}; the start must be refused and no byte may change. */
+    private TestResult damaged(String named, String target) {
+        return inScratchWorld(root -> {
+            Path file = data(root).resolve(target);
+            if (Files.isDirectory(file)) {
+                try (Stream<Path> chunks = Files.list(file)) {
+                    file = chunks.filter(p -> p.toString().endsWith(".nbt")).sorted().findFirst().orElseThrow();
+                }
+            }
+            Files.write(file, garbage());
+            return refusedUnchanged(root, named);
+        });
+    }
+
+    private TestResult refusedUnchanged(Path root, String named) throws Exception {
+        Map<String, String> before = snapshot(root);
+
+        String refusal = restart(root);
+        // the saves that can still run in the stopping server: world save and stop (forced), timer, new item numbers
+        BankSystemDataHandler handler = BankSystemModBackend.getInstances_forTesting().SERVER_DATA_HANDLER;
+        handler.saveAll();
+        handler.saveAll(false);
+        handler.tickUpdate();
+        handler.save_bank();
+        handler.save_companies();
+        handler.save_itemIDs();
+        Map<String, String> after = snapshot(root);
+
+        if (!before.equals(after)) {
+            Map<String, String> gone = new TreeMap<>(before);
+            gone.entrySet().removeAll(after.entrySet());
+            Map<String, String> added = new TreeMap<>(after);
+            added.entrySet().removeAll(before.entrySet());
+            return fail("files changed (start " + (refusal == null ? "NOT refused" : "refused") + "): gone or changed "
+                    + gone.keySet() + ", new or changed " + added.keySet());
+        }
+        if (refusal == null) return fail("the start was not refused");
+        if (!refusal.contains(named) || !refusal.contains("backup"))
+            return fail("the report does not name " + named + " and the backup: " + refusal);
+        return pass("start refused, every file unchanged: " + named);
+    }
+
+    private TestResult expectLoaded(Path root) {
+        String refusal = restart(root);
+        if (refusal != null) return fail("start refused: " + refusal);
+        TestResult r = checkData("after the restart");
+        if (!r.passed()) return r;
+        BankSystemModBackend.getInstances_forTesting().SERVER_DATA_HANDLER.saveAll();
+        refusal = restart(root);
+        if (refusal != null) return fail("second start refused: " + refusal);
+        return checkData("after a save and a second restart");
+    }
+
+    private TestResult checkData(String when) {
+        ServerBankManager manager = manager();
+        ServerBankAccount account = (ServerBankAccount) manager.getPersonalBankAccount(PLAYER);
+        if (account == null) return fail(when + ": the account is gone");
+        ServerBank bank = account.getBank(MoneyItem.getItemID());
+        if (bank == null || bank.getBalance() != BALANCE)
+            return fail(when + ": balance " + (bank == null ? "gone" : bank.getBalance()) + " instead of " + BALANCE);
+        if (CompanyManager.get().getByName("BS378 Company") == null) return fail(when + ": the company is gone");
+        return pass(when + ": account, balance and company are there");
+    }
+
+    /** A 1.x world: only Bank_data.dat. It is converted, not refused. */
+    private TestResult oldFormat(Path root) throws Exception {
+        delete(data(root));
+        Files.createDirectories(data(root));
+        CompoundTag banking = new CompoundTag();
+        banking.putInt("version", 1);
+        banking.putInt("nextAccountNumber", 7);
+        banking.put("users", new ListTag());
+        banking.put("bankAccounts", new ListTag());
+        CompoundTag tag = new CompoundTag();
+        tag.put("banking", banking);
+        NbtIo.writeCompressed(tag, data(root).resolve("Bank_data.dat"));
+        String refusal = restart(root);
+        if (refusal != null) return fail("start refused: " + refusal);
+        TestResult r = assertTrue("Bank_data is written in the new format", Files.isDirectory(data(root).resolve("Bank_data")));
+        return r.passed() ? assertFalse("Bank_data.dat is converted and gone", Files.exists(data(root).resolve("Bank_data.dat"))) : r;
+    }
+
+    // ------------------------------------------------------------------ scratch world
+
+    /** A new handler and new managers load the world below {@code root}, as at a server start. @return the refusal, null = started */
+    private static @Nullable String restart(Path root) {
+        BankSystemModBackend.Instances inst = BankSystemModBackend.getInstances_forTesting();
+        if (inst.SERVER_BANK_MANAGER.getSync() instanceof ServerBankManager old && old != liveManager)
+            old.shutdown();
+        ItemIDManager.clear();
+        CompanyManager.uninstall();
+        inst.SERVER_BANK_MANAGER = BankManager.createMaster();
+        inst.BANK_ACCOUNT_BINDINGS = new BankAccountBindings();
+        inst.SERVER_DATA_HANDLER = new BankSystemDataHandler();
+        MoneyItem.resetItemID();
+        try {
+            BankSystemModBackend.loadDataFromFiles(root);
+        } catch (BankSystemStartupAbortException e) {
+            return e.getMessage();
+        }
+        MoneyItem.resetItemID();
+        return null;
+    }
+
+    private static ServerBankManager liveManager;
+
+    private TestResult inScratchWorld(Body body) {
+        BankSystemModBackend.Instances inst = BankSystemModBackend.getInstances_forTesting();
+        if (inst == null || inst.isSlaveServer || inst.SERVER_DATA_HANDLER == null || inst.SERVER_BANK_MANAGER == null)
+            return skip("needs a master server");
+        if (getServer() == null || !getServer().isDedicatedServer())
+            return skip("needs a dedicated server");
+
+        var manager = inst.SERVER_BANK_MANAGER;
+        var handler = inst.SERVER_DATA_HANDLER;
+        var bindings = inst.BANK_ACCOUNT_BINDINGS;
+        var events = inst.SERVER_EVENTS;
+        var diagnostics = inst.DIAGNOSTICS_DB;
+        CompanyManager companies = CompanyManager.get();
+        boolean bankLoaded = BankSystemDataHandler.isBankDataLoaded(), settingsLoaded = BankSystemDataHandler.isGlobalSettingsLoaded();
+        liveManager = (ServerBankManager) manager.getSync();
+        LiveStateGuard guard = LiveStateGuard.capture(liveManager);
+        Path root = null;
+        try {
+            root = Files.createTempDirectory("bs378_");
+            inst.SERVER_EVENTS = new BankSystemEvents(); // other mods must not hear of the scratch world
+            inst.DIAGNOSTICS_DB = null;
+            String refusal = restart(root); // empty folder = new world
+            if (refusal != null) return fail("a new world was refused: " + refusal);
+            manager().onPlayerJoin(PLAYER, "BS378Player");
+            ServerBankAccount account = (ServerBankAccount) manager().getPersonalBankAccount(PLAYER);
+            if (account == null) return fail("setup: no personal account");
+            TransactionLedger.withoutRawLog(() -> account.getOrCreateBank(MoneyItem.getItemID()).setBalance(BALANCE));
+            CompanyManager.get().createCompany("BS378 Company", account.getAccountNumber(), PLAYER, 100L);
+            if (!inst.SERVER_DATA_HANDLER.saveAll()) return fail("setup: the scratch world was not saved");
+            return body.run(root);
+        } catch (Exception e) {
+            return fail("unexpected " + e);
+        } finally {
+            if (inst.SERVER_BANK_MANAGER.getSync() instanceof ServerBankManager scratch && scratch != liveManager)
+                scratch.shutdown();
+            inst.SERVER_BANK_MANAGER = manager;
+            inst.SERVER_DATA_HANDLER = handler;
+            inst.BANK_ACCOUNT_BINDINGS = bindings;
+            inst.SERVER_EVENTS = events;
+            inst.DIAGNOSTICS_DB = diagnostics;
+            CompanyManager.restoreForTest(companies);
+            setLoaded("bankDataLoaded", bankLoaded);
+            setLoaded("globalSettingsLoaded", settingsLoaded);
+            LiveStateGuard.restore(guard);
+            ItemIDManager.markRegistryReady();
+            MoneyItem.resetItemID();
+            liveManager = null;
+            if (root != null) delete(root);
+        }
+    }
+
+    private static ServerBankManager manager() {
+        return (ServerBankManager) BankSystemModBackend.getInstances_forTesting().SERVER_BANK_MANAGER.getSync();
+    }
+
+    /** The handler's constructor resets these static flags of the live session. */
+    private static void setLoaded(String field, boolean value) {
+        try {
+            Field f = BankSystemDataHandler.class.getDeclaredField(field);
+            f.setAccessible(true);
+            f.setBoolean(null, value);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static Path data(Path root) {
+        return root.resolve(BankSystemDataHandler.BASE_PATH);
+    }
+
+    private static byte[] garbage() {
+        return new byte[]{1, 2, 3, 4, 5, 6, 7, 8};
+    }
+
+    /** Path -> content of every file, and every folder. */
+    private static Map<String, String> snapshot(Path root) throws java.io.IOException {
+        Map<String, String> files = new TreeMap<>();
+        try (Stream<Path> walk = Files.walk(root)) {
+            for (Path p : (Iterable<Path>) walk::iterator)
+                files.put(root.relativize(p).toString(), Files.isDirectory(p) ? "" : Arrays.toString(Files.readAllBytes(p)));
+        }
+        return files;
+    }
+
+    private static void delete(Path root) {
+        try (Stream<Path> walk = Files.walk(root)) {
+            walk.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+        } catch (java.io.IOException ignored) {
+        }
+    }
+}

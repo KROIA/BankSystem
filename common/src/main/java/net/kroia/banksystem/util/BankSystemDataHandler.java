@@ -198,6 +198,32 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
                 + "Nothing was saved; the world data on disk is untouched.");
     }
 
+    /**
+     * BS-378: a save file or folder that exists but cannot be read completely refuses start-up. Going on without it
+     * (or with fresh files in its place) would lose accounts, balances or companies at the next save. Every save of
+     * this session is prohibited and nothing is moved, so a file that was only locked loads again at the next start.
+     */
+    private void refuseUnreadable(String name) {
+        savingProhibited = true;
+        throw new BankSystemStartupAbortException(name + " exists but could not be read completely; the error above in the "
+                + "log names the damaged part. Loading the world without it would delete bank data for good. "
+                + "This data was not changed or moved, and nothing is saved in this session: " + getAbsoluteSavePath(name).toAbsolutePath().normalize() + "\n"
+                + "What to do: if another program (backup, virus scanner, sync tool) may have locked the file, start again. "
+                + "Otherwise restore the BankSystem data folder of this world from a backup. "
+                + "Only to start with empty bank data on purpose: move Bank_data.dat, " + ITEM_IDS_FILE_NAME + ", " + BANK_DATA_FOLDER_NAME
+                + " and " + COMPANIES_FOLDER_NAME + " out of that folder.");
+    }
+
+    /**
+     * Old 1.x data ({@code Bank_data.dat}) or a world without any bank data loads in compatibility mode. BS-378: a missing
+     * or unreadable Meta_data.nbt alone does not: Bank_data is there, and the compatibility path would replace it with an
+     * empty bank.
+     */
+    public boolean needsCompatibilityMode(boolean metadataLoaded) {
+        return fileExists(getAbsoluteSavePath("Bank_data.dat"))
+                || (!metadataLoaded && !folderExists(getAbsoluteSavePath(BANK_DATA_FOLDER_NAME)));
+    }
+
     /** The {@code version} of the first {@code meta} entry of a chunked folder (Bank_data, Companies); 0 when absent. */
     private static int metaVersion(Map<String, ListTag> data) {
         ListTag meta = data.get("meta");
@@ -323,8 +349,11 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
             success &= load_globalSettings(settingsFilePath);
 
         if(!BACKEND_INSTANCES.isSlaveServer) {
-            boolean loadInCompatibilityMode = !metadataLoaded;
+            boolean loadInCompatibilityMode = needsCompatibilityMode(metadataLoaded);
             success &= load_itemIDs();
+            // BS-378: without the item numbers no balance in Bank_data resolves; all would be dropped and saved like that
+            if (itemIDsLoadState == LoadState.NOT_LOADED && folderExists(getAbsoluteSavePath(BANK_DATA_FOLDER_NAME)))
+                refuseUnreadable(ITEM_IDS_FILE_NAME);
 
             // Register default/registry ItemIDs AFTER the persisted map has loaded so
             // existing items keep their saved shorts (register-if-absent) and only new
@@ -347,10 +376,6 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
                         + "minted against the unreadable assignment; the load-failure recovery "
                         + "re-runs this after the unreadable file has been backed up.");
             }
-
-            // check if file exists
-            loadInCompatibilityMode |= fileExists(getAbsoluteSavePath("Bank_data.dat"));
-
 
             if (loadInCompatibilityMode) {
                 // Issue #60: the compat branch restarts success (the missing metadata already
@@ -627,10 +652,14 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
     public boolean load_bank()
     {
         Map<String, ListTag> bankData = readDataCompoundListMap(getAbsoluteSavePath(BANK_DATA_FOLDER_NAME));
-        if (bankData != null)
-            refuseIfNewer(BANK_DATA_FOLDER_NAME, metaVersion(bankData), ServerBankManager.SAVE_VERSION);
+        if (bankData == null) {
+            bankDataLoaded = false;
+            bankLoadState = LoadState.NOT_LOADED;
+            refuseUnreadable(BANK_DATA_FOLDER_NAME); // BS-378
+        }
+        refuseIfNewer(BANK_DATA_FOLDER_NAME, metaVersion(bankData), ServerBankManager.SAVE_VERSION);
         ServerBankManager bankManager = (ServerBankManager) BACKEND_INSTANCES.SERVER_BANK_MANAGER.getSync();
-        if(bankData == null || bankData.isEmpty() || !bankData.containsKey("itemCentScaleFactors")) {
+        if(bankData.isEmpty() || !bankData.containsKey("itemCentScaleFactors")) {
 
             if(bankManager != null)
                 bankManager.setupDefaultItems();
@@ -638,7 +667,7 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
         }
 
         if(bankManager != null) {
-            if (bankData != null && bankManager.load(bankData)) {
+            if (bankManager.load(bankData)) {
                 bankDataLoaded = true;
                 bankLoadState = LoadState.LOADED;
                 return true;
@@ -745,8 +774,8 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
 
     /**
      * Task #43 (v2.1.0). Loads the Companies chunked-NBT folder. Missing folder →
-     * fresh world (LoadState.FRESH so the first save may create it). Unreadable → NOT_LOADED
-     * to gate the save. Called from {@link #loadAll()} after {@code load_bank()} +
+     * fresh world (LoadState.FRESH so the first save may create it). Unreadable → start refused
+     * (BS-378). Called from {@link #loadAll()} after {@code load_bank()} +
      * {@code load_bankAccountBindings()} so Company bank-account references can resolve.
      */
     public boolean load_companies() {
@@ -765,8 +794,7 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
         Map<String, ListTag> data = readDataCompoundListMap(folder);
         if (data == null) {
             companiesLoadState = LoadState.NOT_LOADED;
-            error("Companies/ exists but could not be read.");
-            return false;
+            refuseUnreadable(COMPANIES_FOLDER_NAME); // BS-378
         }
         refuseIfNewer(COMPANIES_FOLDER_NAME, metaVersion(data), net.kroia.banksystem.banking.company.CompanyManager.SAVE_VERSION);
         boolean success = mgr.load(data);
@@ -798,6 +826,10 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
     public boolean load_bank_compatibilityMode()
     {
         CompoundTag data = readDataCompound(getAbsoluteSavePath("Bank_data.dat"));
+        if (data == null ? fileExists(getAbsoluteSavePath("Bank_data.dat")) : !data.contains("banking")) {
+            bankLoadState = LoadState.NOT_LOADED;
+            refuseUnreadable("Bank_data.dat"); // BS-378
+        }
         ServerBankManager bankManager = (ServerBankManager) BACKEND_INSTANCES.SERVER_BANK_MANAGER.getSync();
         if(bankManager != null) {
             if (data == null) {
@@ -806,12 +838,6 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
                 bankLoadState = LoadState.FRESH;
                 return false;
             }
-            if (!data.contains("banking")) {
-                bankManager.setupDefaultItems();
-                bankLoadState = LoadState.NOT_LOADED;
-                return false;
-            }
-
             CompoundTag bankData = NbtCompat.getCompound(data, "banking");
 
             OldBankDataLoader oldBankDataLoader = new OldBankDataLoader(bankManager);
@@ -1264,9 +1290,9 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
      * <p>
      * Called by the load-failure fallback in
      * {@code BankSystemModBackend.loadDataFromFiles()} before it re-initializes with
-     * fresh files. Never reached after a merge-guard abort — the
-     * {@link ItemIDMergeAbortedException} propagates out of {@link #loadAll()} first and
-     * aborts startup.
+     * fresh files. Never reached after a startup abort (merge guard, or unreadable bank data:
+     * BS-378) — the {@link BankSystemStartupAbortException} propagates out of
+     * {@link #loadAll()} first.
      */
     public void backupFailedSubsystemData() {
         String suffix = ".corrupt-" + System.currentTimeMillis();

@@ -962,8 +962,13 @@ public class BankSystemModBackend implements BankSystemAPI {
 
     public static void loadDataFromFiles(MinecraftServer server)
     {
+        loadDataFromFiles(server.getWorldPath(LevelResource.ROOT));
+    }
+
+    /** Loads the world data below {@code rootSaveFolder}, with the recovery for unreadable files. Also used by tests. */
+    public static void loadDataFromFiles(Path rootSaveFolder)
+    {
         if(INSTANCES.SERVER_DATA_HANDLER != null) {
-            Path rootSaveFolder = server.getWorldPath(LevelResource.ROOT);
             // Load data from the root save folder.
             // NOTE: a BankSystemStartupAbortException thrown by a load guard inside
             // loadAll() (ItemID merge guard, save-format gate on newer-mod files, or
