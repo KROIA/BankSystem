@@ -70,7 +70,7 @@ public class CraftingRecipeSelectionScreen extends BankSystemGuiScreen {
             resultView.setItemStack(result);
             nameLabel = new Label(result.getHoverName().getString()
                     + (result.getCount() > 1 ? (" x" + result.getCount()) : ""));
-            missingLabel = new Label(candidate.satisfiable() ? "" : MISSING_LABEL_TEXT);
+            missingLabel = new Label(candidate.satisfiable() ? "" : TEXT.MISSING_INGREDIENTS.getString());
             missingLabel.setTextColor(GuiColors.ERROR_TEXT);
             missingLabel.setTextFontScale(0.7f);
 
@@ -94,7 +94,6 @@ public class CraftingRecipeSelectionScreen extends BankSystemGuiScreen {
             setHeight(2 * ICON_SIZE + 4);
         }
 
-        private static final String MISSING_LABEL_TEXT = TEXT.MISSING_INGREDIENTS.getString();
 
         @Override
         protected void layoutChanged() {

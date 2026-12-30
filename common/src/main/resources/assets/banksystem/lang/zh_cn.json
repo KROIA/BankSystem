@@ -670,7 +670,7 @@
   "gui.banksystem.pay_dividend_screen.history.refresh": "刷新",
   "gui.banksystem.payouts_overview_screen.col_target": "收款方",
   "gui.banksystem.payouts_overview_screen.col_amount": "金额",
-  "gui.banksystem.payouts_overview_screen.col_interval": "间隔",
+  "gui.banksystem.payouts_overview_screen.col_interval": "重复",
   "gui.banksystem.payouts_overview_screen.col_next": "下次",
   "gui.banksystem.payouts_overview_screen.col_status": "状态",
   "gui.banksystem.payout_row_widget.pay_missed": "补付欠款",
