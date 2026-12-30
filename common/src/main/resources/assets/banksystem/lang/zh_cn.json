@@ -747,6 +747,7 @@
   "gui.banksystem.company_management_screen.company_currency": "公司货币",
   "gui.banksystem.company_management_screen.company_currency_tooltip": "用于公司余额显示的默认货币。点击更改。",
   "message.banksystem.delete_frozen_account": "银行账户 {account_number} 已被冻结：只有管理员可以删除。",
+  "message.banksystem.delete_stockmarket_unread": "银行账户 {account_number} 现在无法删除：StockMarket 无法读取其保存的数据，该账户可能仍有未完成的订单或投资。管理员必须先恢复这些数据并重启服务器。",
   "message.banksystem.account_icon_unknown": "该物品还没有银行物品编号，无法用作账户图标。",
   "message.banksystem.account_frozen": "银行账户 {account_number} 已被管理员冻结。存款、取款和转账均被禁止。",
   "message.banksystem.payment_result_queued": "你向 {receiver} 支付的 {amount} {item_name} 正在等待对方接受，该金额已被预留。",

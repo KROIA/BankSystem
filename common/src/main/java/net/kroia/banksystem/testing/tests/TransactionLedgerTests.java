@@ -154,6 +154,7 @@ public class TransactionLedgerTests extends TestSuite {
         // BS-317 — investment account ledger types and the close call
         addTest("investment_types_blocked_on_locked_account", this::investmentTypesBlockedWhenLocked);
         addTest("close_investment_called_before_account_delete", this::closeInvestmentBeforeAccountDelete);
+        addTest("no_delete_while_stockmarket_data_is_unread", this::noDeleteWhileStockMarketUnread);
         addTest("close_investment_pays_out_on_locked_account", this::closeInvestmentOnLockedAccount);
         addTest("close_investment_called_before_user_payout", () -> threw(this::closeInvestmentBeforeUserPayout));
     }
@@ -228,6 +229,34 @@ public class TransactionLedgerTests extends TestSuite {
             if (personal != -1 && (manager.deleteBankAccount(personal) || !called.isEmpty())) return fail("refused delete closed the investment: " + called);
             return pass("close call before the delete, 100 + 40 in the BANK_CLOSED row, none on a refused delete");
         } finally {
+            net.kroia.banksystem.integration.stockmarket.StockMarketBridge.setCloseInvestmentTestHook(null);
+        }
+    }
+
+    /** BS-382: StockMarket could not read its data: no account and no user is removed, nothing is closed, the balance stays. */
+    private TestResult noDeleteWhileStockMarketUnread() {
+        if (!ready()) return fail("live setup missing");
+        int nr = newAccount("LedgerTestUnread", PLAYER);
+        if (nr == ServerBankAccount.INVALID_ACCOUNT_NUMBER) return fail("no account");
+        manager.getBankAccount(nr).getOrCreateBank(MoneyItem.getItemID()).deposit(100L);
+        int fresh = newAccount("LedgerTestUnreadNew", PLAYER);
+        List<Integer> closed = new ArrayList<>();
+        var readable = new java.util.concurrent.atomic.AtomicBoolean(false);
+        net.kroia.banksystem.integration.stockmarket.StockMarketBridge.setAccountDataTestHook(readable::get);
+        net.kroia.banksystem.integration.stockmarket.StockMarketBridge.setCloseInvestmentTestHook(closed::add);
+        try {
+            if (manager.deleteBankAccount(nr)) return fail("deleted although StockMarket's data is unread");
+            if (manager.removeUser(PLAYER) || !manager.userExists(PLAYER)) return fail("user removed although StockMarket's data is unread");
+            IServerBankAccount kept = manager.getBankAccount(nr);
+            if (kept == null || !kept.hasUser(PLAYER) || kept.getBank(MoneyItem.getItemID()).getBalance() != 100L)
+                return fail("the refusal changed the account");
+            if (!closed.isEmpty()) return fail("investments closed on a refusal: " + closed);
+            if (!((net.kroia.banksystem.banking.bankmanager.ServerBankManager) manager).deleteNewBankAccount(fresh)) return fail("a new account (refused company) could not be taken back");
+            readable.set(true);
+            if (!manager.deleteBankAccount(nr)) return fail("not deletable although StockMarket's data is readable");
+            return pass("unread: account and user stay, 100 kept, new account can be taken back; readable: deleted");
+        } finally {
+            net.kroia.banksystem.integration.stockmarket.StockMarketBridge.setAccountDataTestHook(null);
             net.kroia.banksystem.integration.stockmarket.StockMarketBridge.setCloseInvestmentTestHook(null);
         }
     }
