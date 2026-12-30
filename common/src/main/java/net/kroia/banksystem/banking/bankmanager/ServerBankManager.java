@@ -1030,12 +1030,18 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
 
     @Override
     public @Nullable User getUserByName(String name) {
+        net.minecraft.server.MinecraftServer server = net.kroia.modutilities.UtilitiesPlatform.getServer();
+        return getUserByName(name, server != null && !server.usesAuthentication());
+    }
+
+    /** @param offlineMode names are case-sensitive: "Steve" and "steve" are two players */
+    public @Nullable User getUserByName(String name, boolean offlineMode) {
         List<User> matches = new ArrayList<>();
         for (User user : userMap.values())
             if (user.getName().equalsIgnoreCase(name))
                 matches.add(user);
-        if (matches.stream().anyMatch(u -> u.getName().equals(name)))
-            matches.removeIf(u -> !u.getName().equals(name)); // offline mode: "Steve" and "steve" are two players
+        if (offlineMode && matches.stream().anyMatch(u -> u.getName().equals(name)))
+            matches.removeIf(u -> !u.getName().equals(name));
         if (matches.size() <= 1)
             return matches.isEmpty() ? null : matches.get(0);
         // BS-380: a renamed player who did not join since keeps the old name here, and another player can have it now.

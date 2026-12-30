@@ -880,8 +880,11 @@ public class BankManagerTests extends TestSuite {
 
                 // offline mode: an exact spelling wins over another player's different case
                 master.addUser(new User(UUID.fromString("00000000-0000-0000-0000-000000038004"), name.toLowerCase()));
-                User lower = master.getUserByName(name.toLowerCase());
+                User lower = master.getUserByName(name.toLowerCase(), true);
                 if (lower == null || !lower.getName().equals(name.toLowerCase())) return fail("the exact spelling was not preferred");
+                // online mode: only one of them can own the name now, the one who joined last
+                User latest = master.getUserByName(name.toLowerCase(), false);
+                if (latest == null || !latest.getUUID().equals(a)) return fail("online mode: the exact spelling won over the last join");
             } finally {
                 ServerBankSystemCommandHandler.messageListener_forTesting = null;
                 master.setBanksystemAdminMode(b, false);
