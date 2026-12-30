@@ -71,6 +71,14 @@ public class BankAccountChangeStream extends BankSystemGenericStream<BankAccount
 
     @Override
     protected void updateOnServer(){
+        if (pendingPackets.isEmpty())
+            return;
+        // BS-379: the member may have been removed (or the slave untrusted) since the stream started
+        if (!mayRead(getContextData().accountNr)) {
+            pendingPackets.clear();
+            stopStream();
+            return;
+        }
         // Drain all queued events so rapid changes are not delayed across ticks
         while(!pendingPackets.isEmpty())
         {

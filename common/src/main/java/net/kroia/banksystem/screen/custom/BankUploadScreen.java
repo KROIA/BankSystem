@@ -37,6 +37,11 @@ public class BankUploadScreen extends BankSystemGuiContainerScreen<BankUploadCon
             doDropIfNotBankableCheckBox = new CheckBox(DO_DROP_IF_NOT_BANKABLE.getString(), parent::onDoDropIfNotBankableCheckBoxClicked);
             doDropIfNotBankableCheckBox.setChecked(dropIfNotBankable);
 
+            connectDisconnectButton.setHoverTooltipSupplier(() -> Component.translatable(
+                    "gui." + BankSystemMod.MOD_ID + ".bank_upload_screen." + (isOwned ? "disconnect_tooltip" : "connect_tooltip")).getString());
+            doDropIfNotBankableCheckBox.setHoverTooltipSupplier(() -> Component.translatable(
+                    "gui." + BankSystemMod.MOD_ID + ".bank_upload_screen.do_drop_tooltip").getString());
+
             addChild(connectDisconnectButton);
             addChild(doDropIfNotBankableCheckBox);
         }

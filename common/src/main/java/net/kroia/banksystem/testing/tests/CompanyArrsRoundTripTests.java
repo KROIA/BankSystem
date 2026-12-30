@@ -90,7 +90,7 @@ public class CompanyArrsRoundTripTests extends TestSuite {
     }
 
     private TestResult testTransferCodecRoundTrip() {
-        AsyncCompanyManager.TransferInput in = new AsyncCompanyManager.TransferInput("Acme", CALLER, "Bob");
+        AsyncCompanyManager.TransferInput in = new AsyncCompanyManager.TransferInput("Acme", CALLER, UUID.randomUUID());
         AsyncCompanyManager.TransferInput ind = roundTrip(AsyncCompanyManager.TransferInput.STREAM_CODEC, in);
         if (!in.equals(ind)) return fail("TransferInput mismatch: " + ind);
 

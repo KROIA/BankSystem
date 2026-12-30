@@ -177,6 +177,10 @@ public class ShopCounterGuiTests extends TestSuite {
         openStaff();
         byId("sc_open");
         if (!t("config.item_default").equals(byId("sc_item_name").text())) return fail("default item text: " + byId("sc_item_name"));
+        GuiNode open = byId("sc_open");
+        if (t("config.account_none").equals(byId("sc_account").text())
+                && Gui.onClient(() -> ((net.kroia.modutilities.gui.elements.Button) open.handle()).isInteractive()))
+            return fail("'Open for customers' is not greyed out without a receiving account");
         // receiving account
         Gui.click(byId("sc_account"));
         Gui.waitForScreen(BankAccountSelectionScreen.class, 20);
@@ -277,7 +281,7 @@ public class ShopCounterGuiTests extends TestSuite {
         Gui.waitTicks(20); // the card data would arrive a moment later
         TestResult s = shot("shop_counter_customer_not_on_card");
         if (s != null) return s;
-        for (String id : new String[]{"sc_limit", "sc_bar", "sc_used"})
+        for (String id : new String[]{"sc_limit", "sc_bar"})
             if (has(id)) return fail("shown to a stranger: " + byId(id));
         for (String secret : new String[]{CardScreensGuiFixtureRequest.CARD_NAME, MoneyFormat.format(ShopCounterGuiFixtureRequest.CARD_FUNDS),
                 MoneyFormat.format(CardScreensGuiFixtureRequest.LIMIT)})
@@ -307,7 +311,6 @@ public class ShopCounterGuiTests extends TestSuite {
         if (!byId("sc_card").text().contains(CardScreensGuiFixtureRequest.CARD_NAME)) return fail("card line: " + byId("sc_card"));
         if (!byId("sc_limit").text().contains(MoneyFormat.format(CardScreensGuiFixtureRequest.LIMIT))) return fail("limit line: " + byId("sc_limit"));
         byId("sc_bar");
-        byId("sc_used");
         TestResult s = shot("shop_counter_customer");
         if (s != null) return s;
         TestResult layout = noProblems("customer");

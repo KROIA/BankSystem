@@ -33,6 +33,7 @@ public class DownloadLockFailureTests extends TestSuite {
     @Override
     public void registerTests() {
         addTest("download_lock_failure_completes_and_logs", this::testLockFailure);
+        addTest("withdraw_into_removed_block_unlocks", this::testRemovedBlockUnlocks); // BS-392
     }
 
     private TestResult testLockFailure() {
@@ -75,5 +76,41 @@ public class DownloadLockFailureTests extends TestSuite {
         } finally {
             instances.LOGGER = original;
         }
+    }
+
+    /** BS-392: the block is removed while the lock is on its way: the lock is released, nothing is withdrawn or inserted. */
+    private TestResult testRemovedBlockUnlocks() {
+        BankDownloadBlockEntity block = new BankDownloadBlockEntity(BlockPos.ZERO,
+                BankSystemBlocks.BANK_DOWNLOAD_BLOCK.get().defaultBlockState());
+        java.util.List<Long> locked = new java.util.ArrayList<>();
+        java.util.List<Long> unlocked = new java.util.ArrayList<>();
+        IAsyncBank bank = (IAsyncBank) Proxy.newProxyInstance(IAsyncBank.class.getClassLoader(),
+                new Class<?>[]{IAsyncBank.class}, (proxy, m, args) -> switch (m.getName()) {
+                    case "getBalanceAsync" -> CompletableFuture.completedFuture(1_000_000L);
+                    case "lockAmountAsync" -> {
+                        locked.add((Long) args[0]);
+                        block.setRemoved(); // broken / chunk unloaded meanwhile
+                        yield CompletableFuture.completedFuture(net.kroia.banksystem.api.bank.BankStatus.SUCCESS);
+                    }
+                    case "unlockAmountAsync" -> {
+                        unlocked.add((Long) args[0]);
+                        yield CompletableFuture.completedFuture(net.kroia.banksystem.api.bank.BankStatus.SUCCESS);
+                    }
+                    case "toString" -> "RemovedBlockBank";
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "equals" -> proxy == args[0];
+                    default -> throw new UnsupportedOperationException(m.getName());
+                });
+        try {
+            Method fill = BankDownloadBlockEntity.class.getDeclaredMethod("withdrawAndFillInventory",
+                    ItemID.class, int.class, IAsyncBank.class);
+            fill.setAccessible(true);
+            Object filled = ((CompletableFuture<?>) fill.invoke(block, MoneyItem.getItemID(), 5, bank)).get(2, TimeUnit.SECONDS);
+            if (!Integer.valueOf(0).equals(filled)) return fail("removed block filled " + filled);
+        } catch (Exception e) {
+            return fail("withdrawAndFillInventory failed: " + e);
+        }
+        if (!block.isEmpty()) return fail("items put into the removed block");
+        return assertEquals("the whole lock released", locked, unlocked);
     }
 }

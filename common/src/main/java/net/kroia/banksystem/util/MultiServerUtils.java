@@ -37,6 +37,14 @@ public class MultiServerUtils {
         return false;
     }
 
+    /** A refusal for a player on this server: a chat line, and a notice over the open screen that hides the chat. */
+    public static void refuse(UUID player, String line) {
+        ServerPlayerUtilities.printToClientConsole(player, line);
+        ServerPlayer online = ServerPlayerUtilities.getOnlinePlayer(player);
+        if(online != null)
+            ScreenNotice.send(online, Component.literal(ChatFormatting.stripFormatting(line)));
+    }
+
     /** Chat line shown when a slave refuses an action because it has no connection to its master. */
     public static Component getNoMasterMessage()
     {

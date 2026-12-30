@@ -284,7 +284,7 @@ public class AsyncBankSystemCommandHandler implements IAsyncBankSystemCommandHan
             return false;
         }
 
-        /** Read-only commands whose answer goes only to the executor's own console: a forged executor learns nothing. */
+        /** Read-only commands. The answer goes to the slave the executor joined last (see ClientConsoleMessagePacket#targetSlaves), not into this response. */
         @Override
         protected boolean isAllowedToCallByUntrustedSlaveServer(InputData input)
         {
@@ -451,7 +451,7 @@ public class AsyncBankSystemCommandHandler implements IAsyncBankSystemCommandHan
             else
             {
                 if (player != null) // SM-312: one red line, like every command refusal
-                    player.sendSystemMessage(Component.literal(ServerBankSystemCommandHandler.NO_ADMIN_MESSAGE).withStyle(ChatFormatting.RED));
+                    player.sendSystemMessage(Component.translatable("message.banksystem.only_for_admins").withStyle(ChatFormatting.RED));
                 future.complete(false);
             }
         });
@@ -563,7 +563,7 @@ public class AsyncBankSystemCommandHandler implements IAsyncBankSystemCommandHan
             {
                 ServerPlayer player = ServerPlayerUtilities.getOnlinePlayer(executor);
                 if (player != null)
-                    player.sendSystemMessage(Component.literal(ServerBankSystemCommandHandler.NO_ADMIN_MESSAGE).withStyle(ChatFormatting.RED));
+                    player.sendSystemMessage(Component.translatable("message.banksystem.only_for_admins").withStyle(ChatFormatting.RED));
                 future.complete(false);
                 return;
             }

@@ -1,5 +1,6 @@
 package net.kroia.banksystem.screen.custom;
 
+import net.kroia.banksystem.screen.uiElements.BankAccountManagementItem;
 import net.kroia.banksystem.BankSystemMod;
 import net.kroia.banksystem.banking.payment.PaymentResult;
 import net.kroia.banksystem.minecraft.component.CardRef;
@@ -8,11 +9,12 @@ import net.kroia.banksystem.networking.general.PaymentRequest;
 import net.kroia.banksystem.networking.general.PaymentRequest.CardLimitView;
 import net.kroia.banksystem.networking.general.PaymentRequest.CardView;
 import net.kroia.banksystem.screen.uiElements.CardUsageBar;
+import net.kroia.banksystem.util.BankSystemGuiElement;
 import net.kroia.banksystem.util.BankSystemGuiScreen;
 import net.kroia.banksystem.util.BankSystemTextMessages;
 import net.kroia.banksystem.util.ItemID;
-import net.kroia.banksystem.util.MoneyFormat;
 import net.kroia.modutilities.gui.Gui;
+import net.kroia.modutilities.gui.GuiColors;
 import net.kroia.modutilities.gui.elements.CloseButton;
 import net.kroia.modutilities.gui.elements.Frame;
 import net.kroia.modutilities.gui.elements.ItemView;
@@ -181,19 +183,16 @@ public class CardInfoScreen extends BankSystemGuiScreen {
         private final Label nameLabel;
         private final Label limitLabel;
         private final CardUsageBar bar = new CardUsageBar();
-        private final Label usedLabel;
         private final Label balanceLabel;
 
         LimitBlock(int index, CardLimitView l) {
             icon.setItemStack(l.item().getStack());
             nameLabel = new Label(net.kroia.banksystem.util.ItemDisplayName.of(l.item()));
-            limitLabel = new Label(t("limit", MoneyFormat.format(l.limit())));
+            limitLabel = new Label(BankAccountManagementItem.formatAmount(l.item(), l.used()) + " / "
+                    + BankAccountManagementItem.formatAmount(l.item(), l.limit()));
             limitLabel.setAlignment(Alignment.RIGHT);
-            usedLabel = new Label(MoneyFormat.format(l.used()));
-            usedLabel.setAlignment(Alignment.CENTER);
-            usedLabel.setId("card_info_used_" + index);
             // balance -1: the server hides the account data from this viewer
-            balanceLabel = new Label(l.balance() < 0 ? "" : t("balance", MoneyFormat.format(l.balance()),
+            balanceLabel = new Label(l.balance() < 0 ? "" : t("balance", BankAccountManagementItem.formatAmount(l.item(), l.balance()),
                     net.kroia.banksystem.util.ItemDisplayName.of(l.item())));
             balanceLabel.setId("card_info_balance_" + index);
             balanceLabel.setEnabled(l.balance() >= 0);
@@ -206,7 +205,7 @@ public class CardInfoScreen extends BankSystemGuiScreen {
             setEnableBackground(true);
             setOutlineColor(0xFF666666);
             setEnableOutline(true);
-            for (GuiElement e : new GuiElement[]{icon, nameLabel, limitLabel, bar, usedLabel, balanceLabel}) addChild(e);
+            for (GuiElement e : new GuiElement[]{icon, nameLabel, limitLabel, bar, balanceLabel}) addChild(e);
             setHeight(BLOCK_HEIGHT);
         }
 
@@ -220,17 +219,13 @@ public class CardInfoScreen extends BankSystemGuiScreen {
             limitLabel.setBounds(o + w - limitW, o + 1, limitW, 15);
             nameLabel.setBounds(o + 18, o + 1, Math.max(0, w - 18 - limitW - 2), 15);
             bar.setBounds(o + 2, o + 18, Math.max(0, w - 4), 8);
-            // used amount: centered under the tip of the filled part, kept inside the row
-            int usedW = Math.min(w, getTextWidth(usedLabel.getText()) + 6);
-            int x = bar.getLeft() + bar.tipX() - usedW / 2;
-            usedLabel.setBounds(Math.max(bar.getLeft(), Math.min(x, bar.getRight() - usedW)), o + 28, usedW, 12);
-            balanceLabel.setBounds(o + 2, o + 41, Math.max(0, w - 4), 12);
+            balanceLabel.setBounds(o + 2, o + 28, Math.max(0, w - 4), 12);
         }
     }
 
     @Override
     protected void updateLayout(Gui gui) {
-        int pad = 6, sp = 4, rowH = Label.DEFAULT_HEIGHT;
+        int pad = BankSystemGuiElement.padding, sp = BankSystemGuiElement.spacing, rowH = Label.DEFAULT_HEIGHT;
         int pw = Math.min(getWidth() - 10, 300);
         int px = (getWidth() - pw) / 2;
         if (view == null) {
@@ -263,7 +258,8 @@ public class CardInfoScreen extends BankSystemGuiScreen {
     private static String formatDuration(long ms) {
         long s = Math.max(0, ms) / 1000;
         long d = s / 86400, h = s / 3600 % 24, m = s / 60 % 60, sec = s % 60;
-        return d > 0 ? String.format("%dd %02d:%02d:%02d", d, h, m, sec) : String.format("%02d:%02d:%02d", h, m, sec);
+        return d > 0 ? String.format(java.util.Locale.ROOT, "%dd %02d:%02d:%02d", d, h, m, sec)
+                : String.format(java.util.Locale.ROOT, "%02d:%02d:%02d", h, m, sec);
     }
 
     /** Remaining time of the period, counted from the server clock reading the data came with. */
