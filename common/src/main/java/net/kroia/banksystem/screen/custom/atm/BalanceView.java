@@ -2,7 +2,9 @@ package net.kroia.banksystem.screen.custom.atm;
 
 import net.kroia.banksystem.minecraft.item.BankSystemItems;
 import net.kroia.banksystem.util.BankSystemGuiElement;
-import net.kroia.banksystem.util.BankSystemTextMessages;
+import net.kroia.banksystem.util.MoneyFormat;
+import net.kroia.modutilities.gui.GuiColors;
+import net.minecraft.network.chat.Component;
 import net.kroia.modutilities.gui.elements.ItemView;
 import net.kroia.modutilities.gui.elements.Label;
 import net.kroia.modutilities.gui.layout.LayoutHorizontal;
@@ -56,14 +58,19 @@ class BalanceView extends BankSystemGuiElement {
     }
 
     void updateBalance(long amount) {
-        balanceLabel.setText(BankSystemTextMessages.getATMText(availableKey, amount));
+        balanceLabel.setText(text(availableKey, amount));
     }
 
     void updateSum(long amount) {
-        sumLabel.setText(BankSystemTextMessages.getATMText(sumKey, amount));
+        sumLabel.setText(text(sumKey, amount));
     }
 
     void enableWarning(boolean enabled) {
-        sumLabel.setTextColor(enabled ? 0xFF0000 : defaultTextColor);
+        sumLabel.setTextColor(enabled ? GuiColors.ERROR_TEXT : defaultTextColor);
+    }
+
+    /** The translated text of {@code key} with its {@code {amount}} as money with two decimals. */
+    static String text(String key, long amount) {
+        return Component.translatable(key).getString().replace("{amount}", MoneyFormat.format(amount));
     }
 }

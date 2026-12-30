@@ -32,6 +32,7 @@ public class UxScreensGuiTests extends TestSuite {
     public void registerTests() {
         addTest("atm_tabs_and_convert_words", this::atmTabs);
         addTest("audit_arrows_greyed_out", this::auditArrows);
+        addTest("atm_withdraw_greyed_without_amount", this::atmNoAmount);
         addTest("statistics_bar_sections", this::barSections);
     }
 
@@ -67,6 +68,17 @@ public class UxScreensGuiTests extends TestSuite {
         Gui.click(text(ATM + "tab_withdraw"));
         Gui.waitTicks(10);
         return assertTrue("back on the Withdraw tab", shown(receive) == 1);
+    }
+
+    private TestResult atmNoAmount() {
+        Gui.onClient(ATMScreen::openScreen);
+        Gui.waitForScreen(ATMScreen.class, 100);
+        Gui.waitTicks(10);
+        String receive = text(ATM + "receive_button");
+        var buttons = Gui.findAll(n -> n.visible() && n.handle() instanceof Button && receive.equals(n.text()));
+        if (buttons.size() != 1) return fail("Withdraw button not shown");
+        return assertFalse("Withdraw usable with nothing chosen",
+                Gui.onClient(() -> ((Button) buttons.get(0).handle()).isInteractive()));
     }
 
     private TestResult auditArrows() {

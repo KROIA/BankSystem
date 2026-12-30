@@ -17,7 +17,9 @@ import net.minecraft.nbt.ShortTag;
 import net.minecraft.nbt.Tag;
 import net.kroia.modutilities.ColorUtilities;
 import net.kroia.modutilities.gui.Gui;
+import net.kroia.modutilities.gui.GuiColors;
 import net.kroia.modutilities.gui.elements.Button;
+import net.kroia.modutilities.gui.elements.CloseButton;
 import net.kroia.modutilities.gui.elements.ItemView;
 import net.kroia.modutilities.gui.elements.Label;
 import net.kroia.modutilities.gui.elements.TextBox;
@@ -61,6 +63,10 @@ public class BalanceHistoryScreen extends BankSystemGuiScreen {
     private static final Component TITLE_TEXT = Component.translatable("gui." + BankSystemMod.MOD_ID + ".balance_history.title");
     private static final Component TOTAL_WEALTH_TEXT = Component.translatable("gui." + BankSystemMod.MOD_ID + ".balance_history.total_wealth");
 
+    private static final Component LOADING_TEXT = Component.translatable("gui." + BankSystemMod.MOD_ID + ".balance_history.loading");
+    private static final Component NO_DATA_TEXT = Component.translatable("gui." + BankSystemMod.MOD_ID + ".balance_history.no_data");
+    private static final Component HINT_TEXT = Component.translatable("gui." + BankSystemMod.MOD_ID + ".balance_history.hint");
+
     private record ToggleRow(GuiElement element, String name) {}
 
     private final int accountNumber;
@@ -71,6 +77,10 @@ public class BalanceHistoryScreen extends BankSystemGuiScreen {
     private final TextBox searchField;
     private final VerticalListView toggleListView;
     private final Label titleLabel;
+    private final CloseButton closeButton;
+    /** Over the chart while there is nothing to draw: loading, no history or no answer. */
+    private final Label chartMessage;
+    private final Label hintLabel;
 
     /** The full user custom data tag, fetched on open and updated on each toggle. */
     private CompoundTag userCustomData;
@@ -132,6 +142,8 @@ public class BalanceHistoryScreen extends BankSystemGuiScreen {
         super(TITLE_TEXT, parent);
         this.accountNumber = accountNumber;
         this.adminView = adminView;
+        if (parent instanceof BankSystemSettingScreen)
+            setGuiScale(BankSystemSettingScreen.GUI_SCALE);
 
         titleLabel = new Label(isServerWide()
                 ? Component.translatable("gui." + BankSystemMod.MOD_ID + ".balance_history.server_title").getString()
@@ -143,6 +155,15 @@ public class BalanceHistoryScreen extends BankSystemGuiScreen {
         chart.setTimescaleChangeListener(this::onTimescaleSelected);
         chart.setViewChangeListener(this::onChartViewChanged);
         addElement(chart);
+
+        chartMessage = new Label(LOADING_TEXT.getString());
+        chartMessage.setAlignment(GuiElement.Alignment.CENTER);
+        chartMessage.setOverlay(true);
+        addElement(chartMessage);
+        hintLabel = new Label(HINT_TEXT.getString());
+        addElement(hintLabel);
+        closeButton = new CloseButton(this::onClose);
+        addElement(closeButton);
 
         searchLabel = new Label(FILTER_LABEL_TEXT.getString());
         addElement(searchLabel);
@@ -186,14 +207,18 @@ public class BalanceHistoryScreen extends BankSystemGuiScreen {
     protected void updateLayout(Gui gui) {
         int p = 5;
         int toggleWidth = Math.max(80, getWidth() / 5);
-        int titleHeight = 15;
+        int titleHeight = 20;
+        int hintHeight = 12;
 
         int searchHeight = 14;
         int toggleX = getWidth() - toggleWidth - p;
         int toggleTop = p + titleHeight + p;
 
-        titleLabel.setBounds(p, p, getWidth() - 2 * p, titleHeight);
-        chart.setBounds(p, toggleTop, toggleX - 2 * p, getHeight() - titleHeight - 3 * p);
+        closeButton.setBounds(getWidth() - p - 20, p, 20, 20);
+        titleLabel.setBounds(p, p, closeButton.getLeft() - 2 * p, titleHeight);
+        chart.setBounds(p, toggleTop, toggleX - 2 * p, getHeight() - toggleTop - hintHeight - p);
+        chartMessage.setBounds(p, toggleTop + chart.getHeight() / 2 - 8, chart.getWidth(), 16);
+        hintLabel.setBounds(p, chart.getBottom(), chart.getWidth(), hintHeight);
         int searchLabelWidth = searchLabel.getTextWidth(searchLabel.getText()) + searchLabel.getPadding() * 2;
         searchLabel.setBounds(toggleX, toggleTop, searchLabelWidth, searchHeight);
         searchField.setBounds(toggleX + searchLabelWidth, toggleTop, toggleWidth - searchLabelWidth, searchHeight);
@@ -427,7 +452,10 @@ public class BalanceHistoryScreen extends BankSystemGuiScreen {
             }
             // Issue #95: no answer. Keep the chart as it is; the next pan or timescale click fetches again.
             if (failed) {
-                if (!preserveViewport) showLoadFailed();
+                if (!preserveViewport) {
+                    if (seriesMap.isEmpty()) showChartMessage(Component.translatable("gui.banksystem.request.could_not_load"));
+                    else showLoadFailed();
+                }
                 pendingRefetch = false;
                 return;
             }
@@ -452,6 +480,7 @@ public class BalanceHistoryScreen extends BankSystemGuiScreen {
                 try { applyData(records, preserveViewport); }
                 finally { suppressPanListener = false; }
             }
+            showChartMessage(seriesMap.isEmpty() ? NO_DATA_TEXT : null);
 
             // Anchor at the current viewport-center — matches spec §"anchorMs initialization"
             // for both the initial timescale fetch (viewport is trailing 1× ending at now,
@@ -472,12 +501,22 @@ public class BalanceHistoryScreen extends BankSystemGuiScreen {
         applyData(records, false);
     }
 
+    /** Public for the GUI test: the text over the chart, or {@code null}. */
+    public String chartMessage() {
+        return chartMessage.isEnabled() ? chartMessage.getText() : null;
+    }
+
+    private void showChartMessage(Component message) {
+        chartMessage.setEnabled(message != null);
+        if (message != null) chartMessage.setText(message.getString());
+    }
+
     /** Issue #95: "could not load" line at the end of the item list (applyData clears it). */
     private void showLoadFailed() {
         if (loadFailedLabel == null) {
             loadFailedLabel = new Label(Component.translatable("gui.banksystem.request.could_not_load").getString());
             loadFailedLabel.setHeight(15);
-            loadFailedLabel.setTextColor(0xFFe11d48);
+            loadFailedLabel.setTextColor(GuiColors.ERROR_TEXT);
         }
         toggleListView.removeChild(loadFailedLabel);
         toggleListView.addChild(loadFailedLabel);

@@ -5,17 +5,13 @@ import net.kroia.banksystem.minecraft.item.BankSystemItems;
 import net.kroia.banksystem.minecraft.item.custom.money.MoneyItem;
 import net.kroia.banksystem.networking.entity.WithdrawMoneyPacket;
 import net.kroia.banksystem.util.BankSystemGuiElement;
-import net.kroia.banksystem.util.BankSystemTextMessages;
 import net.kroia.banksystem.util.ItemID;
 import net.kroia.modutilities.gui.elements.Button;
 import net.kroia.modutilities.gui.elements.Frame;
 import net.kroia.modutilities.gui.elements.VerticalListView;
-import net.kroia.modutilities.gui.elements.base.GuiElement;
 import net.kroia.modutilities.gui.elements.base.ListView;
 import net.kroia.modutilities.gui.layout.LayoutGrid;
-import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
@@ -40,6 +36,8 @@ public class WithdrawView extends BankSystemGuiElement {
     public static final Component RECEIVE_BUTTON_TEXT = Component.translatable(COMPONENT_STR_START + "receive_button");
     public static final String INSUFFICIENT_BALANCE_KEY = COMPONENT_STR_START + "insufficient_balance";
     public static final String TOOLTIP_RECEIVE_KEY = COMPONENT_STR_START + "tooltip.receive";
+    private static final String NO_AMOUNT_KEY = COMPONENT_STR_START + "no_amount_selected";
+    private static final String NOT_ENOUGH_KEY = COMPONENT_STR_START + "not_enough_money_in_bank";
 
     private final Frame rootElement;
     private final BalanceView balanceView;
@@ -50,6 +48,8 @@ public class WithdrawView extends BankSystemGuiElement {
     private final IntSupplier selectedAccountNumberSupplier;
 
     private long currentBalance = 0;
+    /** Why the receive button is greyed out; {@code null} while it can be used. */
+    private String blockedReason = null;
 
     public WithdrawView(IntSupplier selectedAccountNumberSupplier) {
         super();
@@ -78,14 +78,13 @@ public class WithdrawView extends BankSystemGuiElement {
 
         receiveButton = new Button(RECEIVE_BUTTON_TEXT.getString(), this::onReceiveButtonPressed);
         receiveButton.setHeight(20);
-        // Bottom-of-screen button — tooltip renders above the cursor.
         final String receiveTooltip = Component.translatable(TOOLTIP_RECEIVE_KEY).getString();
-        receiveButton.setHoverTooltipSupplier(() -> receiveTooltip);
-        receiveButton.setHoverTooltipMousePositionAlignment(GuiElement.Alignment.BOTTOM);
+        receiveButton.setHoverTooltipSupplier(() -> blockedReason == null ? receiveTooltip : blockedReason);
 
         rootElement.addChild(balanceView);
         rootElement.addChild(moneyListView);
         rootElement.addChild(receiveButton);
+        calculateSum();
     }
 
     @Override
@@ -168,19 +167,16 @@ public class WithdrawView extends BankSystemGuiElement {
         }
         balanceView.updateSum(sum);
         balanceView.enableWarning(currentBalance < sum);
+        blockedReason = sum <= 0 ? Component.translatable(NO_AMOUNT_KEY).getString()
+                : sum > currentBalance ? BalanceView.text(NOT_ENOUGH_KEY, sum) : null;
+        receiveButton.setInteractive(blockedReason == null);
         return sum;
     }
 
     private void onReceiveButtonPressed() {
         long sum = calculateSum();
-        if (sum <= 0 || sum > currentBalance) {
-            Player player = Minecraft.getInstance().player;
-            if (player != null && sum > currentBalance) {
-                String text = BankSystemTextMessages.getATMNotEnoughBalance(sum);
-                net.kroia.modutilities.PlayerCompat.sendMessage(player, Component.translatable(text), false);
-            }
+        if (sum <= 0 || sum > currentBalance)
             return;
-        }
 
         HashMap<ItemID, Long> requestedBankNoteIDs = new HashMap<>();
         for (MoneyElement moneyElement : moneyElements) {

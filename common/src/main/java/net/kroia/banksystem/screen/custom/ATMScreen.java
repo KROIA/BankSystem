@@ -98,7 +98,6 @@ public class ATMScreen extends BankSystemGuiScreen {
 
         // --- Tab bar -----------------------------------------------------------------
         String[] tabTooltips = {TOOLTIP_TAB_WITHDRAW_KEY, TOOLTIP_TAB_CONVERT_KEY};
-        tabs.setTitleElementHoverTooltipMouseAlignment(GuiElement.Alignment.TOP);
         tabs.setTitleElementHoverTooltipSupplier(i -> Component.translatable(tabTooltips[i]).getString());
         tabs.addTab(TAB_WITHDRAW.getString(), withdrawView); // the first tab is the selected one
         tabs.addTab(TAB_CONVERT.getString(), converterView);
@@ -156,13 +155,11 @@ public class ATMScreen extends BankSystemGuiScreen {
     }
 
     /**
-     * Top-of-screen tooltip helper — tooltip renders BELOW the cursor so it clears
-     * the screen title area. Applied to the shared account selector.
+     * Tooltip helper for the shared account selector.
      */
     private static void applyTopTooltip(GuiElement el, String translationKey) {
         final String text = Component.translatable(translationKey).getString();
         el.setHoverTooltipSupplier(() -> text);
-        el.setHoverTooltipMousePositionAlignment(GuiElement.Alignment.TOP);
     }
 
     @Override

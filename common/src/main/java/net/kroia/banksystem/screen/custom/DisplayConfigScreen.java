@@ -5,16 +5,17 @@ import net.kroia.banksystem.banking.BankPermission;
 import net.kroia.banksystem.banking.clientdata.BankAccountData;
 import net.kroia.banksystem.minecraft.entity.custom.BankSystemDisplayBlockEntity;
 import net.kroia.banksystem.networking.entity.UpdateDisplayBlockConfigPacket;
-import net.kroia.banksystem.screen.uiElements.AskPopupScreen;
 import net.kroia.banksystem.util.BankSystemGuiScreen;
-import net.kroia.modutilities.ColorUtilities;
 import net.kroia.modutilities.gui.Gui;
+import net.kroia.modutilities.gui.GuiColors;
 import net.kroia.modutilities.gui.elements.Button;
+import net.kroia.modutilities.gui.elements.CloseButton;
 import net.kroia.modutilities.gui.elements.ItemView;
 import net.kroia.modutilities.gui.elements.Label;
 import net.kroia.modutilities.gui.elements.VerticalListView;
 import net.kroia.modutilities.gui.elements.base.GuiElement;
 import net.kroia.modutilities.gui.layout.LayoutVertical;
+import net.kroia.modutilities.gui.screens.QuestionScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -27,7 +28,8 @@ public class DisplayConfigScreen extends BankSystemGuiScreen {
     private static final Component TITLE = Component.translatable(PREFIX + "title");
     private static final Component DISPLAY_TYPE = Component.translatable(PREFIX + "display_type");
     private static final Component SELECT_ACCOUNT = Component.translatable(PREFIX + "select_account");
-    private static final Component APPLY = Component.translatable(PREFIX + "apply");
+    private static final Component SAVE = Component.translatable(PREFIX + "save");
+    private static final Component LOADING = Component.translatable(PREFIX + "loading");
     private static final Component NO_ACCOUNT_SELECTED = Component.translatable(PREFIX + "no_account_selected");
     private static final Component NO_ACCOUNTS = Component.translatable(PREFIX + "no_accounts");
 
@@ -44,11 +46,8 @@ public class DisplayConfigScreen extends BankSystemGuiScreen {
     private final Label accountLabel;
     private final VerticalListView accountListView;
     private final Label selectedLabel;
-    private final Button applyButton;
-
-    private static final int ACTIVE_COLOR = ColorUtilities.getRGB(40, 120, 80);
-    private static final int INACTIVE_COLOR = ColorUtilities.getRGB(60, 60, 60);
-    private static final int HOVER_COLOR = ColorUtilities.getRGB(60, 140, 100);
+    private final Button saveButton;
+    private final CloseButton closeButton;
 
     public DisplayConfigScreen(BlockPos blockPos, BankSystemDisplayBlockEntity.DisplayType currentType, int currentAccount) {
         super(TITLE);
@@ -58,8 +57,9 @@ public class DisplayConfigScreen extends BankSystemGuiScreen {
         this.selectedAccount = currentAccount;
 
         titleLabel = new Label(TITLE.getString());
-        titleLabel.setAlignment(GuiElement.Alignment.CENTER);
         addElement(titleLabel);
+        closeButton = new CloseButton(this::onClose);
+        addElement(closeButton);
 
         typeLabel = new Label(DISPLAY_TYPE.getString());
         addElement(typeLabel);
@@ -69,6 +69,7 @@ public class DisplayConfigScreen extends BankSystemGuiScreen {
             selectedType = BankSystemDisplayBlockEntity.DisplayType.BALANCE_OVERVIEW;
             dirty = true;
             updateTypeButtons();
+            updateSaveButton();
         });
         addElement(overviewButton);
 
@@ -77,6 +78,7 @@ public class DisplayConfigScreen extends BankSystemGuiScreen {
             selectedType = BankSystemDisplayBlockEntity.DisplayType.BALANCE_HISTORY;
             dirty = true;
             updateTypeButtons();
+            updateSaveButton();
         });
         addElement(historyButton);
 
@@ -92,11 +94,14 @@ public class DisplayConfigScreen extends BankSystemGuiScreen {
         selectedLabel = new Label("");
         addElement(selectedLabel);
 
-        applyButton = new Button(APPLY.getString());
-        applyButton.setOnFallingEdge(this::onApply);
-        addElement(applyButton);
+        saveButton = new Button(SAVE.getString());
+        saveButton.setOnFallingEdge(this::onSave);
+        saveButton.setHoverTooltipSupplier(() -> saveButton.isInteractive() ? "" : NO_ACCOUNT_SELECTED.getString());
+        addElement(saveButton);
 
+        accountListView.addChild(centeredLine(LOADING));
         updateTypeButtons();
+        updateSaveButton();
         loadAccounts();
     }
 
@@ -104,13 +109,14 @@ public class DisplayConfigScreen extends BankSystemGuiScreen {
     protected void updateLayout(Gui gui) {
         int w = getWidth();
         int h = getHeight();
-        int p = 8;
+        int p = 5;
         int centerW = Math.min(300, w - p * 2);
         int x = (w - centerW) / 2;
         int y = p;
 
-        titleLabel.setBounds(x, y, centerW, 18);
-        y += 24;
+        closeButton.setBounds(w - p - 20, p, 20, 20);
+        titleLabel.setBounds(p, p, closeButton.getLeft() - 2 * p, 20);
+        y += 25;
 
         typeLabel.setBounds(x, y, centerW, 14);
         y += 18;
@@ -130,15 +136,24 @@ public class DisplayConfigScreen extends BankSystemGuiScreen {
         selectedLabel.setBounds(x, y, centerW, 14);
         y += 20;
 
-        applyButton.setBounds(x, y, centerW, 22);
+        saveButton.setBounds(x, y, centerW, 22);
     }
 
     private void updateTypeButtons() {
         boolean isOverview = selectedType == BankSystemDisplayBlockEntity.DisplayType.BALANCE_OVERVIEW;
-        overviewButton.setBackgroundColor(isOverview ? ACTIVE_COLOR : INACTIVE_COLOR);
-        overviewButton.setHoverColor(isOverview ? ACTIVE_COLOR : HOVER_COLOR);
-        historyButton.setBackgroundColor(!isOverview ? ACTIVE_COLOR : INACTIVE_COLOR);
-        historyButton.setHoverColor(!isOverview ? ACTIVE_COLOR : HOVER_COLOR);
+        GuiColors.setButtonColor(overviewButton, isOverview ? GuiColors.SELECTED : 0);
+        GuiColors.setButtonColor(historyButton, !isOverview ? GuiColors.SELECTED : 0);
+    }
+
+    private void updateSaveButton() {
+        saveButton.setInteractive(selectedAccount > 0);
+        GuiColors.setButtonColor(saveButton, dirty && selectedAccount > 0 ? GuiColors.UNSAVED : 0);
+    }
+
+    private static Label centeredLine(Component text) {
+        Label line = new Label(text.getString());
+        line.setAlignment(GuiElement.Alignment.CENTER);
+        return line;
     }
 
     private void updateSelectedLabel() {
@@ -160,9 +175,7 @@ public class DisplayConfigScreen extends BankSystemGuiScreen {
         Minecraft.getInstance().execute(() -> {
             accountListView.removeChilds();
             if (accounts == null || accounts.isEmpty()) {
-                Label noAccounts = new Label(NO_ACCOUNTS.getString());
-                noAccounts.setAlignment(GuiElement.Alignment.CENTER);
-                accountListView.addChild(noAccounts);
+                accountListView.addChild(centeredLine(NO_ACCOUNTS));
                 updateSelectedLabel();
                 return;
             }
@@ -193,14 +206,14 @@ public class DisplayConfigScreen extends BankSystemGuiScreen {
 
                 boolean isSelected = account.accountNumber == selectedAccount;
                 Button btn = new Button(account.accountName + " (#" + account.accountNumber + ")");
-                btn.setBackgroundColor(isSelected ? ACTIVE_COLOR : INACTIVE_COLOR);
-                btn.setHoverColor(HOVER_COLOR);
+                GuiColors.setButtonColor(btn, isSelected ? GuiColors.SELECTED : 0);
                 btn.setOnFallingEdge(() -> {
                     selectedAccount = account.accountNumber;
                     selectedAccountName = account.accountName;
                     dirty = true;
                     refreshAccountHighlights();
                     updateSelectedLabel();
+                    updateSaveButton();
                 });
                 row.addChild(btn);
 
@@ -210,6 +223,8 @@ public class DisplayConfigScreen extends BankSystemGuiScreen {
                     selectedAccountName = account.accountName;
                 }
             }
+            if (accountListView.getChilds().isEmpty())
+                accountListView.addChild(centeredLine(NO_ACCOUNTS));
             updateSelectedLabel();
         });
     }
@@ -220,13 +235,13 @@ public class DisplayConfigScreen extends BankSystemGuiScreen {
                 if (sub instanceof Button btn) {
                     String text = btn.getText();
                     boolean isThis = text.endsWith("#" + selectedAccount + ")");
-                    btn.setBackgroundColor(isThis ? ACTIVE_COLOR : INACTIVE_COLOR);
+                    GuiColors.setButtonColor(btn, isThis ? GuiColors.SELECTED : 0);
                 }
             }
         }
     }
 
-    private void onApply() {
+    private void onSave() {
         if (selectedAccount <= 0 || selectedType == null || selectedType == BankSystemDisplayBlockEntity.DisplayType.NONE) {
             return;
         }
@@ -238,8 +253,10 @@ public class DisplayConfigScreen extends BankSystemGuiScreen {
     @Override
     public void onClose() {
         if (dirty) {
-            // Save = onApply (closes on success; stays open if no account is selected).
-            AskPopupScreen.openUnsavedChangesPopup(this, () -> { dirty = false; onClose(); }, this::onApply);
+            // Save = onSave (closes on success); greyed out while no account is selected.
+            QuestionScreen question = QuestionScreen.unsavedChanges(this, () -> { dirty = false; onClose(); }, this::onSave);
+            if (selectedAccount <= 0) question.disableAction(NO_ACCOUNT_SELECTED.getString());
+            net.kroia.modutilities.gui.client.ClientCompat.setScreen(question);
             return;
         }
         super.onClose();

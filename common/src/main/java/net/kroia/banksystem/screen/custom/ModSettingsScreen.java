@@ -6,22 +6,22 @@ import net.kroia.banksystem.BankSystemMod;
 import net.kroia.banksystem.BankSystemModSettings;
 import net.kroia.banksystem.networking.BankSystemNetworking;
 import net.kroia.banksystem.networking.general.ModSettingsRequest;
-import net.kroia.banksystem.screen.uiElements.AskPopupScreen;
 import net.kroia.banksystem.util.BankSystemGuiElement;
 import net.kroia.banksystem.util.BankSystemGuiScreen;
 import net.kroia.modutilities.gui.Gui;
+import net.kroia.modutilities.gui.GuiColors;
 import net.kroia.modutilities.gui.elements.Button;
 import net.kroia.modutilities.gui.elements.CheckBox;
 import net.kroia.modutilities.gui.elements.CloseButton;
+import net.kroia.modutilities.gui.elements.ExpandablePanel;
 import net.kroia.modutilities.gui.elements.FeatureToggleSection;
 import net.kroia.modutilities.gui.elements.ItemView;
 import net.kroia.modutilities.gui.elements.Label;
+import net.kroia.modutilities.gui.elements.SettingsList;
 import net.kroia.modutilities.gui.elements.TextBox;
-import net.kroia.modutilities.gui.elements.VerticalListView;
 import net.kroia.modutilities.gui.elements.base.GuiElement;
-import net.kroia.modutilities.gui.elements.base.ListView;
-import net.kroia.modutilities.gui.layout.LayoutVertical;
 import net.kroia.modutilities.gui.screens.CreativeModeItemSelectionScreen;
+import net.kroia.modutilities.gui.screens.QuestionScreen;
 import net.kroia.modutilities.setting.Setting;
 import net.kroia.modutilities.setting.SettingsGroup;
 import net.kroia.modutilities.setting.SettingsStore;
@@ -78,7 +78,8 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
     private static class Texts {
         private static final String PREFIX = "gui." + BankSystemMod.MOD_ID + ".mod_settings_screen.";
         public static final Component TITLE = Component.translatable(PREFIX + "title");
-        public static final Component APPLY = Component.translatable(PREFIX + "apply");
+        public static final Component SAVE = Component.translatable(PREFIX + "save");
+        public static final Component SAVE_NOT_LOADED = Component.translatable(PREFIX + "save_not_loaded");
         public static final Component RELOAD = Component.translatable(PREFIX + "reload");
         public static final Component DEFAULTS = Component.translatable(PREFIX + "defaults");
         public static final Component DEFAULTS_TOOLTIP = Component.translatable(PREFIX + "defaults.tooltip");
@@ -89,6 +90,9 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
         public static final Component STATUS_LOADED = Component.translatable(PREFIX + "status.loaded");
         public static final Component STATUS_SAVED = Component.translatable(PREFIX + "status.saved");
         public static final Component STATUS_FAILED = Component.translatable(PREFIX + "status.failed");
+        public static final Component STATUS_NO_ANSWER = Component.translatable(PREFIX + "status.no_answer");
+        public static final Component STATUS_NO_ANSWER_SAVE = Component.translatable(PREFIX + "status.no_answer_save");
+        public static final Component STATUS_BAD_ANSWER = Component.translatable(PREFIX + "status.bad_answer");
 
         /** Heading label of a settings group ("Utilities", "Player", "ServerBank", "Audit", "Integrations"). */
         public static Component group(String groupName) {
@@ -109,11 +113,6 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
     }
 
     private static final int ELEMENT_HEIGHT = 20;
-    private static final int STATUS_COLOR_OK = 0xFF40D040;
-    private static final int STATUS_COLOR_ERROR = 0xFFF04040;
-    private static final int STATUS_COLOR_NEUTRAL = 0xFFC0C0C0;
-    private static final int RESTART_MARKER_COLOR = 0xFFFFAA30;
-    private static final int GROUP_HEADING_COLOR = 0xFFFFD966;
 
     /** Reflective type of the {@code List<String>} component-id list settings. */
     private static final Type STRING_LIST_TYPE = new TypeToken<List<String>>() {}.getType();
@@ -188,13 +187,15 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
 
     private final Label titleLabel;
     private final CloseButton closeButton;
-    private final ListView listView;
+    private final SettingsList settingsList;
     private final Label statusLabel;
     private final Button defaultsButton;
     private final Button reloadButton;
-    private final Button applyButton;
-    /** The fields hold the server's settings; until then Apply would overwrite them with the empty form. */
+    private final Button saveButton;
+    /** The fields hold the server's settings; until then Save would overwrite them with the empty form. */
     private boolean loaded = false;
+    /** A SET request is under way (decides what a missing answer means). */
+    private boolean saving = false;
 
     /**
      * Creates the screen and immediately fetches the current settings from the master.
@@ -205,45 +206,36 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
     public ModSettingsScreen(BankSystemGuiScreen parent) {
         super(Texts.TITLE, parent);
 
-        // Render this screen smaller than the BankSystemGuiScreen default (0.8):
-        // a lower GUI scale enlarges the logical content area (getWidth()/getHeight()
-        // grow by 1/scale), giving the many settings rows substantially more usable space.
-        setGuiScale(0.65f);
+        setGuiScale(BankSystemSettingScreen.GUI_SCALE); // one text size with the bank settings (and StockMarket's)
 
         titleLabel = new Label(Texts.TITLE.getString());
         titleLabel.setAlignment(Label.Alignment.LEFT);
 
         closeButton = new CloseButton(this::onClose);
 
-        listView = new VerticalListView();
-        LayoutVertical layout = new LayoutVertical();
-        layout.stretchX = true;
-        layout.stretchY = false;
-        listView.setLayout(layout);
+        settingsList = new SettingsList();
 
         statusLabel = new Label("");
         statusLabel.setAlignment(Label.Alignment.LEFT);
 
         defaultsButton = new Button(Texts.DEFAULTS.getString(), this::onDefaults);
         defaultsButton.setHoverTooltipSupplier(Texts.DEFAULTS_TOOLTIP::getString);
-        defaultsButton.setHoverTooltipFontScale(BankSystemGuiElement.hoverToolTipFontSize);
-        // The button sits in the bottom-right corner: anchor the cursor at the
-        // tooltip's BOTTOM-RIGHT corner so it extends left and up, staying inside
-        // the window.
-        defaultsButton.setHoverTooltipMousePositionAlignment(GuiElement.Alignment.BOTTOM_RIGHT);
 
-        reloadButton = new Button(Texts.RELOAD.getString(), this::loadFromServer);
-        applyButton = new Button(Texts.APPLY.getString(), this::onApply);
+        reloadButton = new Button(Texts.RELOAD.getString(), this::onReload);
+        saveButton = new Button(Texts.SAVE.getString(), this::onSave);
+        saveButton.setHoverTooltipSupplier(() -> saveButton.isInteractive() ? ""
+                : (loaded ? Texts.STATUS_LOADING : Texts.SAVE_NOT_LOADED).getString());
+        saveButton.setInteractive(false);
 
         buildRows();
 
         addElement(titleLabel);
         addElement(closeButton);
-        addElement(listView);
+        addElement(settingsList);
         addElement(statusLabel);
         addElement(defaultsButton);
         addElement(reloadButton);
-        addElement(applyButton);
+        addElement(saveButton);
 
         if (canOpen())
             loadFromServer(); // otherwise tick() closes the screen
@@ -262,7 +254,17 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
 
     /** For the GUI test. */
     public boolean isApplyClickable() {
-        return applyButton.isClickable();
+        return saveButton.isInteractive();
+    }
+
+    /** For the GUI test. */
+    public SettingsList getSettingsList() {
+        return settingsList;
+    }
+
+    /** For the GUI test. */
+    public String statusText() {
+        return statusLabel.getText();
     }
 
     @Override
@@ -272,8 +274,8 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
             dirty = false;
             onClose();
         }
-        // BS-243: amber Apply while there are unsaved edits (cleared by a successful save/reload).
-        setButtonColor(applyButton, applyButton.isClickable() && dirty ? UNSAVED_COLOR : 0);
+        // BS-243: amber Save while there are unsaved edits (cleared by a successful save/reload).
+        setButtonColor(saveButton, saveButton.isInteractive() && dirty ? UNSAVED_COLOR : 0);
     }
 
     @Override
@@ -287,13 +289,13 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
 
         int bottomY = getHeight() - p - ELEMENT_HEIGHT;
         int buttonW = Math.max(60, w / 8);
-        applyButton.setBounds(getWidth() - p - buttonW, bottomY, buttonW, ELEMENT_HEIGHT);
-        reloadButton.setBounds(applyButton.getLeft() - s - buttonW, bottomY, buttonW, ELEMENT_HEIGHT);
+        saveButton.setBounds(getWidth() - p - buttonW, bottomY, buttonW, ELEMENT_HEIGHT);
+        reloadButton.setBounds(saveButton.getLeft() - s - buttonW, bottomY, buttonW, ELEMENT_HEIGHT);
         defaultsButton.setBounds(reloadButton.getLeft() - s - buttonW, bottomY, buttonW, ELEMENT_HEIGHT);
         statusLabel.setBounds(p, bottomY, defaultsButton.getLeft() - s - p, ELEMENT_HEIGHT);
 
         int listTop = titleLabel.getBottom() + s;
-        listView.setBounds(p, listTop, w, bottomY - s - listTop);
+        settingsList.setBounds(p, listTop, w, bottomY - s - listTop);
     }
 
     // ------------------------------------------------------------------
@@ -301,23 +303,19 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
     // ------------------------------------------------------------------
 
     /**
-     * Builds one heading row per group and one editor row per setting, generically
+     * Builds one collapsible category per group and one editor row per setting, generically
      * from the working copy's editable groups.
      */
     private void buildRows() {
         for (SettingsGroup group : workingCopy.getEditableGroups()) {
-            Label heading = new Label(Texts.group(group.getName()).getString());
-            heading.setAlignment(Label.Alignment.LEFT);
-            heading.setTextColor(GROUP_HEADING_COLOR);
-            heading.setHeight(ELEMENT_HEIGHT);
-            listView.addChild(heading);
+            ExpandablePanel category = settingsList.addCategory(Texts.group(group.getName()).getString());
 
             if (group == workingCopy.INTEGRATIONS) {
-                buildIntegrationSections(workingCopy.INTEGRATIONS);
+                buildIntegrationSections(category, workingCopy.INTEGRATIONS);
                 continue;
             }
             for (Setting<?> setting : group.getAllSettings()) {
-                listView.addChild(new SettingRow(group, setting));
+                addSettingRow(category, group, setting);
             }
         }
     }
@@ -327,23 +325,28 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
      * {@link FeatureToggleSection} per integration; the header check box is the
      * integration's on/off setting.
      */
-    private void buildIntegrationSections(BankSystemModSettings.Integrations group) {
-        FeatureToggleSection placeholders = addSection(group, group.PLACEHOLDERS_ENABLED);
+    private void buildIntegrationSections(ExpandablePanel category, BankSystemModSettings.Integrations group) {
+        FeatureToggleSection placeholders = addSection(category, group, group.PLACEHOLDERS_ENABLED);
         for (Setting<?> setting : List.of(group.PLAYER_REFRESH_MS, group.SERVER_REFRESH_MS, group.TOP_COUNT, group.MONEY_FORMAT))
-            placeholders.addChild(new SettingRow(group, setting));
-        addSection(group, group.SYNC_ADMIN_FLAG_WITH_PERMISSION);
-        addSection(group, group.NUMISMATICS_ENABLED);
-        addSection(group, group.LIGHTMANS_CURRENCY_ENABLED);
+            addSettingRow(placeholders, group, setting);
+        addSection(category, group, group.SYNC_ADMIN_FLAG_WITH_PERMISSION);
+        addSection(category, group, group.NUMISMATICS_ENABLED);
+        addSection(category, group, group.LIGHTMANS_CURRENCY_ENABLED);
         if (net.kroia.banksystem.integration.computercraft.ComputerCraftBuild.INCLUDED) {
-            FeatureToggleSection computerCraft = addSection(group, group.COMPUTERCRAFT_ENABLED);
+            FeatureToggleSection computerCraft = addSection(category, group, group.COMPUTERCRAFT_ENABLED);
             for (Setting<?> setting : List.of(group.DISPLAY_MAX_RENDERS_PER_SECOND, group.DISPLAY_MAX_DRAW_CALLS, group.DISPLAY_MAX_SERIES_POINTS))
-                computerCraft.addChild(new SettingRow(group, setting));
+                addSettingRow(computerCraft, group, setting);
         }
-        addSection(group, group.DISCORD_ENABLED);
+        addSection(category, group, group.DISCORD_ENABLED);
+    }
+
+    private void addSettingRow(GuiElement container, SettingsGroup group, Setting<?> setting) {
+        SettingRow row = new SettingRow(group, setting);
+        settingsList.addRow(container, row, row::searchText);
     }
 
     /** Adds a section titled with the toggle's setting label, its description lines and a binding for the toggle. */
-    private FeatureToggleSection addSection(SettingsGroup group, Setting<Boolean> toggle) {
+    private FeatureToggleSection addSection(ExpandablePanel category, SettingsGroup group, Setting<Boolean> toggle) {
         FeatureToggleSection section = new FeatureToggleSection(Texts.setting(group.getName(), toggle.getName()).getString());
         // Header marker replaces the SettingRow marker for the toggle itself (static, like RESTART_REQUIRED_SETTINGS).
         section.setRestartRequired(RESTART_REQUIRED_SETTINGS.contains(group.getName() + "." + toggle.getName()));
@@ -353,7 +356,7 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
         // Labels do not wrap: the lang text carries its own line breaks.
         for (String line : Texts.settingDescription(group.getName(), toggle.getName()).getString().split("\n")) {
             Label label = new Label(line);
-            label.setTextColor(STATUS_COLOR_NEUTRAL);
+            label.setTextColor(GuiColors.SECONDARY_TEXT);
             section.addChild(label);
         }
         bindings.add(new FieldBinding() {
@@ -364,7 +367,10 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
                 toggle.set(section.isFeatureEnabled());
             }
         });
-        listView.addChild(section);
+        String searchText = Texts.setting(group.getName(), toggle.getName()).getString() + " "
+                + Texts.settingDescription(group.getName(), toggle.getName()).getString()
+                + (section.isRestartRequired() ? " " + Texts.RESTART_REQUIRED.getString() : "");
+        settingsList.addRow(category, section, () -> searchText);
         return section;
     }
 
@@ -381,17 +387,17 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
         private Button selectItemButton = null;
         private Label unsupportedLabel = null;
         private Label restartMarker = null;
+        private final String tooltip;
 
         SettingRow(SettingsGroup group, Setting<?> setting) {
             setEnableBackground(false);
             setHeight(ELEMENT_HEIGHT + spacing);
 
-            String tooltip = Texts.settingTooltip(group.getName(), setting.getName()).getString();
+            tooltip = Texts.settingTooltip(group.getName(), setting.getName()).getString();
 
             nameLabel = new Label(Texts.setting(group.getName(), setting.getName()).getString());
             nameLabel.setAlignment(Label.Alignment.LEFT);
             nameLabel.setHoverTooltipSupplier(() -> tooltip);
-            nameLabel.setHoverTooltipFontScale(hoverToolTipFontSize);
             addChild(nameLabel);
 
             createEditor(group.getName(), setting, tooltip);
@@ -405,13 +411,8 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
                 // (the "restart" symbol is part of the lang string).
                 restartMarker = new Label(Texts.RESTART_REQUIRED.getString());
                 restartMarker.setAlignment(Label.Alignment.RIGHT);
-                restartMarker.setTextColor(RESTART_MARKER_COLOR);
+                restartMarker.setTextColor(GuiColors.RESTART_REQUIRED);
                 restartMarker.setHoverTooltipSupplier(Texts.RESTART_REQUIRED_TOOLTIP::getString);
-                restartMarker.setHoverTooltipFontScale(hoverToolTipFontSize);
-                // The marker sits at the far right edge of the screen: anchor the
-                // cursor at the tooltip's TOP-RIGHT corner so the tooltip body
-                // extends to the LEFT and stays inside the window.
-                restartMarker.setHoverTooltipMousePositionAlignment(Alignment.TOP_RIGHT);
                 addChild(restartMarker);
             }
         }
@@ -429,10 +430,6 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
                 Setting<Boolean> boolSetting = (Setting<Boolean>) setting;
                 checkBox = new CheckBox("");
                 checkBox.setHoverTooltipSupplier(() -> tooltip);
-                checkBox.setHoverTooltipFontScale(hoverToolTipFontSize);
-                // Editors stretch to the right screen edge — anchor tooltips at the
-                // cursor's TOP-RIGHT so they extend left and stay inside the window.
-                checkBox.setHoverTooltipMousePositionAlignment(Alignment.TOP_RIGHT);
                 addChild(checkBox);
                 bindings.add(new FieldBinding() {
                     @Override public void loadFromSetting() {
@@ -448,9 +445,6 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
                 textBox = new TextBox();
                 textBox.setMatchRegex(TextBox.createRegex_onlyNumerical(true, signed, 14, 0));
                 textBox.setHoverTooltipSupplier(() -> tooltip);
-                textBox.setHoverTooltipFontScale(hoverToolTipFontSize);
-                // Editors stretch to the right screen edge — tooltip extends left.
-                textBox.setHoverTooltipMousePositionAlignment(Alignment.TOP_RIGHT);
                 addChild(textBox);
                 if (type == Integer.class) {
                     Setting<Integer> intSetting = (Setting<Integer>) setting;
@@ -482,9 +476,6 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
                 // Positive decimals with up to 4 decimal digits.
                 textBox.setMatchRegex(TextBox.createRegex_onlyNumerical(true, false, 10, 4));
                 textBox.setHoverTooltipSupplier(() -> tooltip);
-                textBox.setHoverTooltipFontScale(hoverToolTipFontSize);
-                // Editors stretch to the right screen edge — tooltip extends left.
-                textBox.setHoverTooltipMousePositionAlignment(Alignment.TOP_RIGHT);
                 addChild(textBox);
                 bindings.add(new FieldBinding() {
                     @Override public void loadFromSetting() {
@@ -521,9 +512,6 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
                     net.kroia.modutilities.gui.client.ClientCompat.setScreen(selectionScreen);
                 });
                 selectItemButton.setHoverTooltipSupplier(() -> tooltip);
-                selectItemButton.setHoverTooltipFontScale(hoverToolTipFontSize);
-                // Editors stretch to the right screen edge — tooltip extends left.
-                selectItemButton.setHoverTooltipMousePositionAlignment(Alignment.TOP_RIGHT);
                 addChild(selectItemButton);
                 bindings.add(new FieldBinding() {
                     @Override public void loadFromSetting() {
@@ -545,8 +533,6 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
                 Setting<List<String>> listSetting = (Setting<List<String>>) setting;
                 textBox = new TextBox();
                 textBox.setHoverTooltipSupplier(() -> tooltip);
-                textBox.setHoverTooltipFontScale(hoverToolTipFontSize);
-                textBox.setHoverTooltipMousePositionAlignment(Alignment.TOP_RIGHT);
                 addChild(textBox);
                 bindings.add(new FieldBinding() {
                     @Override public void loadFromSetting() {
@@ -569,8 +555,6 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
                 Setting<String> stringSetting = (Setting<String>) setting;
                 textBox = new TextBox();
                 textBox.setHoverTooltipSupplier(() -> tooltip);
-                textBox.setHoverTooltipFontScale(hoverToolTipFontSize);
-                textBox.setHoverTooltipMousePositionAlignment(Alignment.TOP_RIGHT);
                 addChild(textBox);
                 bindings.add(new FieldBinding() {
                     @Override public void loadFromSetting() {
@@ -587,7 +571,7 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
                 // show the raw value read-only instead of hiding the setting.
                 unsupportedLabel = new Label(String.valueOf(setting.get()));
                 unsupportedLabel.setAlignment(Label.Alignment.LEFT);
-                unsupportedLabel.setTextColor(STATUS_COLOR_NEUTRAL);
+                unsupportedLabel.setTextColor(GuiColors.SECONDARY_TEXT);
                 addChild(unsupportedLabel);
                 bindings.add(new FieldBinding() {
                     @Override public void loadFromSetting() {
@@ -596,6 +580,17 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
                     @Override public void storeToSetting() { /* read-only */ }
                 });
             }
+        }
+
+        /** What the search box finds this row by: its texts and current value. */
+        String searchText() {
+            StringBuilder text = new StringBuilder(nameLabel.getText()).append(' ').append(tooltip);
+            if (textBox != null) text.append(' ').append(textBox.getText());
+            if (itemView != null && itemView.getItemStack() != null && !itemView.getItemStack().isEmpty())
+                text.append(' ').append(itemView.getItemStack().getHoverName().getString());
+            if (unsupportedLabel != null) text.append(' ').append(unsupportedLabel.getText());
+            if (restartMarker != null) text.append(' ').append(restartMarker.getText());
+            return text.toString();
         }
 
         @Override
@@ -636,8 +631,9 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
      * editor fields with the response.
      */
     private void loadFromServer() {
-        setStatus(Texts.STATUS_LOADING.getString(), STATUS_COLOR_NEUTRAL);
-        applyButton.setClickable(false);
+        setStatus(Texts.STATUS_LOADING.getString(), GuiColors.SECONDARY_TEXT);
+        saveButton.setInteractive(false);
+        saving = false;
         ModSettingsRequest.InputData input = new ModSettingsRequest.InputData(ModSettingsRequest.Action.GET, "");
         BankSystemNetworking.MOD_SETTINGS_REQUEST.sendRequestToServer(input)
                 .exceptionally(t -> null) // Issue #85: timeout or lost link shows STATUS_FAILED
@@ -649,8 +645,8 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
      * clamps, persists to settings.json and returns the confirmed state, which is
      * re-displayed (so any clamped value becomes immediately visible).
      */
-    private void onApply() {
-        if (!loaded) { // the unsaved-changes popup gets here without the Apply button
+    private void onSave() {
+        if (!loaded) { // the unsaved-changes window gets here without the Save button
             closeAfterSave = false;
             return;
         }
@@ -658,8 +654,9 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
             binding.storeToSetting();
 
         String payload = new SettingsStore().toJsonString(workingCopy.getEditableGroups());
-        setStatus(Texts.STATUS_LOADING.getString(), STATUS_COLOR_NEUTRAL);
-        applyButton.setClickable(false);
+        setStatus(Texts.STATUS_LOADING.getString(), GuiColors.SECONDARY_TEXT);
+        saveButton.setInteractive(false);
+        saving = true;
         ModSettingsRequest.InputData input = new ModSettingsRequest.InputData(ModSettingsRequest.Action.SET, payload);
         BankSystemNetworking.MOD_SETTINGS_REQUEST.sendRequestToServer(input)
                 .exceptionally(t -> null)
@@ -668,22 +665,34 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
 
     /**
      * Resets all FIELDS to the compile-time default values. Nothing is sent to the
-     * server until the admin presses Apply.
+     * server until the admin presses Save.
      */
     private void onDefaults() {
         for (SettingsGroup group : workingCopy.getEditableGroups())
             group.setToDefaultValue();
         refreshFields();
         dirty = true;
-        setStatus("", STATUS_COLOR_NEUTRAL);
+        setStatus("", GuiColors.SECONDARY_TEXT);
+    }
+
+    /** Reload drops the edits, so it asks first. */
+    private void onReload() {
+        if (dirty)
+            askUnsaved(this::loadFromServer, this::onSave);
+        else
+            loadFromServer();
+    }
+
+    private void askUnsaved(Runnable onDiscard, Runnable onSaveChosen) {
+        QuestionScreen question = QuestionScreen.unsavedChanges(this, onDiscard, onSaveChosen);
+        if (!loaded) question.disableAction(Texts.SAVE_NOT_LOADED.getString());
+        net.kroia.modutilities.gui.client.ClientCompat.setScreen(question);
     }
 
     @Override
     public void onClose() {
         if (dirty) {
-            AskPopupScreen.openUnsavedChangesPopup(this,
-                    () -> { dirty = false; onClose(); },
-                    () -> { closeAfterSave = true; onApply(); });
+            askUnsaved(() -> { dirty = false; onClose(); }, () -> { closeAfterSave = true; onSave(); });
             return;
         }
         super.onClose();
@@ -699,11 +708,11 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
      * <p>Public for the GUI test.
      */
     public void handleResponse(ModSettingsRequest.OutputData output, String successStatus) {
-        applyButton.setClickable(loaded);
+        saveButton.setInteractive(loaded);
         boolean closeNow = closeAfterSave;
         closeAfterSave = false;
         if (output == null) {
-            setStatus(Texts.STATUS_FAILED.getString(), STATUS_COLOR_ERROR);
+            setStatus((saving ? Texts.STATUS_NO_ANSWER_SAVE : Texts.STATUS_NO_ANSWER).getString(), GuiColors.ERROR_TEXT);
             return;
         }
         if (output.settingsJson() != null && !output.settingsJson().isEmpty()) {
@@ -712,21 +721,21 @@ public class ModSettingsScreen extends BankSystemGuiScreen {
                         JsonParser.parseString(output.settingsJson()));
                 refreshFields();
                 loaded = true;
-                applyButton.setClickable(true);
+                saveButton.setInteractive(true);
             } catch (Exception e) {
                 error("Failed to parse mod settings response", e);
-                setStatus(Texts.STATUS_FAILED.getString(), STATUS_COLOR_ERROR);
+                setStatus(Texts.STATUS_BAD_ANSWER.getString(), GuiColors.ERROR_TEXT);
                 return;
             }
         }
         if (output.success()) {
             dirty = false; // fields now show the confirmed server state
-            setStatus(successStatus, STATUS_COLOR_OK);
+            setStatus(successStatus, GuiColors.SUCCESS_TEXT);
             if (closeNow) onClose();
         } else {
             String msg = output.message() == null || output.message().isEmpty()
                     ? Texts.STATUS_FAILED.getString() : output.message();
-            setStatus(msg, STATUS_COLOR_ERROR);
+            setStatus(msg, GuiColors.ERROR_TEXT);
         }
     }
 

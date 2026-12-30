@@ -5,6 +5,9 @@ import net.kroia.banksystem.banking.bank.ServerBank;
 import net.kroia.banksystem.banking.clientdata.BankAccountData;
 import net.kroia.banksystem.banking.clientdata.BankData;
 import net.kroia.banksystem.banking.clientdata.ItemInfoData;
+import net.kroia.banksystem.banking.bankmanager.BankManager;
+import net.kroia.banksystem.minecraft.item.custom.money.MoneyItem;
+import net.kroia.banksystem.util.MoneyFormat;
 import net.kroia.banksystem.util.BankSystemGuiElement;
 import net.kroia.banksystem.util.BankSystemTextMessages;
 import net.kroia.banksystem.util.ItemID;
@@ -102,10 +105,10 @@ public class ItemInfoWidget extends BankSystemGuiElement {
 
     @Override
     protected void layoutChanged() {
-        int padding = 2;
+        int padding = BankSystemGuiElement.padding;
         int width = getWidth()-2*padding;
         int height = getHeight()-2*padding;
-        int elementHeight = 16;
+        int elementHeight = 20;
 
         int widthHalf = width/2;
         totalSuplyTextLabel.setBounds(padding, padding, width, elementHeight);
@@ -113,7 +116,7 @@ public class ItemInfoWidget extends BankSystemGuiElement {
         int textWidth = getTextWidth(SEARCH_PLAYER.getString())+10;
         int xPos = Math.max(width/3, getTextWidth(totalSuplyTextLabel.getText())+10);
         searchLabel.setBounds(xPos, padding, textWidth, elementHeight);
-        searchTextBox.setBounds(searchLabel.getRight(), searchLabel.getTop(), width-searchLabel.getRight(), elementHeight);
+        searchTextBox.setBounds(searchLabel.getRight() + spacing, searchLabel.getTop(), width + padding - searchLabel.getRight() - spacing, elementHeight);
 
         int reducedWidth = width - playerDataView.getScrollbarThickness();
         int _nameRatio = ItemInfoUserWidget.nameRatio * reducedWidth / ItemInfoUserWidget.sumRatio;
@@ -141,8 +144,11 @@ public class ItemInfoWidget extends BankSystemGuiElement {
         double totalLocked = info.totalLocked(); //BACKEND_INSTANCES.CLIENT_BANK_MANAGER.getTotalLocked(itemID);
 
 
-        totalSuplyTextLabel.setText(BankSystemTextMessages.getItemInfoWidgetTotalSuplyMessage(ServerBank.getNormalizedAmountStatic(totalSupply)));
-        totalLockedTextLabel.setText(BankSystemTextMessages.getItemInfoWidgetTotalLockedMessage(ServerBank.getNormalizedAmountStatic(totalLocked)));
+        boolean money = MoneyItem.isMoney(itemID);
+        totalSuplyTextLabel.setText(BankSystemTextMessages.getItemInfoWidgetTotalSuplyMessage(
+                amountText(money, BankManager.convertToRawAmountStatic(totalSupply))));
+        totalLockedTextLabel.setText(BankSystemTextMessages.getItemInfoWidgetTotalLockedMessage(
+                amountText(money, BankManager.convertToRawAmountStatic(totalLocked))));
 
 
         List<BankAccountData> bankData = info.bankAccounts();
@@ -175,6 +181,7 @@ public class ItemInfoWidget extends BankSystemGuiElement {
             playerDataWidgets.remove(account.accountNumber); // re-insert: moves it to its place in the order
             playerDataWidgets.put(account.accountNumber, userWidget);
 
+            userWidget.setMoney(money);
             userWidget.setBalance(bankDataItem.balance());
             userWidget.setLockedBalance(bankDataItem.lockedBalance());
             userWidget.setTotalBalance(bankDataItem.balance() + bankDataItem.lockedBalance());
@@ -190,6 +197,11 @@ public class ItemInfoWidget extends BankSystemGuiElement {
         }
         playerDataView.getLayout().enabled = true;
         layoutChangedInternal();
+    }
+
+    /** Money with two decimals, item amounts grouped with a fraction only when there is one. */
+    public static String amountText(boolean money, long raw) {
+        return money ? MoneyFormat.format(raw) : ServerBank.getFormattedAmountStatic(raw);
     }
 
     /** Public for the GUI test. */

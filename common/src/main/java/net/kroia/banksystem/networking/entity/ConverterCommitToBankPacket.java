@@ -120,7 +120,7 @@ public class ConverterCommitToBankPacket extends BankSystemNetworkPacket {
             return;
         }
         if (!account.hasPermission(playerUUID, BankPermission.DEPOSIT)) {
-            ServerPlayerUtilities.printToClientConsole(playerUUID,
+            net.kroia.banksystem.networking.multi_server.ClientConsoleMessagePacket.sendRefusalFromMaster(playerUUID,
                     BankSystemTextMessages.getNoBankPermissionMessage(account.getAccountName(), BankPermission.DEPOSIT));
             return;
         }
@@ -225,9 +225,13 @@ public class ConverterCommitToBankPacket extends BankSystemNetworkPacket {
      */
     public static CompletableFuture<Boolean> notifyRefused(UUID playerUUID, long refund) {
         return MultiServerUtils.notifyIfUntrustedSlave(playerUUID).thenApply(untrusted -> {
-            if (!untrusted)
-                ServerPlayerUtilities.printToClientConsole(playerUUID,
-                        "Converter deposit to bank refused by master; " + refund + " cents returned to converter cache.");
+            if (!untrusted) {
+                String line = "Converter deposit to bank refused by master; " + refund + " cents returned to converter cache.";
+                ServerPlayerUtilities.printToClientConsole(playerUUID, line);
+                net.minecraft.server.level.ServerPlayer online = ServerPlayerUtilities.getOnlinePlayer(playerUUID);
+                if (online != null) // the chat is hidden behind the open ATM
+                    net.kroia.modutilities.gui.ScreenNotice.send(online, net.minecraft.network.chat.Component.literal(line));
+            }
             return untrusted;
         });
     }

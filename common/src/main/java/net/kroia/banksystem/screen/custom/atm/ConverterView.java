@@ -9,12 +9,10 @@ import net.kroia.banksystem.networking.entity.ConverterDropAllPacket;
 import net.kroia.banksystem.networking.entity.ConverterWithdrawPacket;
 import net.kroia.banksystem.networking.entity.GetConverterCachePacket;
 import net.kroia.banksystem.util.BankSystemGuiElement;
-import net.kroia.banksystem.util.BankSystemTextMessages;
 import net.kroia.banksystem.util.ItemID;
 import net.kroia.modutilities.gui.elements.Button;
 import net.kroia.modutilities.gui.elements.Frame;
 import net.kroia.modutilities.gui.elements.VerticalListView;
-import net.kroia.modutilities.gui.elements.base.GuiElement;
 import net.kroia.modutilities.gui.elements.base.ListView;
 import net.kroia.modutilities.gui.layout.LayoutGrid;
 import net.minecraft.client.Minecraft;
@@ -65,6 +63,9 @@ public class ConverterView extends BankSystemGuiElement {
     public static final String DEPOSIT_TO_BANK_BUTTON_KEY = COMPONENT_STR_START + "converter_deposit_to_bank_button";
     public static final String NO_ACCOUNT_SELECTED_KEY = COMPONENT_STR_START + "no_account_selected";
     public static final String NO_MONEY_ITEMS_KEY = COMPONENT_STR_START + "converter_no_money_items";
+    private static final String NO_AMOUNT_KEY = COMPONENT_STR_START + "no_amount_selected";
+    private static final String EMPTY_KEY = COMPONENT_STR_START + "converter_empty";
+    private static final String NOT_ENOUGH_KEY = COMPONENT_STR_START + "converter_not_enough";
 
     // Tooltip keys (backend agent adds the strings; see task instructions).
     public static final String TOOLTIP_DEPOSIT_KEY           = COMPONENT_STR_START + "tooltip.converter_deposit";
@@ -107,6 +108,8 @@ public class ConverterView extends BankSystemGuiElement {
     private final Button depositToBankButton;
 
     private final java.util.function.IntSupplier selectedAccountNumberSupplier;
+    /** Why a button is greyed out; no entry while it can be used. */
+    private final java.util.Map<Button, String> blockedReasons = new HashMap<>();
 
     /** Cached last known cache balance to detect changes across ticks. */
     private long lastKnownCache = -1;
@@ -145,11 +148,10 @@ public class ConverterView extends BankSystemGuiElement {
         depositToBankButton = new Button(Component.translatable(DEPOSIT_TO_BANK_BUTTON_KEY).getString(), this::onDepositToBankPressed);
         depositToBankButton.setHeight(20);
 
-        // Bottom-of-screen buttons — tooltip renders above the cursor.
-        applyBottomTooltip(depositMoneyButton, TOOLTIP_DEPOSIT_KEY);
-        applyBottomTooltip(withdrawButton, TOOLTIP_WITHDRAW_KEY);
-        applyBottomTooltip(dropRemainderButton, TOOLTIP_DROP_REMAINDER_KEY);
-        applyBottomTooltip(depositToBankButton, TOOLTIP_DEPOSIT_TO_BANK_KEY);
+        applyTooltip(depositMoneyButton, TOOLTIP_DEPOSIT_KEY);
+        applyTooltip(withdrawButton, TOOLTIP_WITHDRAW_KEY);
+        applyTooltip(dropRemainderButton, TOOLTIP_DROP_REMAINDER_KEY);
+        applyTooltip(depositToBankButton, TOOLTIP_DEPOSIT_TO_BANK_KEY);
 
         rootElement.addChild(balanceView);
         rootElement.addChild(moneyListView);
@@ -178,7 +180,7 @@ public class ConverterView extends BankSystemGuiElement {
 
         // Bottom: two rows of two buttons each (4 buttons total).
         int buttonRowHeight = 20;
-        int buttonSpacing = 4;
+        int buttonSpacing = spacing;
         int bottomBlockHeight = buttonRowHeight * 2 + buttonSpacing;
         int bottomBlockTop = rootElement.getHeight() - innerPadding - bottomBlockHeight;
 
@@ -201,6 +203,7 @@ public class ConverterView extends BankSystemGuiElement {
     public void tick() {
         refreshCacheFromServer();
         refreshFromCache();
+        updateButtons(); // the inventory and the chosen account change without the cache changing
     }
 
     /**
@@ -219,14 +222,30 @@ public class ConverterView extends BankSystemGuiElement {
         }
     }
 
-    /**
-     * Bottom-of-screen tooltip helper — tooltip renders above the cursor. Used by
-     * the four action buttons at the bottom of the Converter tab.
-     */
-    private void applyBottomTooltip(GuiElement el, String translationKey) {
+    /** The button's hover text, or why it is greyed out. */
+    private void applyTooltip(Button button, String translationKey) {
         final String text = Component.translatable(translationKey).getString();
-        el.setHoverTooltipSupplier(() -> text);
-        el.setHoverTooltipMousePositionAlignment(GuiElement.Alignment.BOTTOM);
+        button.setHoverTooltipSupplier(() -> blockedReasons.getOrDefault(button, text));
+    }
+
+    private void setBlocked(Button button, String reason) {
+        button.setInteractive(reason == null);
+        if (reason == null) blockedReasons.remove(button);
+        else blockedReasons.put(button, reason);
+    }
+
+    /** Greys out every button that would do nothing now, with the reason as hover text. */
+    private void updateButtons() {
+        long cache = ClientCache.get();
+        long sum = sumOfRows();
+        String empty = cache > 0 ? null : Component.translatable(EMPTY_KEY).getString();
+        setBlocked(depositMoneyButton, inventoryMoney().isEmpty()
+                ? Component.translatable(NO_MONEY_ITEMS_KEY).getString() : null);
+        setBlocked(withdrawButton, sum <= 0 ? Component.translatable(NO_AMOUNT_KEY).getString()
+                : sum > cache ? BalanceView.text(NOT_ENOUGH_KEY, sum) : null);
+        setBlocked(dropRemainderButton, empty);
+        setBlocked(depositToBankButton, selectedAccountNumberSupplier.getAsInt() <= 0
+                ? Component.translatable(NO_ACCOUNT_SELECTED_KEY).getString() : empty);
     }
 
     /**
@@ -269,6 +288,14 @@ public class ConverterView extends BankSystemGuiElement {
     }
 
     private long calculateSum() {
+        long sum = sumOfRows();
+        balanceView.updateSum(sum);
+        balanceView.enableWarning(lastKnownCache < sum);
+        updateButtons();
+        return sum;
+    }
+
+    private long sumOfRows() {
         long sum = 0;
         for (MoneyElement moneyElement : moneyElements) {
             long amount = moneyElement.getAmount();
@@ -283,8 +310,6 @@ public class ConverterView extends BankSystemGuiElement {
                 break;
             }
         }
-        balanceView.updateSum(sum);
-        balanceView.enableWarning(lastKnownCache < sum);
         return sum;
     }
 
@@ -296,11 +321,25 @@ public class ConverterView extends BankSystemGuiElement {
      * don't want emptied. Server does the physical removal.
      */
     private void onDepositMoneyPressed() {
+        HashMap<ItemID, Long> moneyItems = inventoryMoney();
+        if (moneyItems.isEmpty())
+            return;
+        try {
+            ConverterDepositPacket.sendPacket(moneyItems);
+        } catch (Throwable t) {
+            if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null)
+                BACKEND_INSTANCES.LOGGER.warn("[ConverterView] Failed to send ConverterDepositPacket: " + t.getMessage());
+        }
+        // Immediate poll — TCP ordering ensures the server processes the deposit
+        // before this poll, so the response reflects the new cache balance.
+        refreshCacheFromServer();
+    }
+
+    private static HashMap<ItemID, Long> inventoryMoney() {
+        HashMap<ItemID, Long> moneyItems = new HashMap<>();
         Player player = Minecraft.getInstance().player;
         if (player == null)
-            return;
-
-        HashMap<ItemID, Long> moneyItems = new HashMap<>();
+            return moneyItems;
         for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
             ItemStack stack = player.getInventory().getItem(i);
             if (stack.isEmpty())
@@ -318,33 +357,14 @@ public class ConverterView extends BankSystemGuiElement {
             moneyItems.put(itemID, updated);
         }
 
-        if (moneyItems.isEmpty()) {
-            // Nothing to deposit — surface a friendly no-op instead of a silent click.
-            net.kroia.modutilities.PlayerCompat.sendMessage(player, Component.translatable(NO_MONEY_ITEMS_KEY), false);
-            return;
-        }
-        try {
-            ConverterDepositPacket.sendPacket(moneyItems);
-        } catch (Throwable t) {
-            if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null)
-                BACKEND_INSTANCES.LOGGER.warn("[ConverterView] Failed to send ConverterDepositPacket: " + t.getMessage());
-        }
-        // Immediate poll — TCP ordering ensures the server processes the deposit
-        // before this poll, so the response reflects the new cache balance.
-        refreshCacheFromServer();
+        return moneyItems;
     }
 
     private void onWithdrawPressed() {
         long sum = calculateSum();
         long cache = ClientCache.get();
-        if (sum <= 0 || sum > cache) {
-            Player player = Minecraft.getInstance().player;
-            if (player != null && sum > cache) {
-                String text = BankSystemTextMessages.getATMText(COMPONENT_STR_START + "converter_not_enough", sum);
-                net.kroia.modutilities.PlayerCompat.sendMessage(player, Component.translatable(text), false);
-            }
+        if (sum <= 0 || sum > cache)
             return;
-        }
 
         HashMap<ItemID, Long> requestedBankNoteIDs = new HashMap<>();
         for (MoneyElement moneyElement : moneyElements) {
@@ -375,18 +395,12 @@ public class ConverterView extends BankSystemGuiElement {
 
     /**
      * Commits the cache to the currently-selected account (the shared top selector).
-     * If nothing is selected (account 0), the player is nudged in chat instead of
-     * bouncing them through the account picker. Task #39 polish-round item 3.
+     * The button is greyed out while nothing is selected (account 0). Task #39 polish-round item 3.
      */
     private void onDepositToBankPressed() {
-        Player player = Minecraft.getInstance().player;
-        if (player == null)
-            return;
         int accountNumber = selectedAccountNumberSupplier.getAsInt();
-        if (accountNumber <= 0) {
-            net.kroia.modutilities.PlayerCompat.sendMessage(player, Component.translatable(NO_ACCOUNT_SELECTED_KEY), false);
+        if (accountNumber <= 0)
             return;
-        }
         try {
             ConverterCommitToBankPacket.sendPacket(accountNumber);
         } catch (Throwable t) {

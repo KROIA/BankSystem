@@ -13,7 +13,9 @@ import net.kroia.banksystem.util.ItemIDManager;
 import net.kroia.banksystem.util.MoneyFormat;
 import net.kroia.banksystem.util.TimeFormat;
 import net.kroia.modutilities.gui.Gui;
+import net.kroia.modutilities.gui.GuiColors;
 import net.kroia.modutilities.gui.elements.Button;
+import net.kroia.modutilities.gui.elements.CloseButton;
 import net.kroia.modutilities.gui.elements.DropDownMenu;
 import net.kroia.modutilities.gui.elements.Label;
 import net.kroia.modutilities.gui.elements.VerticalListView;
@@ -87,6 +89,8 @@ public class AuditScreen extends BankSystemGuiScreen {
     private final int[] colW = new int[COL_KEYS.length];
 
     private final Label titleLabel;
+    private final CloseButton closeButton;
+    private final int statusTextColor;
     private DropDownMenu typeMenu;
     private DropDownMenu rangeMenu;
     private final Button prevButton;
@@ -106,7 +110,8 @@ public class AuditScreen extends BankSystemGuiScreen {
     public AuditScreen(net.minecraft.client.gui.screens.Screen parent, int accountNumber) {
         super(TITLE, parent);
         this.accountNumber = accountNumber;
-        titleLabel = new Label(TITLE.getString() + " #" + accountNumber);
+        titleLabel = new Label(TITLE.getString() + " (#" + accountNumber + ")");
+        closeButton = new CloseButton(this::onClose);
 
         typeMenu = new DropDownMenu(ALL_TYPES.getString(), (i, el) -> runLater(() -> {
             typeCode = i == 0 ? -1 : LedgerType.values()[i - 1].code();
@@ -130,8 +135,11 @@ public class AuditScreen extends BankSystemGuiScreen {
         historyButton = new Button(Component.translatable(PREFIX + "history").getString(), () ->
                 net.kroia.modutilities.gui.client.ClientCompat.setScreen(new BalanceHistoryScreen(this, accountNumber, true)));
         exportButton = new Button(EXPORT.getString(), this::export);
+        exportButton.setHoverTooltipSupplier(() -> exportButton.isInteractive() ? ""
+                : Component.translatable(PREFIX + "exporting").getString());
         pageLabel = new Label("");
         statusLabel = new Label("");
+        statusTextColor = statusLabel.getTextColor();
         String[] header = headerTexts();
         for (int i = 0; i < header.length; i++) {
             headerCells[i] = new Label(header[i]);
@@ -149,6 +157,7 @@ public class AuditScreen extends BankSystemGuiScreen {
         listView.setLayout(layout);
 
         addElement(titleLabel);
+        addElement(closeButton);
         addElement(prevButton);
         addElement(pageLabel);
         addElement(nextButton);
@@ -199,8 +208,8 @@ public class AuditScreen extends BankSystemGuiScreen {
      * thread; requests and formatting run on the render thread, the file write on a pool thread.
      */
     private void export() {
-        exportButton.setEnabled(false);
-        statusLabel.setText(Component.translatable(PREFIX + "exporting").getString());
+        exportButton.setInteractive(false);
+        setStatus(Component.translatable(PREFIX + "exporting").getString(), statusTextColor);
         int account = accountNumber, type = typeCode;
         long from = since;
         String title = EXPORT.getString();
@@ -209,16 +218,16 @@ public class AuditScreen extends BankSystemGuiScreen {
             try {
                 path = AuditExport.askPath(title, "audit_" + account + ".csv");
             } catch (Throwable e) { // e.g. no dialog tool on a Linux desktop
-                runLater(() -> exportDone(failed(e)));
+                runLater(() -> exportDone(failed(e), GuiColors.ERROR_TEXT));
                 return;
             }
             if (path == null) {
-                runLater(() -> exportDone(""));
+                runLater(() -> exportDone("", statusTextColor));
                 return;
             }
             runLater(() -> fetchAll(account, type, from, 0, new LinkedHashMap<>()).whenComplete((rows, ex) -> runLater(() -> {
                 if (ex != null) {
-                    exportDone(failed(ex));
+                    exportDone(failed(ex), GuiColors.ERROR_TEXT);
                     return;
                 }
                 List<String[]> lines = new ArrayList<>(rows.size());
@@ -232,16 +241,22 @@ public class AuditScreen extends BankSystemGuiScreen {
                     } catch (java.io.IOException e) {
                         throw new java.io.UncheckedIOException(e);
                     }
-                }).whenComplete((v, wex) -> runLater(() -> exportDone(wex == null ? done : failed(wex))));
+                }).whenComplete((v, wex) -> runLater(() -> exportDone(wex == null ? done : failed(wex),
+                        wex == null ? GuiColors.SUCCESS_TEXT : GuiColors.ERROR_TEXT)));
             })));
         }, "BankSystem-AuditExport");
         t.setDaemon(true);
         t.start();
     }
 
-    private void exportDone(String status) {
-        exportButton.setEnabled(true);
-        statusLabel.setText(status);
+    private void exportDone(String status, int color) {
+        exportButton.setInteractive(true);
+        setStatus(status, color);
+    }
+
+    private void setStatus(String text, int color) {
+        statusLabel.setText(text);
+        statusLabel.setTextColor(color);
     }
 
     private static String failed(Throwable e) {
@@ -365,7 +380,7 @@ public class AuditScreen extends BankSystemGuiScreen {
         protected boolean mouseClickedOverElement(int button) {
             if (button != 0) return false;
             Minecraft.getInstance().keyboardHandler.setClipboard(String.join("\t", text));
-            statusLabel.setText(Component.translatable(PREFIX + "copied").getString());
+            setStatus(Component.translatable(PREFIX + "copied").getString(), statusTextColor);
             return true;
         }
 
@@ -379,20 +394,23 @@ public class AuditScreen extends BankSystemGuiScreen {
 
     @Override
     protected void updateLayout(Gui gui) {
-        int p = 5, h = 20, s = 4;
+        int p = 5, h = 20, s = 5;
         int w = getWidth() - 2 * p;
         int x = p;
-        titleLabel.setBounds(x, p, w / 6, h);
-        x += w / 6 + s;
-        typeMenu.setBounds(x, p, w / 4, h);
-        x += w / 4 + s;
-        rangeMenu.setBounds(x, p, w / 6, h);
-        x += w / 6 + s;
+        closeButton.setBounds(getWidth() - p - 20, p, 20, h);
+        int bar = w - 20 - s; // the X has the right end of the top row
+        titleLabel.setBounds(x, p, bar / 6, h);
+        x += bar / 6 + s;
+        typeMenu.setBounds(x, p, bar / 4, h);
+        x += bar / 4 + s;
+        rangeMenu.setBounds(x, p, bar / 6, h);
+        x += bar / 6 + s;
         prevButton.setBounds(x, p, 20, h);
         pageLabel.setBounds(x + 20 + s, p, 50, h);
         nextButton.setBounds(x + 70 + 2 * s, p, 20, h);
-        historyButton.setBounds(x + 90 + 3 * s, p, 60, h);
-        exportButton.setBounds(x + 150 + 4 * s, p, 60, h);
+        int historyW = Math.max(60, historyButton.getTextWidth(historyButton.getText()) + 10);
+        historyButton.setBounds(x + 90 + 3 * s, p, historyW, h);
+        exportButton.setBounds(historyButton.getRight() + s, p, 60, h);
         int y = p + h + s;
 
         // Issue #166: a fixed column fits its widest value or its header, whichever is wider.
