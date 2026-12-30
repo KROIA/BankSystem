@@ -150,6 +150,7 @@ public class TransactionLedgerTests extends TestSuite {
         addTest("block_position_on_block_rows_null_elsewhere", () -> threw(this::blockPosition));
         // BS-267 — reset locked balance on an account with a parked transfer
         addTest("reset_locked_balance_warns_on_parked_transfer", () -> threw(this::resetLockWarnsParked));
+        addTest("item_with_reserved_amount_is_not_removed", () -> threw(this::closeRefusedWhileLocked)); // BS-396
         addTest("reserved_amount_unknown_while_parked_until_admin_reset", () -> threw(this::reservedUnknownWhileParked)); // SM-542
         addTest("drop_refund_to_gone_account_writes_refund_lost", () -> threw(this::dropRefundLost)); // BS-267
         // BS-317 — investment account ledger types and the close call
@@ -1681,6 +1682,43 @@ public class TransactionLedgerTests extends TestSuite {
         if (bank.getLockedBalance() != 0) return fail("reset did not run: locked " + bank.getLockedBalance());
         if (normalLines.stream().anyMatch(m -> m.contains(tid))) return fail("BS-381: the warning went out as a normal line, not admins only");
         return assertTrue("admin warned with the parked transfer id, got " + sent, sent.stream().anyMatch(m -> m.contains(tid)));
+    }
+
+    /**
+     * BS-396: removing an item from an account is refused while part of it is reserved, for the owner and for an admin.
+     * It works once nothing is reserved, or when an admin releases the reserve in the same save.
+     */
+    private TestResult closeRefusedWhileLocked() throws Exception {
+        if (!ready()) return fail("live setup missing");
+        ItemID diamond = allow(Items.DIAMOND.getDefaultInstance());
+        IServerBankAccount account = manager.getBankAccount(accountNr);
+        for (boolean release : new boolean[]{false, true}) {
+            account.removeBank(diamond);
+            IServerBank bank = account.getOrCreateBank(diamond);
+            bank.deposit(1_000L);
+            bank.lockAmount(100L);
+            for (UUID who : List.of(PLAYER, ADMIN)) {
+                close(diamond, false, who);
+                IServerBank left = account.getBank(diamond);
+                if (left == null || left.getBalance() != 900L || left.getLockedBalance() != 100L)
+                    return fail((who == ADMIN ? "admin" : "owner") + " removed an item with a reserved amount: " + left);
+            }
+            close(diamond, true, PLAYER);
+            if (account.getBank(diamond) == null) return fail("the owner released a reserve");
+            if (release) close(diamond, true, ADMIN);
+            else {
+                bank.unlockAmount(100L); // the order was cancelled
+                close(diamond, false, PLAYER);
+            }
+            if (account.getBank(diamond) != null) return fail(release ? "admin release + remove refused" : "still refused without a reserve");
+        }
+        return pass("refused while 100 are reserved; removed after the unlock and with the admin's release");
+    }
+
+    private void close(ItemID item, boolean release, UUID who) {
+        List<UpdateBankAccountRequest.InputData.BankData> data = new ArrayList<>();
+        data.add(new UpdateBankAccountRequest.InputData.BankData(item, 0L, false, release, true, false));
+        new UpdateBankAccountRequest().handleOnMasterServer(new UpdateBankAccountRequest.InputData(accountNr, "", null, data, null), "", who).join();
     }
 
     /**
