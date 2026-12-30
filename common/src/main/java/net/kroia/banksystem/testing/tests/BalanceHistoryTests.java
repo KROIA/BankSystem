@@ -213,7 +213,7 @@ public class BalanceHistoryTests extends TestSuite {
         // Persisted collapsed width re-enters rolling mode with a real timescale cap.
         res = assertEquals("restore snaps 1s to 1h", 3_600_000L, BalanceHistoryChart.timescaleCeilMs(1000));
         if (!res.passed()) return res;
-        return assertEquals("restore snaps 2h to 6h", 6L * 3_600_000L, BalanceHistoryChart.timescaleCeilMs(2 * 3_600_000.0));
+        return assertEquals("restore snaps 2h to 24h", 24L * 3_600_000L, BalanceHistoryChart.timescaleCeilMs(2 * 3_600_000.0));
     }
 
     private TestResult chart_single_point_fit_gets_min_span() {

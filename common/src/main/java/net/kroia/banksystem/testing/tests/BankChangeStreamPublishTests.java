@@ -1,6 +1,7 @@
 package net.kroia.banksystem.testing.tests;
 
 import net.kroia.banksystem.BankSystemMod;
+import net.kroia.banksystem.BankSystemModBackend;
 import net.kroia.banksystem.api.bank.BankStatus;
 import net.kroia.banksystem.api.bank.ISyncServerBank;
 import net.kroia.banksystem.api.bankaccount.IServerBankAccount;
@@ -19,6 +20,7 @@ import net.kroia.banksystem.testing.LiveStateGuard;
 import net.kroia.banksystem.testing.StubCurrencyProvider;
 import net.kroia.banksystem.util.ItemID;
 import net.kroia.banksystem.util.ItemIDManager;
+import net.kroia.modutilities.networking.client_server.streaming.StreamManager;
 import net.kroia.testkit.TestCategory;
 import net.kroia.testkit.TestResult;
 import net.kroia.testkit.TestSuite;
@@ -78,6 +80,7 @@ public class BankChangeStreamPublishTests extends TestSuite {
         addTest("external_drift_flips_change_flag_via_watchdog", this::externalDriftFlipsChangeFlagViaWatchdog);
         addTest("no_drift_no_flag_flip", this::noDriftNoFlagFlip);
         addTest("change_stream_refuses_non_member", this::changeStreamRefusesNonMember);
+        addTest("change_stream_stops_for_removed_member", this::changeStreamStopsForRemovedMember);
     }
 
     @Override
@@ -394,5 +397,74 @@ public class BankChangeStreamPublishTests extends TestSuite {
         Field field = ServerBankAccount.class.getDeclaredField("changeListeners");
         field.setAccessible(true);
         return ((List<?>) field.get(account)).size();
+    }
+
+    /**
+     * BS-379: a member who is removed while the stream runs gets no further packet and the stream ends; a member who
+     * stays and an admin keep theirs. An admin behind an untrusted slave is no reader.
+     */
+    private TestResult changeStreamStopsForRemovedMember() {
+        if (manager == null) return fail("ServerBankManager is null — cannot run on slave server");
+        String untrustedSlave = "stream_access_test_untrusted_slave";
+        if (manager.isSlaveServerTrusted(untrustedSlave)) return fail("test slave id is trusted");
+        ServerBankAccount account = (ServerBankAccount) manager.getBankAccount(testAccountNr);
+        if (account == null) return fail("Test account missing");
+        UUID leaver = UUID.fromString("00000000-0000-0000-0000-0000000379a1"), admin = UUID.fromString("00000000-0000-0000-0000-0000000379a2");
+        manager.addUser(new User(leaver, "BS379Leaver"));
+        manager.addUser(new User(admin, "BS379Admin"));
+        manager.setBanksystemAdminMode(admin, true);
+        try {
+            account.addUser(manager.getUserByUUID(TEST_OWNER), BankPermission.getAllPermissions());
+            account.addUser(manager.getUserByUUID(leaver), BankPermission.getAllPermissions());
+            account.addUser(manager.getUserByUUID(admin), BankPermission.getAllPermissions());
+            RecordingStream stays = record(TEST_OWNER, null), leaves = record(leaver, null), leavesSlave = record(leaver, untrustedSlave),
+                    adminHere = record(admin, null), adminSlave = record(admin, untrustedSlave);
+            change(account, 10L);
+            for (RecordingStream s : List.of(stays, leaves, leavesSlave, adminHere, adminSlave)) {
+                s.tick();
+                if (s.sent != 1 || s.stopped) return fail("setup: a member's stream did not send the first change: " + s);
+            }
+            account.removeUser(leaver);
+            account.removeUser(admin);
+            change(account, 20L);
+            for (RecordingStream s : List.of(stays, leaves, leavesSlave, adminHere, adminSlave)) s.tick();
+            if (stays.sent < 2 || stays.stopped) return fail("the remaining member lost the stream: " + stays);
+            if (adminHere.sent < 2 || adminHere.stopped) return fail("the admin lost the stream: " + adminHere);
+            for (RecordingStream s : List.of(leaves, leavesSlave, adminSlave))
+                if (s.sent != 1 || !s.stopped) return fail("a player without access still gets the account data: " + s);
+            return pass("removed member: no further packet, stream ended (direct and via slave); member and admin keep it");
+        } finally {
+            account.removeUser(TEST_OWNER);
+            manager.setBanksystemAdminMode(admin, false);
+            manager.removeUser(leaver);
+            manager.removeUser(admin);
+        }
+    }
+
+    private void change(ServerBankAccount account, long balance) {
+        account.getBank(slotItem).setBalance(balance);
+        account.update(getServer());
+    }
+
+    /** The real stream with a manager that counts packets and stops instead of sending them. */
+    private static final class RecordingStream {
+        final BankAccountChangeStream stream;
+        int sent;
+        boolean stopped;
+
+        RecordingStream(BankAccountChangeStream stream) { this.stream = stream; }
+        void tick() { if (!stopped) stream.updateInternalOnServer(); }
+        @Override public String toString() { return "player " + stream.getRequestorPlayerUUID() + ", slave " + stream.getSlaveServerID() + ", sent " + sent + ", stopped " + stopped; }
+    }
+
+    private RecordingStream record(UUID requester, String slaveID) {
+        RecordingStream rec = new RecordingStream(startStream(requester, slaveID));
+        StreamManager counting = new StreamManager(BankSystemModBackend.getInstances_forTesting().NETWORKING) {
+            @Override public void sendStreamPacket(UUID id) { rec.stream.provideStreamPacketOnServer(); rec.sent++; }
+            @Override public void stopStream(UUID id) { rec.stopped = true; rec.stream.onStopStreamSendingOnServer(); }
+        };
+        counting.shutdown(); // only the two calls above are used, no tick listener
+        rec.stream.setManager(counting);
+        return rec;
     }
 }

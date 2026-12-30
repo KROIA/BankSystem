@@ -44,12 +44,15 @@ public final class DevBootstrap {
             if (dev.architectury.platform.Platform.getEnvironment() == dev.architectury.utils.Env.CLIENT) {
                 TestRegistry.register(new net.kroia.banksystem.testing.tests.AccountSelectionGuiTests());
                 TestRegistry.register(new net.kroia.banksystem.testing.tests.PayoutEditGuiTests()); // BS-293
+                TestRegistry.register(new net.kroia.banksystem.testing.tests.SmallScreenGuiTests()); // BS-390
                 TestRegistry.register(new net.kroia.banksystem.testing.tests.TransfersGuiTests()); // BS-329 P4
                 TestRegistry.register(new net.kroia.banksystem.testing.tests.CardStamperGuiTests()); // BS-330 C3
                 TestRegistry.register(new net.kroia.banksystem.testing.tests.CardScreensGuiTests()); // BS-330 C4
                 TestRegistry.register(new net.kroia.banksystem.testing.tests.ShopCounterGuiTests()); // BS-330 C6
                 TestRegistry.register(new net.kroia.banksystem.testing.tests.InterfaceSettingsGuiTests()); // BS-318
                 TestRegistry.register(new net.kroia.banksystem.testing.tests.BankDisplayDrawingGuiTests()); // BS-319
+                TestRegistry.register(new net.kroia.banksystem.testing.tests.UxScreensGuiTests()); // BS-389
+                TestRegistry.register(new net.kroia.banksystem.testing.tests.UxSettingsGuiTests()); // BS-389
                 TestRegistry.register(new net.kroia.banksystem.testing.tests.DisplayDrawingClientBenchmark()); // BS-319 (on demand)
                 // BS-288/BS-291: docs screenshots, on demand (--only banksystem/bs_docs_shots)
                 TestRegistry.register(new net.kroia.banksystem.testing.tests.DocsScreenshotSuite());

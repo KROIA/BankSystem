@@ -915,8 +915,17 @@ public final class CompanyManager implements ServerSaveableChunked {
     /** Companies meta "version"; a higher saved one refuses start-up (BS-274, BankSystemDataHandler.load_companies). */
     public static final int SAVE_VERSION = 1;
 
+    /** The damaged entry that made {@link #load} return false. */
+    private @Nullable String loadProblem = null;
+
+    public @Nullable String getLoadProblem() {
+        return loadProblem;
+    }
+
+    /** @return false when an entry is damaged: this manager must then not be used or saved (BS-383) */
     @Override
     public boolean load(Map<String, ListTag> listTags) {
+        boolean intact = true;
         byId.clear();
         byBankAccount.clear();
         byNameLower.clear();
@@ -939,10 +948,16 @@ public final class CompanyManager implements ServerSaveableChunked {
             // First pass: parse + drop duplicates keeping older createdAt.
             List<Company> parsed = new ArrayList<>();
             for (int i = 0; i < companiesList.size(); i++) {
-                if (NbtCompat.getCompound(companiesList, i) == null) continue;
-                Company company = Company.load(NbtCompat.getCompound(companiesList, i));
-                if (company == null) {
-                    warn("Skipped an unreadable Company entry at index " + i);
+                Company company = null;
+                try {
+                    company = Company.load(NbtCompat.getCompound(companiesList, i));
+                } catch (RuntimeException e) {
+                    error("Company entry " + i + ": " + e);
+                }
+                if (company == null) { // BS-383: skipping it would delete it at the next save
+                    loadProblem = "company entry " + i + " '" + NbtCompat.getString(NbtCompat.getCompound(companiesList, i), "name") + "'";
+                    error("Companies: " + loadProblem + " is damaged: " + NbtCompat.getCompound(companiesList, i));
+                    intact = false;
                     continue;
                 }
                 parsed.add(company);
@@ -998,7 +1013,7 @@ public final class CompanyManager implements ServerSaveableChunked {
                 if (migCo != null) migCo.addBoundStamper(pos);
             }
         }
-        return true;
+        return intact;
     }
 
     // ------------------------------------------------------------------
@@ -1037,5 +1052,10 @@ public final class CompanyManager implements ServerSaveableChunked {
     private static void warn(String msg) {
         if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null)
             BACKEND_INSTANCES.LOGGER.warn("[CompanyManager] " + msg);
+    }
+
+    private static void error(String msg) {
+        if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null)
+            BACKEND_INSTANCES.LOGGER.error("[CompanyManager] " + msg);
     }
 }

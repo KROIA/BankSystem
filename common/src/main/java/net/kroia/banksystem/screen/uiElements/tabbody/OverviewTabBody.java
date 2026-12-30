@@ -6,15 +6,16 @@ import net.kroia.banksystem.banking.company.PayoutSchedule;
 import net.kroia.banksystem.client.cache.CompanyInfoCache;
 import net.kroia.banksystem.client.cache.ShareVisualCache;
 import net.kroia.banksystem.screen.custom.CompanyManagementScreen;
-import net.kroia.banksystem.screen.uiElements.InfoPopupScreen;
 import net.kroia.banksystem.screen.uiElements.ItemBalancePickerPopup;
 import net.kroia.banksystem.util.BankSystemGuiScreen;
 import net.kroia.banksystem.util.ItemID;
 import net.kroia.banksystem.util.ItemIDManager;
+import net.kroia.modutilities.gui.GuiColors;
 import net.kroia.modutilities.gui.elements.Button;
 import net.kroia.modutilities.gui.elements.ItemView;
 import net.kroia.modutilities.gui.elements.Label;
 import net.kroia.modutilities.gui.elements.MultiLineTextBox;
+import net.kroia.modutilities.gui.screens.InfoScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -207,7 +208,7 @@ public class OverviewTabBody extends TabBody {
         AsyncCompanyManager.updateDescriptionAsync(info.name(), screen.callerUUID(), text)
                 .thenAccept(out -> onClientThread(() -> {
                     if (out == null || out.resultCode() != AsyncCompanyManager.CODE_OK) {
-                        net.kroia.banksystem.util.BankSystemGuiScreen.switchScreen(new InfoPopupScreen(screen,
+                        net.kroia.banksystem.util.BankSystemGuiScreen.switchScreen(new InfoScreen(screen,
                                 Component.translatable(PREFIX + "error_title").getString(),
                                 Component.translatable(PREFIX + "action_failed").getString()));
                         return;
@@ -216,6 +217,11 @@ public class OverviewTabBody extends TabBody {
                     if (onSaved != null) onSaved.run();
                     screen.refreshInfo();
                 }));
+    }
+
+    @Override
+    protected void render() {
+        GuiColors.setButtonColor(saveButton, dirty ? GuiColors.UNSAVED : 0);
     }
 
     @Override

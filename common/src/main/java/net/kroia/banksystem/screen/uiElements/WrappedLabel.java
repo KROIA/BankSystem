@@ -25,6 +25,11 @@ public class WrappedLabel extends Label {
         }
     }
 
+    /** @return the height that shows the whole text at this width */
+    public int heightFor(int width) {
+        return wrap(getText(), width - 2 * getPadding()).size() * (getTextHeight() + 1) + 2 * getPadding();
+    }
+
     private List<String> wrap(String text, int maxWidth) {
         List<String> out = new ArrayList<>();
         for (String para : text.split("\n", -1)) {
