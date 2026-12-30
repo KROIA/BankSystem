@@ -1030,13 +1030,34 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
 
     @Override
     public @Nullable User getUserByName(String name) {
-        String lowerCaseName = name.toLowerCase();
-        for (User user : userMap.values()) {
-            if (user.getName().toLowerCase().equals(lowerCaseName)) {
-                return user;
-            }
+        net.minecraft.server.MinecraftServer server = net.kroia.modutilities.UtilitiesPlatform.getServer();
+        return getUserByName(name, server != null && !server.usesAuthentication());
+    }
+
+    /** @param offlineMode names are case-sensitive: "Steve" and "steve" are two players */
+    public @Nullable User getUserByName(String name, boolean offlineMode) {
+        List<User> matches = new ArrayList<>();
+        for (User user : userMap.values())
+            if (user.getName().equalsIgnoreCase(name))
+                matches.add(user);
+        if (offlineMode && matches.stream().anyMatch(u -> u.getName().equals(name)))
+            matches.removeIf(u -> !u.getName().equals(name));
+        if (matches.size() <= 1)
+            return matches.isEmpty() ? null : matches.get(0);
+        // BS-380: a renamed player who did not join since keeps the old name here, and another player can have it now.
+        // The one who joined last has the name; an untrusted slave's word does not count. Unknown: refuse, don't guess.
+        User latest = null;
+        synchronized (lastServer) {
+            for (Map.Entry<UUID, String> join : lastServer.entrySet())
+                if (join.getValue().isEmpty() || isSlaveServerTrusted(join.getValue()))
+                    for (User user : matches)
+                        if (user.getUUID().equals(join.getKey()))
+                            latest = user;
         }
-        return null;
+        if (latest == null)
+            warn("Several players are stored with the name '" + name + "' and none of them joined since the server start: "
+                    + "the name is refused until one of them joins.");
+        return latest;
     }
 
     @Override
@@ -2305,6 +2326,102 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
     @Override
     public void onPlayerJoin(UUID playerUUID, String playerName)
     {
+        onPlayerJoin(playerUUID, playerName, "");
+    }
+
+    /**
+     * The server (this one = "" or a trusted slave) each player joined last since the start, in join order. A player who
+     * left stays.
+     */
+    private final Map<UUID, String> lastServer = Collections.synchronizedMap(new LinkedHashMap<>());
+    /**
+     * The untrusted slave that reported the player's join after that. It can report any player, so this only adds that
+     * slave to the receivers of the player's own chat lines. Bounded, the UUIDs come from outside.
+     */
+    private final Map<UUID, String> untrustedServer = Collections.synchronizedMap(new LinkedHashMap<>() {
+        @Override protected boolean removeEldestEntry(Map.Entry<UUID, String> eldest) { return size() > 10_000; }
+    });
+
+    /** @return the trusted slave the player joined last, "" for the master itself, null when neither is known */
+    public @Nullable String getLastServer(UUID playerUUID) {
+        return lastServer.get(playerUUID);
+    }
+
+    /** Players who are on the trusted slave {@link #lastServer} names: joined it and did not leave it since. */
+    private final Set<UUID> onTrustedSlave = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /**
+     * @return the untrusted slave that says the player joined it last, or null. BS-385: also null while a trusted slave says
+     * the player is there. When the player really switched, the leave report of the trusted slave makes it count, also when
+     * it comes after the join.
+     */
+    public @Nullable String getUntrustedServer(UUID playerUUID) {
+        return getUntrustedServer(playerUUID, net.kroia.modutilities.networking.multi_server.MultiServerManager.getConnectedSlaveIDs()::contains);
+    }
+
+    public @Nullable String getUntrustedServer(UUID playerUUID, java.util.function.Predicate<String> connected) {
+        String trusted = getJoinedServer(playerUUID);
+        return trusted != null && isSlaveServerTrusted(trusted) && connected.test(trusted) ? null : untrustedServer.get(playerUUID);
+    }
+
+    /** @return the slave the player is on, as reported while it was trusted; null after the player left it */
+    public @Nullable String getJoinedServer(UUID playerUUID) {
+        return onTrustedSlave.contains(playerUUID) ? lastServer.get(playerUUID) : null;
+    }
+
+    /**
+     * BS-381: a join the slave could not report when it happened; the player has left it again. It only creates the account:
+     * the time is unknown, so a player the master has seen meanwhile keeps name and location, and for a name of two players
+     * any other join counts as later.
+     */
+    public void onPastPlayerJoin(UUID playerUUID, String playerName, String slaveID) {
+        if (!isSlaveServerTrusted(slaveID)) return;
+        if (lastServer.containsKey(playerUUID)) {
+            if (!userExists(playerUUID)) createUserAndAccount(playerUUID, playerName); // an admin deleted the user
+            return;
+        }
+        String untrusted = untrustedServer.get(playerUUID);
+        onPlayerJoin(playerUUID, playerName, slaveID);
+        onPlayerLeave(playerUUID, slaveID);
+        if (untrusted != null) untrustedServer.put(playerUUID, untrusted); // where the player says to be now
+        synchronized (lastServer) {
+            Map<UUID, String> later = new LinkedHashMap<>(lastServer);
+            later.remove(playerUUID);
+            lastServer.keySet().retainAll(Set.of(playerUUID));
+            lastServer.putAll(later);
+        }
+    }
+
+    /** @param slaveID the slave the player left */
+    public void onPlayerLeave(UUID playerUUID, String slaveID) {
+        untrustedServer.remove(playerUUID, slaveID);
+        if (slaveID.equals(lastServer.get(playerUUID))) // else: left after joining another server
+            onTrustedSlave.remove(playerUUID);
+    }
+
+    /** The slave reports its players again when it comes back. */
+    public void onSlaveDisconnected(String slaveID) {
+        onTrustedSlave.removeIf(player -> slaveID.equals(lastServer.get(player)));
+    }
+
+    /** @param slaveID the slave that reports the join, "" for a join on this server */
+    public void onPlayerJoin(UUID playerUUID, String playerName, String slaveID)
+    {
+        if (!slaveID.isEmpty() && !isSlaveServerTrusted(slaveID)) {
+            untrustedServer.put(playerUUID, slaveID); // no account, no name change
+            return;
+        }
+        untrustedServer.remove(playerUUID);
+        synchronized (lastServer) {
+            lastServer.remove(playerUUID); // to the end of the join order
+            lastServer.put(playerUUID, slaveID);
+        }
+        if (slaveID.isEmpty()) onTrustedSlave.remove(playerUUID);
+        else onTrustedSlave.add(playerUUID);
+        createUserAndAccount(playerUUID, playerName);
+    }
+
+    private void createUserAndAccount(UUID playerUUID, String playerName) {
         if(!userExists(playerUUID)) {
             addUser(playerUUID, playerName);
         }
@@ -2414,7 +2531,6 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
         metaData.putInt("nextAccountNumber", nextAccountNumber);
         ListTag metaTagList = new ListTag();
         metaTagList.add(metaData);
-        listTags.put("meta", metaTagList);
 
 
         ListTag userList = new ListTag();
@@ -2466,6 +2582,9 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
             accountsList.add(accountTag);
         }
         listTags.put("bankAccounts", accountsList);
+        // Read by BankSystemDataHandler.load_bank: a folder emptied from outside reads as an empty list
+        metaData.putInt("usersCount", userList.size());
+        metaData.putInt("bankAccountsCount", accountsList.size());
 
 
         ListTag trustedSlaves = new ListTag();
@@ -2474,6 +2593,7 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
             trustedSlaves.add(StringTag.valueOf(slaveID));
         }
         listTags.put("trustedSlaves", trustedSlaves);
+        listTags.put("meta", metaTagList); // last: after a crash in between, its counts are those of the save before
 
 
 
@@ -2483,11 +2603,42 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
     /** Bank_data meta "version"; a higher saved one refuses start-up (BS-274, BankSystemDataHandler.load_bank). */
     public static final int SAVE_VERSION = 1;
 
+    /**
+     * BS-383: parses one saved user or account. A damaged one refuses the start (load returns false) instead of being
+     * skipped and deleted at the next save. It is not kept aside either: its owner would get a second personal account
+     * at the next join, and companies and memberships that need it would be dropped.
+     */
+    private <T> @Nullable T parseEntry(String what, CompoundTag tag, java.util.function.Function<CompoundTag, T> parser) {
+        T entry = null;
+        Exception cause = null;
+        try {
+            entry = parser.apply(tag);
+        } catch (RuntimeException e) {
+            cause = e;
+        }
+        if (entry == null) {
+            loadProblem = what;
+            String text = tag.toString();
+            BACKEND_INSTANCES.LOGGER.error("[ServerBankManager] Bank_data: " + what + " is damaged: "
+                    + text.substring(0, Math.min(500, text.length())) + (cause == null ? "" : " (" + cause + ")"));
+        }
+        return entry;
+    }
+
+    /** The damaged entry that made {@link #load} return false. */
+    private @Nullable String loadProblem = null;
+
+    public @Nullable String getLoadProblem() {
+        return loadProblem;
+    }
+
+    /** @return false when an entry is damaged: this manager must then not be used or saved (BS-383) */
     @Override
     public boolean load(Map<String, ListTag> listTags) {
+        boolean intact = true;
         CompoundTag metaData = NbtCompat.getCompound(listTags.getOrDefault("meta", new ListTag()), 0);
         int version = NbtCompat.getInt(metaData, "version");
-        nextAccountNumber = NbtCompat.getInt(metaData, "nextAccountNumber");
+        nextAccountNumber = Math.max(1, NbtCompat.getInt(metaData, "nextAccountNumber")); // no meta after an interrupted first save
 
 
         // Load item cent scale factors
@@ -2570,11 +2721,11 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
             userMap.clear();
             for (int i = 0; i < userList.size(); i++) {
                 CompoundTag userTag = NbtCompat.getCompound(userList, i);
-                User user = User.createFromTag(userTag);
+                User user = parseEntry("user entry " + i + " '" + NbtCompat.getString(userTag, "userName") + "'", userTag, User::createFromTag);
                 if(user != null) {
                     userMap.put(user.getUUID(), user);
                 } else {
-                    warn("Failed to load user from tag: " + userTag);
+                    intact = false;
                 }
             }
         }
@@ -2585,14 +2736,20 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
             bankAccounts.clear();
             for (int i = 0; i < accountsList.size(); i++) {
                 CompoundTag accountTag = NbtCompat.getCompound(accountsList, i);
-                ServerBankAccount account = ServerBankAccount.createFromTag(accountTag);
-                if(account != null) {
-                    bankAccounts.put(account.getAccountNumber(), account);
-                } else {
-                    warn("Failed to load bank account from tag: " + accountTag);
+                ServerBankAccount account = parseEntry("account entry " + i + " '" + NbtCompat.getString(accountTag, "accountName") + "'", accountTag, ServerBankAccount::createFromTag);
+                if(account == null) {
+                    intact = false;
+                } else if (bankAccounts.putIfAbsent(account.getAccountNumber(), account) != null) {
+                    loadProblem = "account #" + account.getAccountNumber() + " is saved twice";
+                    BACKEND_INSTANCES.LOGGER.error("[ServerBankManager] Bank_data: " + loadProblem + ".");
+                    intact = false;
                 }
             }
         }
+
+        // meta can be one save older than the accounts
+        for (int number : bankAccounts.keySet())
+            nextAccountNumber = Math.max(nextAccountNumber, number + 1);
 
         if(listTags.containsKey("trustedSlaves")) {
             ListTag trustedSlaves = listTags.get("trustedSlaves");
@@ -2603,6 +2760,8 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
             }
         }
 
+        if (!intact)
+            return false;
         reconcileAllowedItemsWithBanks();
         return true;
     }
@@ -2679,14 +2838,8 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
     }
     public @Nullable ServerBankAccount getPersonalBankAccount_internal(String userName)
     {
-        for(Map.Entry<Integer, ServerBankAccount> entry : bankAccounts.entrySet()) {
-            ServerBankAccount account = entry.getValue();
-            User creator = account.getPersonalBankOwner();
-            if(creator != null && creator.getName().equals(userName)) {
-                return account; // Found the personal bank account
-            }
-        }
-        return null; // No personal bank account found for this user
+        User user = getUserByName(userName); // BS-380
+        return user == null ? null : getPersonalBankAccount_internal(user.getUUID());
     }
     public @Nullable ServerBankAccount getOrCreatePersonalBankAccount_internal(UUID userUUID)
     {

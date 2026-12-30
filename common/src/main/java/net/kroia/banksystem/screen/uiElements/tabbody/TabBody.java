@@ -18,8 +18,8 @@ public abstract class TabBody extends GuiElement {
 
     protected static final int PADDING = 5;
     protected static final int ROW_HEIGHT = 20;
-    protected static final int ROW_SPACING = 4;
-    protected static final int SECTION_SPACING = 8;
+    protected static final int ROW_SPACING = net.kroia.banksystem.util.BankSystemGuiElement.spacing;
+    protected static final int SECTION_SPACING = 2 * ROW_SPACING;
     protected static final int LABEL_WIDTH = 90;
 
     protected final CompanyManagementScreen screen;
@@ -43,6 +43,12 @@ public abstract class TabBody extends GuiElement {
 
     /** Formats a long with thousand separators (spec §1.3). */
     protected static String formatNumber(long v) {
-        return String.format("%,d", v);
+        return String.format(java.util.Locale.ROOT, "%,d", v).replace(',', '\'');
+    }
+
+    /** Greys the button out while it can't be used; its tooltip then says why. */
+    protected static void setAllowed(net.kroia.modutilities.gui.elements.Button button, boolean allowed, String reason) {
+        button.setClickable(allowed);
+        button.setHoverTooltipSupplier(() -> allowed ? null : reason);
     }
 }

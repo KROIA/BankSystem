@@ -7,8 +7,7 @@ import java.util.List;
 
 /**
  * BS-330 C4: usage bar of a credit card. Empty = nothing used, full = limit reached. A dark track with a filled
- * child; the fill is green, amber from 70 %, red at 100 %. {@link #tipX()} is where the fill ends (relative to the
- * bar), so a label can follow it.
+ * child; the fill is green, amber from 70 %, red at 100 %.
  */
 public class CardUsageBar extends Frame {
     private static final int TRACK_COLOR = 0xFF1E1E1E;
@@ -48,11 +47,6 @@ public class CardUsageBar extends Frame {
     }
 
     public float getRatio() { return ratio; }
-
-    /** X of the end of the filled part, relative to this bar's left edge. */
-    public int tipX() {
-        return 1 + Math.round((getWidth() - 2) * ratio);
-    }
 
     @Override
     protected void layoutChanged() {
