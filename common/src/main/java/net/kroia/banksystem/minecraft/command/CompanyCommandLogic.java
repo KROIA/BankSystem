@@ -110,7 +110,7 @@ public final class CompanyCommandLogic {
         CompanyManager.CreateOutcome outcome =
                 cm.createCompany(name, account.getAccountNumber(), player.getUUID(), maxSupply);
         if (outcome.result != CompanyManager.CreateResult.OK) {
-            bm.deleteBankAccount(account.getAccountNumber());
+            ((net.kroia.banksystem.banking.bankmanager.ServerBankManager) bm).deleteNewBankAccount(account.getAccountNumber());
             String capMsg = capMessageFor(outcome.result);
             send(player, capMsg != null ? capMsg : createFailed(name, outcome.result.name()));
             return;
