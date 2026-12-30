@@ -243,6 +243,12 @@ public class ServerBank implements ServerSaveable, IServerBank {
         return new BoundView(row, external, extBal, scale, row.dustBalance());
     }
 
+    /** @return true if the slot is bound to an external account that is suspended or can't be reached now. */
+    public boolean isExternalUnavailable() {
+        BoundView bv = resolveBound();
+        return bv != null && !bv.isAvailable();
+    }
+
     /**
      * One-shot WARN dedup for a bound slot whose provider is not available.
      * Reads on such a slot happen every render frame in some UIs; logging on each
