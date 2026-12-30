@@ -2539,8 +2539,31 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
     /** Bank_data meta "version"; a higher saved one refuses start-up (BS-274, BankSystemDataHandler.load_bank). */
     public static final int SAVE_VERSION = 1;
 
+    /**
+     * BS-383: parses one saved user or account. A damaged one refuses the start (load returns false) instead of being
+     * skipped and deleted at the next save. It is not kept aside either: its owner would get a second personal account
+     * at the next join, and companies and memberships that need it would be dropped.
+     */
+    private static <T> @Nullable T parseEntry(String what, CompoundTag tag, java.util.function.Function<CompoundTag, T> parser) {
+        T entry = null;
+        Exception cause = null;
+        try {
+            entry = parser.apply(tag);
+        } catch (RuntimeException e) {
+            cause = e;
+        }
+        if (entry == null) {
+            String text = tag.toString();
+            BACKEND_INSTANCES.LOGGER.error("[ServerBankManager] Bank_data: " + what + " is damaged: "
+                    + text.substring(0, Math.min(500, text.length())) + (cause == null ? "" : " (" + cause + ")"));
+        }
+        return entry;
+    }
+
+    /** @return false when an entry is damaged: this manager must then not be used or saved (BS-383) */
     @Override
     public boolean load(Map<String, ListTag> listTags) {
+        boolean intact = true;
         CompoundTag metaData = NbtCompat.getCompound(listTags.getOrDefault("meta", new ListTag()), 0);
         int version = NbtCompat.getInt(metaData, "version");
         nextAccountNumber = NbtCompat.getInt(metaData, "nextAccountNumber");
@@ -2626,11 +2649,11 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
             userMap.clear();
             for (int i = 0; i < userList.size(); i++) {
                 CompoundTag userTag = NbtCompat.getCompound(userList, i);
-                User user = User.createFromTag(userTag);
+                User user = parseEntry("user " + i, userTag, User::createFromTag);
                 if(user != null) {
                     userMap.put(user.getUUID(), user);
                 } else {
-                    warn("Failed to load user from tag: " + userTag);
+                    intact = false;
                 }
             }
         }
@@ -2641,11 +2664,12 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
             bankAccounts.clear();
             for (int i = 0; i < accountsList.size(); i++) {
                 CompoundTag accountTag = NbtCompat.getCompound(accountsList, i);
-                ServerBankAccount account = ServerBankAccount.createFromTag(accountTag);
-                if(account != null) {
-                    bankAccounts.put(account.getAccountNumber(), account);
-                } else {
-                    warn("Failed to load bank account from tag: " + accountTag);
+                ServerBankAccount account = parseEntry("account entry " + i, accountTag, ServerBankAccount::createFromTag);
+                if(account == null) {
+                    intact = false;
+                } else if (bankAccounts.putIfAbsent(account.getAccountNumber(), account) != null) {
+                    BACKEND_INSTANCES.LOGGER.error("[ServerBankManager] Bank_data: account #" + account.getAccountNumber() + " is saved twice.");
+                    intact = false;
                 }
             }
         }
@@ -2659,6 +2683,8 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
             }
         }
 
+        if (!intact)
+            return false;
         reconcileAllowedItemsWithBanks();
         return true;
     }

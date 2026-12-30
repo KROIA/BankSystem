@@ -758,6 +758,9 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
                 bankLoadState = LoadState.LOADED;
                 return true;
             }
+            bankDataLoaded = false;
+            bankLoadState = LoadState.NOT_LOADED;
+            refuseUnreadable(BANK_DATA_FOLDER_NAME); // BS-383: a damaged entry
         }
         bankDataLoaded = false;
         // Folder absent → fresh world (saving creates it); folder present but unreadable →
@@ -880,6 +883,8 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
         refuseIfNewer(COMPANIES_FOLDER_NAME, metaVersion(data), net.kroia.banksystem.banking.company.CompanyManager.SAVE_VERSION);
         boolean success = mgr.load(data);
         companiesLoadState = success ? LoadState.LOADED : LoadState.NOT_LOADED;
+        if (!success)
+            refuseUnreadable(COMPANIES_FOLDER_NAME); // BS-383: a damaged entry
         return success;
     }
 
@@ -929,6 +934,8 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
 
                 return true;
             }
+            bankLoadState = LoadState.NOT_LOADED;
+            refuseUnreadable(OLD_BANK_DATA_FILE_NAME); // BS-383: a damaged entry
         }
         bankDataLoaded = false;
         bankLoadState = LoadState.NOT_LOADED;

@@ -915,8 +915,10 @@ public final class CompanyManager implements ServerSaveableChunked {
     /** Companies meta "version"; a higher saved one refuses start-up (BS-274, BankSystemDataHandler.load_companies). */
     public static final int SAVE_VERSION = 1;
 
+    /** @return false when an entry is damaged: this manager must then not be used or saved (BS-383) */
     @Override
     public boolean load(Map<String, ListTag> listTags) {
+        boolean intact = true;
         byId.clear();
         byBankAccount.clear();
         byNameLower.clear();
@@ -939,10 +941,15 @@ public final class CompanyManager implements ServerSaveableChunked {
             // First pass: parse + drop duplicates keeping older createdAt.
             List<Company> parsed = new ArrayList<>();
             for (int i = 0; i < companiesList.size(); i++) {
-                if (NbtCompat.getCompound(companiesList, i) == null) continue;
-                Company company = Company.load(NbtCompat.getCompound(companiesList, i));
-                if (company == null) {
-                    warn("Skipped an unreadable Company entry at index " + i);
+                Company company = null;
+                try {
+                    company = Company.load(NbtCompat.getCompound(companiesList, i));
+                } catch (RuntimeException e) {
+                    warn("Company entry " + i + ": " + e);
+                }
+                if (company == null) { // BS-383: skipping it would delete it at the next save
+                    warn("Company entry " + i + " is damaged: " + NbtCompat.getCompound(companiesList, i));
+                    intact = false;
                     continue;
                 }
                 parsed.add(company);
@@ -998,7 +1005,7 @@ public final class CompanyManager implements ServerSaveableChunked {
                 if (migCo != null) migCo.addBoundStamper(pos);
             }
         }
-        return true;
+        return intact;
     }
 
     // ------------------------------------------------------------------

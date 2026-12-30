@@ -62,6 +62,17 @@ public class UnreadableSaveTests extends TestSuite {
         addTest("damaged_companies_refuses_start", () -> damaged("Companies", "Companies/companies"));
         addTest("damaged_bindings_refuses_start", () -> damaged("BankAccountBindings.nbt", "BankAccountBindings.nbt"));
         addTest("damaged_item_ids_refuses_start", () -> damaged("ItemIDs.nbt", "ItemIDs.nbt"));
+        // BS-383: one damaged entry in readable files
+        addTest("damaged_account_refuses_start", () -> damagedEntry("Bank_data", "bankAccounts", e -> e.remove("banks")));
+        addTest("damaged_balance_refuses_start", () -> damagedEntry("Bank_data", "bankAccounts", e -> firstBank(e).remove("balance")));
+        addTest("damaged_member_list_refuses_start", () -> damagedEntry("Bank_data", "bankAccounts", e -> e.putString("users", "x")));
+        addTest("damaged_user_refuses_start", () -> damagedEntry("Bank_data", "users", e -> e.remove("userUUID")));
+        addTest("damaged_company_refuses_start", () -> damagedEntry("Companies", "companies", e -> e.remove("name")));
+        addTest("balance_of_removed_item_still_starts", () -> inScratchWorld(root -> {
+            editEntry(root, "Bank_data", "bankAccounts", e -> NbtCompat.getCompound(firstBank(e), "itemID").putShort("id", (short) 32000));
+            String refusal = restart(root);
+            return refusal == null ? pass("started without the balance of an item that no longer exists") : fail("start refused: " + refusal);
+        }));
         addTest("missing_metadata_keeps_accounts", () -> inScratchWorld(root -> {
             Files.delete(data(root).resolve("Meta_data.nbt"));
             return expectLoaded(root);
@@ -183,6 +194,25 @@ public class UnreadableSaveTests extends TestSuite {
             return fail(when + ": balance " + (bank == null ? "gone" : bank.getBalance()) + " instead of " + BALANCE);
         if (CompanyManager.get().getByName("BS378 Company") == null) return fail(when + ": the company is gone");
         return pass(when + ": account, balance and company are there");
+    }
+
+    private TestResult damagedEntry(String folder, String list, java.util.function.Consumer<CompoundTag> edit) {
+        return inScratchWorld(root -> {
+            editEntry(root, folder, list, edit);
+            return refusedUnchanged(root, folder);
+        });
+    }
+
+    /** Changes the first entry of a saved list; the file stays a valid save file. */
+    private static void editEntry(Path root, String folder, String list, java.util.function.Consumer<CompoundTag> edit) throws java.io.IOException {
+        Path file = data(root).resolve(folder).resolve(list).resolve("chunk_0.nbt");
+        CompoundTag tag = NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap());
+        edit.accept(NbtCompat.getCompound(NbtCompat.getList(tag, "data", 10), 0));
+        NbtIo.writeCompressed(tag, file);
+    }
+
+    private static CompoundTag firstBank(CompoundTag account) {
+        return NbtCompat.getCompound(NbtCompat.getList(account, "banks", 10), 0);
     }
 
     private static void editItemIDs(Path root, java.util.function.Consumer<CompoundTag> edit) throws java.io.IOException {

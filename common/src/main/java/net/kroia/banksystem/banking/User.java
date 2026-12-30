@@ -103,7 +103,7 @@ public class User implements ServerSaveable {
 
     @Override
     public boolean load(CompoundTag tag) {
-        if(!tag.contains("userUUID") || !tag.contains("userName")) {
+        if(!NbtCompat.hasUUID(tag, "userUUID") || !tag.contains("userName")) {
             return false; // Invalid data
         }
         this.userUUID = NbtCompat.getUUID(tag, "userUUID");

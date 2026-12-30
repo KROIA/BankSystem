@@ -1363,9 +1363,30 @@ public class ServerBankAccount implements ServerSaveable, IServerBankAccount {
         return true;
     }
 
+    /**
+     * BS-383: a damaged part of the account makes the whole load fail, and that refuses the start: skipping it would
+     * delete it at the next save. Only entries of an item that no longer exists (removed mod) are dropped.
+     */
+    private boolean damaged(String part) {
+        BACKEND_INSTANCES.LOGGER.error("[ServerBankAccount] Account #" + accountNumber + " '" + accountName + "': " + part + " is damaged.");
+        return false;
+    }
+    /** @return the entries of a saved list, null when it is damaged; empty when it is absent */
+    private static @Nullable ListTag savedList(CompoundTag tag, String key) {
+        if (!tag.contains(key)) return new ListTag();
+        ListTag list = NbtCompat.getList(tag, key, Tag.TAG_COMPOUND);
+        return tag.get(key) instanceof ListTag saved && saved.size() == list.size() ? list : null;
+    }
+    /** @return true when the saved item is a number or name of an item that no longer exists */
+    private static boolean itemGone(CompoundTag entry, String key) {
+        if (NbtCompat.contains(entry, key, Tag.TAG_STRING)) return true; // name, before ItemIDs.nbt existed
+        CompoundTag item = NbtCompat.getCompound(entry, key);
+        return ItemID.isNumberTag(item) && !ItemIDManager.resolveAlias(ItemID.createFromTag(item)).isValid();
+    }
+
     @Override
     public boolean load(CompoundTag tag) {
-        if (    !tag.contains("accountNumber") ||
+        if (    !(tag.get("accountNumber") instanceof net.minecraft.nbt.NumericTag) ||
                 !tag.contains("users") ||
                 !tag.contains("banks")) {
             return false; // Invalid data
@@ -1379,6 +1400,7 @@ public class ServerBankAccount implements ServerSaveable, IServerBankAccount {
         }
 
         if(tag.contains("personalBankOwnerDataUUID")) {
+            if (!NbtCompat.hasUUID(tag, "personalBankOwnerDataUUID")) return damaged("the owner");
             UUID personalBankOwnerDataUUID = NbtCompat.getUUID(tag, "personalBankOwnerDataUUID");
             this.personalBankOwner = bankManager.getUserByUUID(personalBankOwnerDataUUID);
         } else {
@@ -1391,27 +1413,34 @@ public class ServerBankAccount implements ServerSaveable, IServerBankAccount {
         this.standingOrders.clear();
         long maxId = 0;
         if (tag.contains("queuedPayments")) {
-            ListTag list = NbtCompat.getList(tag, "queuedPayments", Tag.TAG_COMPOUND);
+            ListTag list = savedList(tag, "queuedPayments");
+            if (list == null) return damaged("the payment queue");
             for (int i = 0; i < list.size(); i++) {
                 QueuedPayment p = QueuedPayment.load(NbtCompat.getCompound(list, i));
                 if (p != null) { queuedPayments.add(p); maxId = Math.max(maxId, p.id()); }
+                else if (!itemGone(NbtCompat.getCompound(list, i), "item")) return damaged("waiting payment " + i);
             }
         }
         if (tag.contains("standingOrders")) {
-            ListTag list = NbtCompat.getList(tag, "standingOrders", Tag.TAG_COMPOUND);
+            ListTag list = savedList(tag, "standingOrders");
+            if (list == null) return damaged("the list of standing orders");
             for (int i = 0; i < list.size(); i++) {
                 StandingOrder o = StandingOrder.load(NbtCompat.getCompound(list, i));
                 if (o != null) { standingOrders.add(o); maxId = Math.max(maxId, o.id()); }
+                else if (!itemGone(NbtCompat.getCompound(list, i), "item")) return damaged("standing order " + i);
             }
         }
         this.nextPaymentId = Math.max(Math.max(1, maxId + 1), tag.contains("nextPaymentId") ? NbtCompat.getLong(tag, "nextPaymentId") : 1);
         this.cards.clear();
         int maxCardId = 0;
         if (tag.contains("cards")) { // BS-330
-            ListTag list = NbtCompat.getList(tag, "cards", Tag.TAG_COMPOUND);
+            ListTag list = savedList(tag, "cards");
+            if (list == null) return damaged("the card list");
             for (int i = 0; i < list.size(); i++) {
                 CardSpec c = CardSpec.load(NbtCompat.getCompound(list, i));
-                if (c != null) { cards.add(c); maxCardId = Math.max(maxCardId, c.cardId()); }
+                if (c == null) return damaged("card " + i);
+                cards.add(c);
+                maxCardId = Math.max(maxCardId, c.cardId());
             }
         }
         this.nextCardId = Math.max(Math.max(1, maxCardId + 1), tag.contains("nextCardId") ? NbtCompat.getInt(tag, "nextCardId") : 1);
@@ -1436,9 +1465,11 @@ public class ServerBankAccount implements ServerSaveable, IServerBankAccount {
 
 
 
-        ListTag usersTag = NbtCompat.getList(tag, "users", Tag.TAG_COMPOUND);
+        ListTag usersTag = savedList(tag, "users");
+        if (usersTag == null) return damaged("the member list");
         for (int i = 0; i < usersTag.size(); i++) {
             CompoundTag userTag = NbtCompat.getCompound(usersTag, i);
+            if (!NbtCompat.hasUUID(userTag, "userUUID")) return damaged("member " + i);
             UUID userUUID = NbtCompat.getUUID(userTag, "userUUID");
             int permissions = NbtCompat.getInt(userTag, "permissions");
             User user = bankManager.getUserByUUID(userUUID);
@@ -1447,10 +1478,13 @@ public class ServerBankAccount implements ServerSaveable, IServerBankAccount {
             }
         }
 
-        ListTag banksTag = NbtCompat.getList(tag, "banks", Tag.TAG_COMPOUND);
+        ListTag banksTag = savedList(tag, "banks");
+        if (banksTag == null) return damaged("the list of balances");
         for (int i = 0; i < banksTag.size(); i++) {
             CompoundTag bankTag = NbtCompat.getCompound(banksTag, i);
             ServerBank bank = ServerBank.createFromTag(bankTag);
+            if (!ServerBank.isIntact(bankTag) || (bank == null && !itemGone(bankTag, "itemID")))
+                return damaged("balance " + i);
             if (bank != null) {
                 // Task #33: attach for bindings lookup — must happen for both branches
                 // below because absorb() drops the bank from the account, but the
