@@ -768,6 +768,7 @@
   "gui.banksystem.company_management_screen.company_currency": "Company currency",
   "gui.banksystem.company_management_screen.company_currency_tooltip": "The default currency used for the company balance display.\nClick to change.",
   "message.banksystem.delete_frozen_account": "Bank account {account_number} is frozen: only an admin can delete it.",
+  "message.banksystem.delete_stockmarket_unread": "Bank account {account_number} cannot be deleted now: StockMarket could not read its saved data, so the account may still have open orders or investments. An admin has to restore that data and restart the server first.",
   "message.banksystem.account_icon_unknown": "That item has no bank item number yet, so it cannot be the account icon.",
   "message.banksystem.account_frozen": "Bank account {account_number} is frozen by an admin. Deposits, withdrawals and transfers are blocked.",
   "message.banksystem.payment_result_queued": "Your payment of {amount} {item_name} to {receiver} is waiting for the receiver to accept it. The amount is reserved.",
