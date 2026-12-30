@@ -1325,9 +1325,11 @@ public class BankTerminalBlockEntity  extends BlockEntity implements MenuProvide
                                                         runOnMainThread(() -> {
                                                             long escaped = Math.max(0L, addedAmount - inventory.removeItem(itemID, addedAmount));
                                                             long unlock = Math.max(0L, reducedAmount - escaped * ratio);
-                                                            if (escaped > 0)
+                                                            if (escaped > 0) {
                                                                 error("Withdraw rollback: " + escaped + " " + itemID + " already taken out of the terminal by " + playerID
                                                                         + "; " + escaped * ratio + " (raw) left locked for the admin");
+                                                                net.kroia.banksystem.banking.ledger.AdminAudit.parkUndebited(accountNr, itemID, escaped * ratio, journal.transferId(), "terminal withdraw");
+                                                            }
                                                             if (unlock > 0)
                                                                 bank.unlockAmountAsync(unlock);
                                                         });
@@ -1378,9 +1380,11 @@ public class BankTerminalBlockEntity  extends BlockEntity implements MenuProvide
                                             runOnMainThread(() -> {
                                                 long escaped = Math.max(0L, addedAmount - inventory.removeItem(itemID, addedAmount));
                                                 long unlock = Math.max(0L, withdrawAmountFinal - escaped * ratio);
-                                                if (escaped > 0)
+                                                if (escaped > 0) {
                                                     error("Withdraw rollback: " + escaped + " " + itemID + " already taken out of the terminal by " + playerID
                                                             + "; " + escaped * ratio + " (raw) left locked for the admin");
+                                                    net.kroia.banksystem.banking.ledger.AdminAudit.parkUndebited(accountNr, itemID, escaped * ratio, journal.transferId(), "terminal withdraw");
+                                                }
                                                 if (unlock > 0)
                                                     bank.unlockAmountAsync(unlock);
                                             });
