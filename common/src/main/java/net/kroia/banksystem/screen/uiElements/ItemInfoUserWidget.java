@@ -1,7 +1,6 @@
 package net.kroia.banksystem.screen.uiElements;
 
 import net.kroia.banksystem.BankSystemMod;
-import net.kroia.banksystem.banking.bank.ServerBank;
 import net.kroia.banksystem.screen.custom.BankAccountManagementScreen;
 import net.kroia.banksystem.util.BankSystemGuiElement;
 import net.kroia.modutilities.gui.client.GuiScreen;
@@ -34,6 +33,7 @@ public class ItemInfoUserWidget extends BankSystemGuiElement {
     final List<String> userNames = new ArrayList<>();
 
     int accountNumber;
+    private boolean money;
 
     public ItemInfoUserWidget() {
         super();
@@ -94,21 +94,26 @@ public class ItemInfoUserWidget extends BankSystemGuiElement {
     {
         return accountNumber;
     }
+    /** Whether the amounts are money; set before the balances. */
+    public void setMoney(boolean money)
+    {
+        this.money = money;
+    }
     public void setAccountName(String name)
     {
         accountNameLabel.setText(name);
     }
     public void setBalance(long balance)
     {
-        balanceTextLabel.setText(ServerBank.getNormalizedAmountStatic(balance));
+        balanceTextLabel.setText(ItemInfoWidget.amountText(money, balance));
     }
     public void setLockedBalance(long lockedBalance)
     {
-        lockedBalanceTextLabel.setText(ServerBank.getNormalizedAmountStatic(lockedBalance));
+        lockedBalanceTextLabel.setText(ItemInfoWidget.amountText(money, lockedBalance));
     }
     public void setTotalBalance(long totalBalance)
     {
-        totalBalanceTextLabel.setText(ServerBank.getNormalizedAmountStatic(totalBalance));
+        totalBalanceTextLabel.setText(ItemInfoWidget.amountText(money, totalBalance));
     }
     public void setUserNames(List<String> names)
     {

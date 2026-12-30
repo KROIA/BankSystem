@@ -133,11 +133,12 @@ public class DropItemsInPlayerInventoryRequest extends BankSystemGenericRequest<
                     // gated components, so a same-ID stack in the player inventory can be
                     // component-distinct (e.g. spoiled) and merging onto it would silently
                     // rewrite the withdrawn items' state.
-                    // Inventory.add mutates the passed stack's count to the leftover amount.
+                    // What arrived is counted: in creative mode add() empties the stack even when nothing fitted.
                     ItemStack insertStack = stack.copy();
                     insertStack.setCount(nextStackSize);
+                    int before = player.getInventory().countItem(stack.getItem());
                     player.getInventory().add(insertStack);
-                    remaining = insertStack.getCount();
+                    remaining = nextStackSize - (player.getInventory().countItem(stack.getItem()) - before);
                     amount -= (nextStackSize-remaining);
                 }while(remaining != nextStackSize && amount > 0);
 

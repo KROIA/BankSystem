@@ -90,17 +90,33 @@ public final class StartupRefusalClient {
                 back.run();
         };
         Component backLabel = Component.translatable("gui.banksystem.load_refused.back");
-        if (refusal.missingItems().isEmpty())
-            return new ConfirmScreen(callback, title, message, Component.translatable(button), backLabel);
-        return new ConfirmScreen(callback, title, message, Component.translatable(button), backLabel) {
+        Component yesLabel = Component.translatable(button);
+        return new ConfirmScreen(callback, title, message, yesLabel, backLabel) {
             @Override
             //protected void addButtons(int y) { // mc<=1.21.5
-                //y = Math.min(y, height - 48); // second row below the yes/no buttons // mc<=1.21.5
+                //if (!refusal.missingItems().isEmpty()) y = Math.min(y, height - 48); // second row below yes/no // mc<=1.21.5
                 //super.addButtons(y); // mc<=1.21.5
-                //addRenderableWidget(showItems().bounds(width / 2 - 155, y + 24, 310, 20).build()); // mc<=1.21.5
+                //int w = buttonWidth(); // mc<=1.21.5
+                //int x = width / 2 - w - 5; // mc<=1.21.5
+                //for (var child : children()) // yes, then no // mc<=1.21.5
+                    //if (child instanceof net.minecraft.client.gui.components.Button widget) { // mc<=1.21.5
+                        //widget.setWidth(w); // mc<=1.21.5
+                        //widget.setX(x); // mc<=1.21.5
+                        //x += w + 10; // mc<=1.21.5
+                    //} // mc<=1.21.5
+                //if (!refusal.missingItems().isEmpty()) // mc<=1.21.5
+                    //addRenderableWidget(showItems().bounds(width / 2 - w - 5, y + 24, 2 * w + 10, 20).build()); // mc<=1.21.5
             protected void addButtons(net.minecraft.client.gui.layouts.LinearLayout buttonRow) { // mc>=1.21.6
                 super.addButtons(buttonRow); // mc>=1.21.6
-                layout.addChild(showItems().width(310).build()); // second row, laid out by init() // mc>=1.21.6
+                int w = buttonWidth(); // mc>=1.21.6
+                buttonRow.visitWidgets(b -> b.setWidth(w)); // mc>=1.21.6
+                if (!refusal.missingItems().isEmpty()) // mc>=1.21.6
+                    layout.addChild(showItems().width(2 * w + 8).build()); // second row, laid out by init() // mc>=1.21.6
+            }
+
+            /** Vanilla's 150 cuts long translations; as wide as the longer label needs and the window allows. */
+            private int buttonWidth() {
+                return Math.min(width / 2 - 10, Math.max(150, Math.max(font.width(yesLabel), font.width(backLabel)) + 12));
             }
 
             private net.minecraft.client.gui.components.Button.Builder showItems() {

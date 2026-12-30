@@ -5,9 +5,13 @@ import net.kroia.banksystem.networking.general.PaymentRequest;
 import net.kroia.banksystem.screen.uiElements.CardSettingsElement;
 import net.kroia.banksystem.util.BankSystemGuiScreen;
 import net.kroia.modutilities.gui.Gui;
+import net.kroia.modutilities.gui.GuiColors;
+import net.kroia.modutilities.gui.client.ClientCompat;
 import net.kroia.modutilities.gui.elements.Button;
 import net.kroia.modutilities.gui.elements.CloseButton;
 import net.kroia.modutilities.gui.elements.Label;
+import net.kroia.modutilities.gui.elements.QuestionWindow;
+import net.kroia.modutilities.gui.screens.QuestionScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -26,8 +30,6 @@ import java.util.function.Consumer;
 public class CardSettingsScreen extends BankSystemGuiScreen {
     private static final String PREFIX = "gui." + BankSystemMod.MOD_ID + ".card_stamper.";
     private static final Component TITLE = Component.translatable(PREFIX + "form_title");
-    private static final int OK_COLOR = 0xFF55FF55;
-    private static final int ERROR_COLOR = 0xFFFF6655;
 
     private final Screen parent;
     private final Consumer<PaymentRequest.CardEdit> onApply;
@@ -35,10 +37,10 @@ public class CardSettingsScreen extends BankSystemGuiScreen {
     private final Label titleLabel = new Label(TITLE.getString());
     private final CloseButton closeButton = new CloseButton(this::onClose);
     private final Label statusLabel = new Label("");
-    private final CardSettingsElement settings = new CardSettingsElement(this, m -> status(false, m),
+    private final CardSettingsElement settings = new CardSettingsElement(this, this::showError,
             () -> updateLayout(getGui()));
-    private final Button saveButton = new Button(Component.translatable(PREFIX + "apply").getString(), this::onSave);
-    private final Button doneButton = new Button(Component.translatable(PREFIX + "done").getString(), this::onClose);
+    private final Button saveButton = new Button(QuestionWindow.word("save"), this::onSave);
+    private final Button cancelButton = new Button(QuestionWindow.word("cancel"), this::leave);
 
     /** @param members the account's members (uuid to name) for the user check boxes */
     public CardSettingsScreen(Screen parent, PaymentRequest.CardView card, Map<UUID, String> members,
@@ -51,12 +53,15 @@ public class CardSettingsScreen extends BankSystemGuiScreen {
         closeButton.setPressedColor(0xFFde2b10);
         closeButton.setOutlineColor(0xFFde2510);
         saveButton.setId("card_save");
-        doneButton.setId("card_done");
+        cancelButton.setId("card_done");
+        closeButton.setId("card_close");
+        titleLabel.setText(TITLE.getString() + " - " + (card.name().isEmpty() ? "" : card.name() + " ") + "(#" + card.cardId() + ")");
         for (var e : new net.kroia.modutilities.gui.elements.base.GuiElement[]{titleLabel, closeButton, statusLabel, settings,
-                saveButton, doneButton})
+                saveButton, cancelButton})
             addElement(e);
         settings.setMembers(members, false, getThisPlayerUUID());
         settings.apply(card, card.tint());
+        settings.markClean();
     }
 
     /** BS-350: hands the edit to the management screen (a pending change, sent with its Save changes) and returns. */
@@ -64,18 +69,29 @@ public class CardSettingsScreen extends BankSystemGuiScreen {
         PaymentRequest.CardEdit edit = settings.toEdit();
         if (edit == null) return;
         onApply.accept(edit);
-        onClose();
+        leave();
     }
 
-    private void status(boolean ok, String text) {
+    private void showError(String text) {
         statusLabel.setText(text);
-        statusLabel.setTextColor(ok ? OK_COLOR : ERROR_COLOR);
+        statusLabel.setTextColor(GuiColors.ERROR_TEXT);
+    }
+
+    /** Leaves without asking: Cancel, after Save and "Discard". */
+    private void leave() {
+        if (parent != null && minecraft != null) ClientCompat.setScreen(parent);
+        else super.onClose();
     }
 
     @Override
     public void onClose() {
-        if (parent != null && minecraft != null) net.kroia.modutilities.gui.client.ClientCompat.setScreen(parent);
-        else super.onClose();
+        if (settings.isDirty()) ClientCompat.setScreen(QuestionScreen.unsavedChanges(this, this::leave, this::onSave));
+        else leave();
+    }
+
+    @Override
+    public void tick() {
+        setButtonColor(saveButton, settings.isDirty() ? GuiColors.UNSAVED : 0);
     }
 
     private int bw(Button b) {
@@ -84,7 +100,7 @@ public class CardSettingsScreen extends BankSystemGuiScreen {
 
     @Override
     protected void updateLayout(Gui gui) {
-        int p = 5, sp = 4, rowH = 18;
+        int p = 5, sp = 5, rowH = 20;
         int w = getWidth() - 2 * p;
         closeButton.setBounds(getWidth() - p - 20, p, 20, 20);
         titleLabel.setBounds(p, p, w - 30, 20);
@@ -92,8 +108,9 @@ public class CardSettingsScreen extends BankSystemGuiScreen {
         int statusH = Label.DEFAULT_HEIGHT;
         statusLabel.setBounds(p, getHeight() - p - statusH, w, statusH);
         int bottom = getHeight() - p - statusH - sp;
-        saveButton.setBounds(p + w - bw(doneButton) - sp - bw(saveButton) - 10, bottom - rowH, bw(saveButton) + 10, rowH);
-        doneButton.setBounds(p + w - bw(doneButton), bottom - rowH, bw(doneButton), rowH);
+        int buttonW = Math.max(50, Math.max(bw(saveButton), bw(cancelButton)));
+        saveButton.setBounds(p + w - 2 * buttonW - sp, bottom - rowH, buttonW, rowH);
+        cancelButton.setBounds(p + w - buttonW, bottom - rowH, buttonW, rowH);
         settings.setBounds(p, top, w, Math.max(0, saveButton.getTop() - sp - top));
     }
 }

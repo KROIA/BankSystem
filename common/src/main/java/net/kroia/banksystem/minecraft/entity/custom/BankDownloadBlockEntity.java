@@ -674,6 +674,8 @@ public class BankDownloadBlockEntity extends BaseContainerBlockEntity implements
         applySettings(sender.getUUID(), packet.getAccountNr(), packet.getWithdrawOrders()).thenAccept(applied -> {
             if(applied)
                 SyncBankDownloadDataPacket.sendPacket(sender, this);
+            else
+                net.kroia.modutilities.gui.ScreenNotice.send(sender, net.minecraft.network.chat.Component.translatable("gui.banksystem.bank_download_screen.save_refused"));
         });
     }
 

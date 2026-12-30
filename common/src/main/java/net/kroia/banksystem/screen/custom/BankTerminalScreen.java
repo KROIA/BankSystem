@@ -16,6 +16,8 @@ import net.kroia.banksystem.networking.entity.UpdateBankTerminalBlockEntityPacke
 import net.kroia.banksystem.networking.entity.UpdateBankTerminalCraftingSettingsPacket;
 import net.kroia.banksystem.networking.general.BankAccountChangeStream;
 import net.kroia.banksystem.screen.uiElements.AmountButtonGroup;
+import net.kroia.banksystem.screen.uiElements.BankAccountManagementItem;
+import net.kroia.banksystem.minecraft.item.custom.money.MoneyItem;
 import net.kroia.banksystem.screen.uiElements.BankTerminalCraftingView;
 import net.kroia.banksystem.util.BankCraftingMatcher;
 import net.kroia.banksystem.util.BankSystemGuiContainerScreen;
@@ -24,7 +26,9 @@ import net.kroia.banksystem.util.ItemID;
 import net.kroia.banksystem.util.ItemIDManager;
 import net.kroia.modutilities.gui.Gui;
 import net.kroia.modutilities.gui.GuiTexture;
+import net.kroia.modutilities.gui.ScreenNotice;
 import net.kroia.modutilities.gui.elements.*;
+import net.kroia.modutilities.gui.elements.base.GuiElement;
 import net.kroia.modutilities.gui.geometry.Rectangle;
 import net.kroia.modutilities.gui.layout.LayoutGrid;
 import net.kroia.modutilities.networking.client_server.streaming.StreamSystem;
@@ -38,7 +42,6 @@ import net.minecraft.world.item.crafting.RecipeHolder;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -82,6 +85,8 @@ public class BankTerminalScreen extends BankSystemGuiContainerScreen<BankTermina
 
             balanceLabel = new Label("");
             balanceLabel.setTextFontScale(0.8f);
+            balanceLabel.setEllipsisEnabled(true);
+            balanceLabel.setHoverTooltipSupplier(() -> balanceLabel.getDisplayedText().equals(balanceLabel.getText()) ? null : balanceLabel.getText());
             itemStackHitBox = new Rectangle(1,1,16,16);
 
             this.amountBox = new TextBox(0,0,0);
@@ -98,7 +103,7 @@ public class BankTerminalScreen extends BankSystemGuiContainerScreen<BankTermina
 
             this.rawUnitsPerItem = rawUnitsPerItem > 0 ? rawUnitsPerItem : BankSystemModSettings.ITEM_FRACTION_SCALE_FACTOR;
             wholeBankBalance = rawBalance / this.rawUnitsPerItem;
-            balanceLabel.setText(formatCompactBalance(rawBalance));
+            balanceLabel.setText(formatBalance(rawBalance));
             //addChild(receiveItemsFromMarketButton);
         }
 
@@ -139,7 +144,7 @@ public class BankTerminalScreen extends BankSystemGuiContainerScreen<BankTermina
         public void setBankBalance(long amount, long rawUnitsPerItem) {
             this.rawUnitsPerItem = rawUnitsPerItem > 0 ? rawUnitsPerItem : BankSystemModSettings.ITEM_FRACTION_SCALE_FACTOR;
             wholeBankBalance = amount / this.rawUnitsPerItem;
-            balanceLabel.setText(formatCompactBalance(amount));
+            balanceLabel.setText(formatBalance(amount));
 
             if(targetAmount > wholeBankBalance) {
                 targetAmount = wholeBankBalance;
@@ -148,13 +153,10 @@ public class BankTerminalScreen extends BankSystemGuiContainerScreen<BankTermina
             }
 
         }
-        private String formatCompactBalance(long rawAmount) {
-            long ratio = rawUnitsPerItem > 0 ? rawUnitsPerItem : BankSystemModSettings.ITEM_FRACTION_SCALE_FACTOR;
-            double real = (double) rawAmount / ratio;
-            if (real >= 1_000_000_000) return String.format(Locale.ROOT, "%.3fB", real / 1_000_000_000);
-            if (real >= 1_000_000) return String.format(Locale.ROOT, "%.3fM", real / 1_000_000);
-            if (real >= 10_000) return String.format(Locale.ROOT, "%.3fk", real / 1_000);
-            return ServerBank.getFormattedAmountStatic(rawAmount, (int) ratio);
+        private String formatBalance(long rawAmount) {
+            if (MoneyItem.isMoney(itemID))
+                return BankAccountManagementItem.formatAmount(itemID, rawAmount);
+            return ServerBank.getFormattedAmountStatic(rawAmount, (int) rawUnitsPerItem); // bound slots have their own ratio
         }
 
         public long getTargetAmount()
@@ -202,7 +204,7 @@ public class BankTerminalScreen extends BankSystemGuiContainerScreen<BankTermina
     private static final Component SEND_ITEMS_TO_BANK_BUTTON_TEXT = Component.translatable("gui." + BankSystemMod.MOD_ID + ".bank_terminal_screen.send_items_to_bank_button");
     private static final Component RECEIVE_ITEMS_FROM_BANK_BUTTON_TEXT = Component.translatable("gui." + BankSystemMod.MOD_ID + ".bank_terminal_screen.receive_items_from_bank_button");
     private static final Component INVENTORY_NAME_TEXT = Component.translatable("gui." + BankSystemMod.MOD_ID + ".bank_terminal_screen.inventory_name");
-    private static final Component FILTER_LABEL_TEXT = Component.translatable("gui." + BankSystemMod.MOD_ID + ".filter");
+    private static final Component FILTER_LABEL_TEXT = Component.translatable("gui.modutilities.search");
     private static final Component USE_BANK_ITEMS_TEXT = Component.translatable("gui." + BankSystemMod.MOD_ID + ".bank_terminal_screen.use_bank_items");
     private static final Component AUTO_DEPOSIT_OUTPUT_TEXT = Component.translatable("gui." + BankSystemMod.MOD_ID + ".bank_terminal_screen.deposit_crafted_to_bank");
     private static final Component HISTORY_BUTTON_TEXT = Component.translatable("gui." + BankSystemMod.MOD_ID + ".bank_terminal_screen.history_button");
@@ -237,6 +239,8 @@ public class BankTerminalScreen extends BankSystemGuiContainerScreen<BankTermina
     private final Label searchLabel;
     private final TextBox searchField;
     private final VerticalListView itemListView;
+    /** The line of an item list without rows: "Loading...", then why it is empty; null while there are rows. */
+    private Label listNote = null;
     private final LayoutGrid bankListLayout;
     private final BankTerminalCraftingView inventoryView;
     private final CheckBox useBankItemsCheckBox;
@@ -315,6 +319,7 @@ public class BankTerminalScreen extends BankSystemGuiContainerScreen<BankTermina
         });
 
         removeEmptyBankAccountsButton = new Button(REMOVE_EMPTY_BANKS_BUTTON_TEXT.getString());
+        removeEmptyBankAccountsButton.setId("terminal_remove_empty");
         removeEmptyBankAccountsButton.setOnFallingEdge(() -> {
             if(selectedBankAccountNr > 0) {
                 getBankManager().requestRemoveEmptyBanks(selectedBankAccountNr).whenComplete((removed, ex) -> {
@@ -324,12 +329,15 @@ public class BankTerminalScreen extends BankSystemGuiContainerScreen<BankTermina
             }
         });
         sendItemsToBankButton = new Button(SEND_ITEMS_TO_BANK_BUTTON_TEXT.getString());
+        sendItemsToBankButton.setId("terminal_send");
         sendItemsToBankButton.setOnFallingEdge(this::onTransmitItemsToBank);
 
         receiveItemsFromBankButton = new Button(RECEIVE_ITEMS_FROM_BANK_BUTTON_TEXT.getString());
+        receiveItemsFromBankButton.setId("terminal_receive");
         receiveItemsFromBankButton.setOnFallingEdge(this::onReceiveItemsFromBank);
 
         balanceHistoryButton = new Button(HISTORY_BUTTON_TEXT.getString());
+        balanceHistoryButton.setId("terminal_history");
         balanceHistoryButton.setOnFallingEdge(() -> {
             if (selectedBankAccountNr > 0) {
                 BalanceHistoryScreen historyScreen = new BalanceHistoryScreen(this, selectedBankAccountNr);
@@ -339,6 +347,7 @@ public class BankTerminalScreen extends BankSystemGuiContainerScreen<BankTermina
 
         searchLabel = new Label(FILTER_LABEL_TEXT.getString());
         searchField = new TextBox();
+        searchField.setMaxChars(50);
         searchField.setOnTextChanged(this::onSearchChanged);
 
         itemListView = new VerticalListView(0, 0, 100, 100);
@@ -365,6 +374,8 @@ public class BankTerminalScreen extends BankSystemGuiContainerScreen<BankTermina
         addElement(autoDepositCheckBox);
         addElement(inventoryView);
 
+        updateButtonState(false, false);
+        showListNote("loading");
 
         // Initial account resolution + crafting-preference fetch. Both come from the
         // player's GLOBAL customData (persisted server-side, follows the player across
@@ -445,7 +456,7 @@ public class BankTerminalScreen extends BankSystemGuiContainerScreen<BankTermina
         int inventoryHeight = inventoryView.getHeight();
         int columnX = width - inventoryWidth - padding;
 
-        int historyButtonWidth = 50;
+        int historyButtonWidth = balanceHistoryButton.getTextWidth(balanceHistoryButton.getText()) + 10;
         sendItemsToBankButton.setBounds(columnX, padding, inventoryWidth - historyButtonWidth - spacing, 20);
         balanceHistoryButton.setBounds(sendItemsToBankButton.getRight() + spacing, padding, historyButtonWidth, 20);
 
@@ -649,10 +660,57 @@ public class BankTerminalScreen extends BankSystemGuiContainerScreen<BankTermina
         });
     }
 
-    /** Issue #95: chat line for a request that got no answer (same channel as the screens' other notices). */
+    /** Issue #95: a request got no answer; shown over the open screen (the chat is hidden behind it). */
     private static void notifyNoAnswer() {
-        var player = net.minecraft.client.Minecraft.getInstance().player;
-        if (player != null) net.kroia.modutilities.PlayerCompat.sendMessage(player, NO_ANSWER_TEXT, false);
+        ScreenNotice.show(NO_ANSWER_TEXT);
+    }
+
+    /** Send / Receive need the permission, the two others an account; a greyed button says which is missing. */
+    private void updateButtonState(boolean canWithdraw, boolean canDeposit) {
+        boolean hasAccount = selectedBankAccountNr > 0;
+        setUsable(sendItemsToBankButton, hasAccount && canDeposit, "send_tooltip", hasAccount ? "no_deposit" : "no_account");
+        setUsable(receiveItemsFromBankButton, hasAccount && canWithdraw, "receive_tooltip", hasAccount ? "no_withdraw" : "no_account");
+        setUsable(removeEmptyBankAccountsButton, hasAccount, "remove_empty_tooltip", "no_account");
+        setUsable(balanceHistoryButton, hasAccount, "history_tooltip", "no_account");
+        checkBoxTooltip(useBankItemsCheckBox, hasAccount && canWithdraw, "use_bank_items_tooltip", hasAccount ? "no_withdraw" : "no_account");
+        checkBoxTooltip(autoDepositCheckBox, hasAccount && canDeposit, "auto_deposit_tooltip", hasAccount ? "no_deposit" : "no_account");
+    }
+
+    private static Component terminalText(String key) {
+        return Component.translatable("gui." + BankSystemMod.MOD_ID + ".bank_terminal_screen." + key);
+    }
+
+    private static void setUsable(Button button, boolean usable, String tooltip, String reason) {
+        button.setInteractive(usable);
+        Component text = terminalText(usable ? tooltip : reason);
+        button.setHoverTooltipSupplier(text::getString);
+    }
+
+    private static void checkBoxTooltip(GuiElement box, boolean usable, String tooltip, String reason) {
+        Component text = terminalText(usable ? tooltip : reason);
+        box.setHoverTooltipSupplier(text::getString);
+    }
+
+    /** Sets the line below the rows, or removes it ({@code null}). Keys are those of this screen. */
+    private void showListNote(String key) {
+        if (listNote != null) itemListView.removeChild(listNote);
+        listNote = null;
+        if (key == null) return;
+        listNote = new Label(key.equals("loading")
+                ? Component.translatable("gui." + BankSystemMod.MOD_ID + ".loading").getString() : terminalText(key).getString());
+        listNote.setId("terminal_list_note");
+        listNote.setHeight(15);
+        itemListView.addChild(listNote);
+    }
+
+    /** Removes all rows (and the note, which is one of the list's children). */
+    private void clearList() {
+        itemListView.removeChilds();
+        listNote = null;
+    }
+
+    private void updateListNote() {
+        showListNote(bankElements.isEmpty() ? "no_items" : bankElements.stream().noneMatch(this::matchesFilter) ? "no_match" : null);
     }
 
     /** Falls back to the personal account; shows "could not load" in the list when that fails too (Issue #95). */
@@ -669,10 +727,11 @@ public class BankTerminalScreen extends BankSystemGuiContainerScreen<BankTermina
     }
 
     private void showCouldNotLoad() {
-        itemListView.removeChilds();
-        Label label = new Label(COULD_NOT_LOAD_TEXT.getString());
-        label.setHeight(15);
-        itemListView.addChild(label);
+        bankElements.clear(); // the next good update adds all rows again
+        clearList();
+        listNote = new Label(COULD_NOT_LOAD_TEXT.getString());
+        listNote.setHeight(15);
+        itemListView.addChild(listNote);
     }
 
     private void setSelectedBankAccountNr(int selectedBankAccountNr) {
@@ -729,8 +788,7 @@ public class BankTerminalScreen extends BankSystemGuiContainerScreen<BankTermina
 
         boolean canWithdraw = minimalBankUserData.hasPermission(thisPlayer, BankPermission.WITHDRAW);
         boolean canDeposit = minimalBankUserData.hasPermission(thisPlayer, BankPermission.DEPOSIT);
-        receiveItemsFromBankButton.setEnabled(canWithdraw);
-        sendItemsToBankButton.setEnabled(canDeposit);
+        updateButtonState(canWithdraw, canDeposit);
 
         // Crafting checkboxes mirror the account permissions: WITHDRAW gates
         // "Use Bank Items", DEPOSIT gates "Auto-deposit output". Forcing a checked
@@ -773,6 +831,7 @@ public class BankTerminalScreen extends BankSystemGuiContainerScreen<BankTermina
         int x = 0;
         int y = 0;
 
+        showListNote(null); // rows are added in front of it again below
         boolean needsResize = sortedBankAccounts.size() != bankElements.size();
         HashMap<ItemID,ItemID> availableItems = new HashMap<>();
         for (Pair<ItemID, BankData> pair : sortedBankAccounts)
@@ -807,6 +866,7 @@ public class BankTerminalScreen extends BankSystemGuiContainerScreen<BankTermina
                 itemListView.removeChild(element);
             }
         }
+        updateListNote();
     }
 
     private BankElement getBankElement(ItemID itemID)
@@ -846,11 +906,13 @@ public class BankTerminalScreen extends BankSystemGuiContainerScreen<BankTermina
      */
     private void onSearchChanged(String text) {
         searchQuery = text == null ? "" : text.trim().toLowerCase();
-        itemListView.removeChilds();
+        if (bankElements.isEmpty()) return; // no rows, only a note ("Loading...", "could not load", "no items")
+        clearList();
         for (BankElement element : bankElements) {
             if (matchesFilter(element))
                 itemListView.addChild(element);
         }
+        updateListNote();
     }
 
     /**
@@ -971,7 +1033,8 @@ public class BankTerminalScreen extends BankSystemGuiContainerScreen<BankTermina
             return;
         setSelectedBankAccountNr(accountNumber);
         bankElements.clear();
-        itemListView.removeChilds();
+        clearList();
+        showListNote("loading");
         latestAccountData = null;
         ghostsDirty = true;
         updateBankList();
