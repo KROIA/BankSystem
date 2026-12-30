@@ -419,6 +419,10 @@ public class BankSystemTextMessages {
     {
         return replaceVariable(Component.translatable(prefix+"delete_frozen_account").getString(), Variables.ACCOUNT, String.valueOf(accountNumber));
     }
+    public static String getDeleteStockMarketUnreadMessage(int accountNumber)
+    {
+        return replaceVariable(Component.translatable(prefix+"delete_stockmarket_unread").getString(), Variables.ACCOUNT, String.valueOf(accountNumber));
+    }
     public static String getAccountFreezeSetMessage(int accountNumber)
     {
         return replaceVariable(ACCOUNT_FREEZE_SET.getString(), Variables.ACCOUNT, String.valueOf(accountNumber));

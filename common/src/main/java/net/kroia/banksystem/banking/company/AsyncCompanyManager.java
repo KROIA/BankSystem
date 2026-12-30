@@ -1474,7 +1474,7 @@ public final class AsyncCompanyManager {
         CompanyManager.CreateOutcome outcome =
                 cm.createCompany(in.name, account.getAccountNumber(), in.callerUUID, in.maxSupply);
         if (outcome.result != CompanyManager.CreateResult.OK) {
-            bm.deleteBankAccount(account.getAccountNumber());
+            ((net.kroia.banksystem.banking.bankmanager.ServerBankManager) bm).deleteNewBankAccount(account.getAccountNumber());
             int code = switch (outcome.result) {
                 case NAME_TAKEN -> CODE_NAME_TAKEN;
                 case INVALID_NAME, INVALID_MAX_SUPPLY -> CODE_INVALID_INPUT;
