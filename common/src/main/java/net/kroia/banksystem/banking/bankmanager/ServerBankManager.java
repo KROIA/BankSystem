@@ -617,10 +617,15 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
      * {@link #removeUser}, plus the payout. The future completes once delivery is known and the ledger rows are
      * written: inline on a single server, after the slave chain on a multi-server master. Never fails.
      *
-     * @return null if there is no such user
+     * @return null if there is no such user, or if StockMarket could not read its saved data (BS-382)
      */
     public @Nullable CompletableFuture<PayoutResult> removeUserWithPayout(UUID userUUID) {
         if (userMap.containsKey(userUUID)) {
+            // BS-382: the user's personal account goes with them, and StockMarket can't close its orders and investments now
+            if (!net.kroia.banksystem.integration.stockmarket.StockMarketBridge.isAccountDataReadable()) {
+                error("Cannot remove user " + userUUID + ": StockMarket could not read its saved data. Restore it and restart the server first.");
+                return null;
+            }
             User user = userMap.remove(userUUID);
             markPersistDirty(); // Task #55 (also cascades account removals below)
             // Task #127: the rows are written when delivery is known; the caller's withActor scope is gone by then
@@ -648,7 +653,7 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
                     account.removeUser(userUUID);
                     if (!account.hasAnyUser()) {
                         // Task #127: an account deleteBankAccount refuses (company) stays, with its balance: no payout
-                        String refusal = deleteRefusal(entry.getKey(), account);
+                        String refusal = deleteRefusal(entry.getKey(), account, false);
                         if (refusal != null) {
                             notice("Bank account " + entry.getKey() + " has no users left and is kept: " + refusal);
                             continue;
@@ -676,7 +681,7 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
 
             // Delete empty non-personal accounts
             for (int accountNr : emptyAccounts) {
-                deleteBankAccount(accountNr, false); // balances logged as ACCOUNT_DELETE_PAYOUT / _LOSS below
+                deleteBankAccount(accountNr, false, false); // balances logged as ACCOUNT_DELETE_PAYOUT / _LOSS below
                 info("Removed empty bank account with number: " + accountNr);
             }
 
@@ -1692,17 +1697,26 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
     @Override
     public boolean deleteBankAccount(int accountNumber)
     {
-        return deleteBankAccount(accountNumber, true);
+        return deleteBankAccount(accountNumber, true, false);
     }
 
-    /** @return why {@link #deleteBankAccount} refuses the account (personal, or bound to a company), or null if it may be deleted. */
-    private static @Nullable String deleteRefusal(int accountNumber, ServerBankAccount account) {
+    /** BS-382: takes back an account created a moment ago (its company was refused). Nothing can hold orders on it yet. */
+    public boolean deleteNewBankAccount(int accountNumber)
+    {
+        return deleteBankAccount(accountNumber, true, true);
+    }
+
+    /** @return why {@link #deleteBankAccount} refuses the account (personal, bound to a company, StockMarket data unread), or null if it may be deleted. */
+    private static @Nullable String deleteRefusal(int accountNumber, ServerBankAccount account, boolean isNew) {
         if (account.getPersonalBankOwner() != null)
             return "Cannot delete personal bank account with number: " + accountNumber + ".";
         net.kroia.banksystem.banking.company.CompanyManager cm =
                 net.kroia.banksystem.banking.company.CompanyManager.get();
         if (cm != null && cm.getByBankAccount(accountNumber) != null)
             return "Cannot delete bank account " + accountNumber + ": it still belongs to a company.";
+        if (!isNew && !net.kroia.banksystem.integration.stockmarket.StockMarketBridge.isAccountDataReadable())
+            return "Cannot delete bank account " + accountNumber + ": StockMarket could not read its saved data, the account may have"
+                    + " open orders or investments. Restore it and restart the server first.";
         return null;
     }
 
@@ -1710,12 +1724,13 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
      * @param logClosure Task #109: write a BANK_CLOSED ledger row per non-empty bank (actor from
      *                   {@code TransactionLedger.currentActor()}); false when the caller already
      *                   logged the balances (user deletion payout)
+     * @param isNew      see {@link #deleteNewBankAccount}
      */
-    private boolean deleteBankAccount(int accountNumber, boolean logClosure)
+    private boolean deleteBankAccount(int accountNumber, boolean logClosure, boolean isNew)
     {
         if(bankAccounts.containsKey(accountNumber)) {
             ServerBankAccount account = bankAccounts.get(accountNumber);
-            String refusal = deleteRefusal(accountNumber, account);
+            String refusal = deleteRefusal(accountNumber, account, isNew);
             if (refusal != null) {
                 error(refusal);
                 return false;
