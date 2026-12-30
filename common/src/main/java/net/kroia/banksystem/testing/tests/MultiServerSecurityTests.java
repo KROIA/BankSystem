@@ -13,6 +13,7 @@ import net.kroia.banksystem.minecraft.block.BankSystemBlocks;
 import net.kroia.banksystem.minecraft.command.AsyncBankSystemCommandHandler;
 import net.kroia.banksystem.minecraft.entity.custom.BankDownloadBlockEntity;
 import net.kroia.banksystem.minecraft.item.custom.money.MoneyItem;
+import net.kroia.banksystem.banking.bankmanager.ServerBankManager;
 import net.kroia.banksystem.networking.currency.ListBindableAccountsRequest;
 import net.kroia.banksystem.networking.entity.WithdrawMoneyPacket;
 import net.kroia.banksystem.networking.general.GetUserCustomDataRequest;
@@ -87,12 +88,19 @@ public class MultiServerSecurityTests extends TestSuite {
         addTest("command_rejects_untrusted_slave_forged_admin", this::testCommandRejectsUntrustedSlaveForgedAdmin);
         addTest("withdrawMoneyPacket_rejects_untrusted_slave", this::testWithdrawMoneyRejectsUntrustedSlave);
         addTest("withdrawMoneyPacket_messages_reach_slave_player", this::testWithdrawMoneyMessagesReachSlave); // BS-273
+        addTest("private_lines_go_to_the_players_slave_only", this::testPrivateLineTargets); // BS-381
+        addTest("refused_user_change_reaches_slave_player", this::testRefusedUserChangeReachesSlave);
+        addTest("untrusted_slave_cannot_claim_present_player", this::testUntrustedClaim); // BS-385
         addTest("getUserCustomData_empty_for_untrusted_slave", this::testUserCustomDataEmptyForUntrustedSlave);
         addTest("listBindableAccounts_empty_for_untrusted_slave", this::testListBindableEmptyForUntrustedSlave);
 
         // Task #141 — bank download block: settings gate and owner recheck
         addTest("downloadBlock_rejects_settings_without_withdraw", this::testDownloadBlockRejectsSettingsWithoutWithdraw);
         addTest("downloadBlock_rechecks_owner_withdraw", this::testDownloadBlockRechecksOwnerWithdraw);
+
+        // BS-392
+        addTest("listAccountItemBalances_no_admin_shortcut_for_untrusted_slave", this::testItemBalancesUntrustedAdmin);
+        addTest("deleteBankAccount_frozen_only_by_admin", this::testDeleteFrozenNeedsAdmin);
     }
 
     @Override
@@ -754,6 +762,26 @@ public class MultiServerSecurityTests extends TestSuite {
         }
     }
 
+    /** A refused user-set change tells a player on a slave why nothing changed. */
+    private TestResult testRefusedUserChangeReachesSlave() {
+        if (manager == null || testAccountNr == ServerBankAccount.INVALID_ACCOUNT_NUMBER) return fail("Test account not set up");
+        String slaveID = "refusal_trusted_slave";
+        boolean wasTrusted = manager.isSlaveServerTrusted(slaveID);
+        manager.trustSlaveServer(slaveID);
+        List<String> seen = new java.util.concurrent.CopyOnWriteArrayList<>();
+        ClientConsoleMessagePacket.sendSink_forTesting = (line, trustedOnly) -> seen.add(line);
+        try {
+            new UpdateBankAccountRequest().handleOnMasterServer(new UpdateBankAccountRequest.InputData(
+                    testAccountNr, "", null, null, new HashMap<>()), slaveID, TEST_OWNER).join();
+            String expected = net.minecraft.network.chat.Component.translatable(
+                    "gui.banksystem.bank_account_management_screen.must_keep_manager").getString();
+            return assertTrue("refusal not sent to the slave player: " + seen, seen.contains(expected));
+        } finally {
+            ClientConsoleMessagePacket.sendSink_forTesting = null;
+            if (!wasTrusted) manager.untrustSlaveServer(slaveID);
+        }
+    }
+
     /** A player's custom data goes to that player directly, never through an untrusted slave. */
     private TestResult testUserCustomDataEmptyForUntrustedSlave() {
         if (manager == null) return fail("Test manager not set up");
@@ -786,6 +814,191 @@ public class MultiServerSecurityTests extends TestSuite {
             return pass("untrusted slave gets no external accounts, direct listing served");
         } finally {
             StubCurrencyProvider.teardown();
+        }
+    }
+
+    /** BS-385: an untrusted slave's join report counts only when no trusted slave has the player; a real switch works in either report order. */
+    private TestResult testUntrustedClaim() {
+        UUID player = UUID.fromString("00000000-0000-0000-0000-000000038501");
+        String home = "bs385-trusted", other = "bs385-untrusted", name = "BS385Player";
+        ServerBankManager master = (ServerBankManager) manager;
+        try {
+            master.trustSlaveServer(home);
+            master.onPlayerJoin(player, name, home);
+            master.onPlayerJoin(player, name, other);
+            TestResult r = assertNull("claim for a player on a trusted slave", master.getUntrustedServer(player, s -> true));
+            if (!r.passed()) return r;
+            master.onPlayerLeave(player, home); // late leave report of a real switch
+            r = assertEquals("switch, leave after join", other, master.getUntrustedServer(player, s -> true));
+            if (!r.passed()) return r;
+            master.onPlayerJoin(player, name, home);
+            master.onPlayerLeave(player, home);
+            master.onPlayerJoin(player, name, other);
+            r = assertEquals("switch, leave before join", other, master.getUntrustedServer(player, s -> true));
+            if (!r.passed()) return r;
+            master.onPlayerJoin(player, name, home);
+            r = assertNull("back on the trusted slave", master.getUntrustedServer(player, s -> true));
+            if (!r.passed()) return r;
+            master.onPlayerJoin(player, name, other);
+            r = assertEquals("the trusted slave is not connected (its join came after the disconnect)", other, master.getUntrustedServer(player, s -> false));
+            if (!r.passed()) return r;
+            master.onPlayerLeave(player, "bs385-third"); // a slave the player is not on
+            r = assertNull("a leave report of another slave does not count", master.getUntrustedServer(player, s -> true));
+            if (!r.passed()) return r;
+            r = assertEquals("joined server while the player is there", home, master.getJoinedServer(player));
+            if (!r.passed()) return r;
+            master.onSlaveDisconnected(home); // e.g. it crashed and the player moved on
+            r = assertEquals("trusted slave gone", other, master.getUntrustedServer(player, s -> true));
+            if (!r.passed()) return r;
+            r = assertNull("no joined server after that: once untrusted, it gets no more lines", master.getJoinedServer(player));
+            if (!r.passed()) return r;
+            master.onPlayerJoin(player, name, home); // reported late: noted after the disconnect
+            net.kroia.banksystem.BankSystemModBackend.onMasterServerSlaveConnected(home);
+            r = assertNull("the trusted slave is back and has not reported the player again", master.getJoinedServer(player));
+            if (!r.passed()) return r;
+            master.onPlayerJoin(player, name, other);
+            master.onPlayerLeave(player, other);
+            return assertNull("left the untrusted slave", master.getUntrustedServer(player, s -> true));
+        } finally {
+            master.untrustSlaveServer(home);
+            master.removeUser(player);
+        }
+    }
+
+    /** BS-381: which slaves get a chat line for one player. The delivery itself: AdminAuditTests.slave_private_lines. */
+    private TestResult testPrivateLineTargets() {
+        List<String> connected = List.of("trusted1", "trusted2", "untrusted1", "untrusted2");
+        java.util.function.Predicate<String> trusted = s -> s.startsWith("trusted");
+        TestResult r = assertEquals("player on a trusted slave: all trusted ones, the noted location can be old", List.of("trusted1", "trusted2"),
+                ClientConsoleMessagePacket.targetSlaves("trusted2", null, connected, trusted, false));
+        if (!r.passed()) return r;
+        r = assertEquals("player on an untrusted slave", List.of("trusted1", "trusted2", "untrusted1"),
+                ClientConsoleMessagePacket.targetSlaves(null, "untrusted1", connected, trusted, false));
+        if (!r.passed()) return r;
+        r = assertEquals("an untrusted slave claims a player of a trusted one", List.of("trusted1", "trusted2", "untrusted1"),
+                ClientConsoleMessagePacket.targetSlaves("trusted2", "untrusted1", connected, trusted, false));
+        if (!r.passed()) return r;
+        r = assertEquals("player's slave is no longer trusted", List.of("trusted1", "trusted2", "untrusted2"),
+                ClientConsoleMessagePacket.targetSlaves("untrusted2", null, connected, trusted, false));
+        if (!r.passed()) return r;
+        r = assertEquals("admin line, admin on an untrusted slave", List.of("trusted1", "trusted2"),
+                ClientConsoleMessagePacket.targetSlaves(null, "untrusted1", connected, trusted, true));
+        if (!r.passed()) return r;
+        for (String unknown : java.util.Arrays.asList(null, "", "disconnected")) {
+            r = assertEquals("server " + unknown, List.of("trusted1", "trusted2"),
+                    ClientConsoleMessagePacket.targetSlaves(unknown, null, connected, trusted, false));
+            if (!r.passed()) return r;
+        }
+        UUID player = UUID.fromString("00000000-0000-0000-0000-000000038101");
+        ServerBankManager master = (ServerBankManager) manager;
+        UUID moved = UUID.fromString("00000000-0000-0000-0000-000000038102");
+        String late = "bs381-late-slave", now = "bs381-other-slave";
+        try {
+            master.trustSlaveServer(late);
+            master.trustSlaveServer(now);
+            master.onPastPlayerJoin(moved, "BS381Player", late); // joined while the master was away, left again
+            r = assertTrue("a join reported late creates the user", master.userExists(moved));
+            if (!r.passed()) return r;
+            master.removeUser(moved); // e.g. deleted by an admin: a late report creates the account again
+            master.onPlayerJoin(moved, "BS381Player", "untrusted1");
+            master.onPastPlayerJoin(moved, "BS381Player", late);
+            r = assertEquals("a join reported late keeps the untrusted slave the player is on", "untrusted1", master.getUntrustedServer(moved));
+            if (!r.passed()) return r;
+            master.onPlayerJoin(moved, "BS381Player", now);
+            master.onPastPlayerJoin(moved, "BS381Old", late);
+            r = assertTrue("a join reported late doesn't move or rename the player", now.equals(master.getLastServer(moved))
+                    && master.getUserByUUID(moved).getName().equals("BS381Player"));
+            if (!r.passed()) return r;
+            if (master.isSlaveServerTrusted("untrusted1")) return fail("test slave id is trusted");
+            master.onPlayerJoin(moved, "BS381Player", "untrusted1"); // a false claim: the player is on "now"
+            master.removeUser(moved);
+            master.onPastPlayerJoin(moved, "BS381Player", late);
+            r = assertTrue("a late report after a deleted user creates user and account only", master.userExists(moved)
+                    && master.getPersonalBankAccount(moved) != null && now.equals(master.getJoinedServer(moved))
+                    && master.getUntrustedServer(moved, s -> true) == null);
+            if (!r.passed()) return r;
+            master.onPlayerJoin(player, "BS381Player", "untrusted1");
+            r = assertTrue("an untrusted slave's join is noted only: no user, no trusted location", "untrusted1".equals(master.getUntrustedServer(player))
+                    && master.getLastServer(player) == null && !master.userExists(player));
+            if (!r.passed()) return r;
+            master.onPlayerJoin(player, "BS381Player");
+            r = assertTrue("a join on the master replaces it", "".equals(master.getLastServer(player)) && master.getUntrustedServer(player) == null);
+            if (!r.passed()) return r;
+            master.onPlayerJoin(player, "BS381Other", "untrusted1");
+            return assertTrue("an untrusted slave can't rename a player or take the location", "".equals(master.getLastServer(player))
+                    && master.getUserByUUID(player).getName().equals("BS381Player"));
+        } finally {
+            master.untrustSlaveServer(late);
+            master.untrustSlaveServer(now);
+            master.removeUser(moved);
+            master.removeUser(player);
+        }
+    }
+
+    /** BS-392: an untrusted slave names a real admin to read the balances of a company that admin has nothing to do with. */
+    private TestResult testItemBalancesUntrustedAdmin() {
+        var cm = net.kroia.banksystem.banking.company.CompanyManager.get();
+        if (manager == null || cm == null) return fail("Test manager not set up");
+        String untrustedSlaveID = "untrusted_slave_test";
+        if (manager.isSlaveServerTrusted(untrustedSlaveID)) manager.untrustSlaveServer(untrustedSlaveID);
+        if (!manager.userExists(TEST_ADMIN)) manager.addUser(new User(TEST_ADMIN, TEST_ADMIN_NAME));
+        var company = cm.createCompany("Bs392Balances" + testAccountNr, testAccountNr, TEST_OWNER, 100L).company;
+        if (company == null) return fail("test company not created");
+        boolean admin = manager.isBanksystemAdmin(TEST_ADMIN);
+        try {
+            manager.setBanksystemAdminMode(TEST_ADMIN, true);
+            var input = net.kroia.banksystem.banking.company.AsyncCompanyManager.InputData.of(
+                    net.kroia.banksystem.banking.company.AsyncCompanyManager.FunctionType.LIST_ACCOUNT_ITEM_BALANCES,
+                    new net.kroia.banksystem.banking.company.AsyncCompanyManager.ListItemBalancesInput(company.getCompanyId(), TEST_ADMIN));
+            var request = new net.kroia.banksystem.banking.company.AsyncCompanyManager.Request();
+            net.kroia.banksystem.banking.company.AsyncCompanyManager.ListItemBalancesOutput trusted =
+                    request.handleOnMasterServer(input, "", TEST_ADMIN).join().decodeResult();
+            TestResult r = assertEquals("admin on the master", net.kroia.banksystem.banking.company.AsyncCompanyManager.CODE_OK, trusted.resultCode());
+            if (!r.passed()) return r;
+            net.kroia.banksystem.banking.company.AsyncCompanyManager.ListItemBalancesOutput forged =
+                    request.handleOnMasterServer(input, untrustedSlaveID, TEST_ADMIN).join().decodeResult();
+            return assertEquals("admin named by an untrusted slave",
+                    net.kroia.banksystem.banking.company.AsyncCompanyManager.CODE_NO_PERMISSION, forged.resultCode());
+        } finally {
+            manager.setBanksystemAdminMode(TEST_ADMIN, admin);
+            cm.deleteCompany(company.getCompanyId());
+        }
+    }
+
+    /** BS-392: a member with MANAGE cannot delete a frozen account and is told why; an admin can. */
+    private TestResult testDeleteFrozenNeedsAdmin() {
+        if (manager == null) return fail("Test manager not set up");
+        if (!manager.userExists(TEST_ADMIN)) manager.addUser(new User(TEST_ADMIN, TEST_ADMIN_NAME));
+        IServerBankAccount account = manager.createBankAccount("Bs392Frozen");
+        if (account == null) return fail("account not created");
+        int nr = account.getAccountNumber();
+        account.addUser(manager.getUserByUUID(TEST_OWNER), BankPermission.getAllPermissions());
+        boolean admin = manager.isBanksystemAdmin(TEST_ADMIN);
+        java.util.List<String> told = new java.util.ArrayList<>();
+        var sink = net.kroia.banksystem.networking.multi_server.ClientConsoleMessagePacket.sendSink_forTesting;
+        net.kroia.banksystem.networking.multi_server.ClientConsoleMessagePacket.sendSink_forTesting = (m, t) -> {
+            if (m.equals(net.kroia.banksystem.util.BankSystemTextMessages.getDeleteFrozenAccountMessage(nr))) told.add(m); // not the admins' alerts
+        };
+        try {
+            manager.setBanksystemAdminMode(TEST_ADMIN, true);
+            manager.setAccountFrozen(nr, true, net.kroia.banksystem.api.ledger.LedgerActor.system());
+            var input = net.kroia.banksystem.banking.bankmanager.AsyncBankManager.InputData.of(
+                    net.kroia.banksystem.banking.bankmanager.AsyncBankManager.FunctionType.DeleteBankAccountAsync, nr);
+            var request = net.kroia.banksystem.banking.bankmanager.AsyncBankManager.Request.instance;
+            request.handleOnMasterServer(input, "", TEST_OWNER).join();
+            TestResult r = assertTrue("frozen account deleted by a member", manager.getBankAccount(nr) != null);
+            if (!r.passed()) return r;
+            r = assertEquals("the member is told why", 1, told.size());
+            if (!r.passed()) return r;
+            request.handleOnMasterServer(input, "", TEST_ADMIN).join();
+            return assertTrue("the admin deletes it", manager.getBankAccount(nr) == null);
+        } finally {
+            net.kroia.banksystem.networking.multi_server.ClientConsoleMessagePacket.sendSink_forTesting = sink;
+            manager.setBanksystemAdminMode(TEST_ADMIN, admin);
+            if (manager.getBankAccount(nr) != null) {
+                manager.setAccountFrozen(nr, false, net.kroia.banksystem.api.ledger.LedgerActor.system());
+                manager.deleteBankAccount(nr);
+            }
         }
     }
 }

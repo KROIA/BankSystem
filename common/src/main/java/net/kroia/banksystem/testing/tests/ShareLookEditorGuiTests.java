@@ -39,6 +39,7 @@ public class ShareLookEditorGuiTests extends TestSuite {
     @Override
     public void registerTests() {
         addTest("opens_layered_editor_with_name_tab", this::opens);
+        addTest("name_tab_has_its_own_ok", this::okOnNameTab);
         addTest("admin_symbol_syncs_is_selectable_and_disappears", this::symbolSync);
     }
 
@@ -106,6 +107,19 @@ public class ShareLookEditorGuiTests extends TestSuite {
         int left = (el.getWidth() - cols * 21 + 1) / 2;
         Gui.click(grid.x() + (left + index % cols * 21 + 10) * scale, grid.y() + (2 + (index / cols - scroll) * 21 + 10) * scale, 0);
         Gui.waitTicks(2);
+    }
+
+    /** OK works on the name tab, without going back to the icon tab. The company does not exist, so nothing is changed. */
+    private TestResult okOnNameTab() {
+        openEditor();
+        String tab = Component.translatable("gui.banksystem.share_visual_editor.tab_texts").getString();
+        String ok = Component.translatable("gui.modutilities.ok").getString();
+        Gui.click(Gui.find(tab));
+        Gui.waitTicks(2);
+        if (Gui.findAll(n -> n.visible() && ok.equals(n.text())).isEmpty()) return fail("no OK on the name tab");
+        Gui.click(Gui.find(ok));
+        Gui.waitTicks(5);
+        return assertTrue("OK closed the editor", Gui.screen() == null);
     }
 
     private TestResult opens() {

@@ -2,7 +2,9 @@ package net.kroia.banksystem.screen.custom.atm;
 
 import net.kroia.banksystem.minecraft.item.BankSystemItems;
 import net.kroia.banksystem.util.BankSystemGuiElement;
-import net.kroia.banksystem.util.BankSystemTextMessages;
+import net.kroia.banksystem.util.MoneyFormat;
+import net.kroia.modutilities.gui.GuiColors;
+import net.minecraft.network.chat.Component;
 import net.kroia.modutilities.gui.elements.ItemView;
 import net.kroia.modutilities.gui.elements.Label;
 import net.kroia.modutilities.gui.layout.LayoutHorizontal;
@@ -22,8 +24,14 @@ class BalanceView extends BankSystemGuiElement {
 
     private final int defaultTextColor;
 
-    BalanceView() {
+    private final String availableKey;
+    private final String sumKey;
+
+    /** The lang keys of the two texts, each with an {@code {amount}} placeholder: the two tabs word them differently. */
+    BalanceView(String availableKey, String sumKey) {
         super();
+        this.availableKey = availableKey;
+        this.sumKey = sumKey;
         coinItemView = new ItemView(BankSystemItems.MONEY.get().getDefaultInstance());
         balanceLabel = new Label();
         balanceLabel.setAlignment(Alignment.CENTER);
@@ -45,19 +53,32 @@ class BalanceView extends BankSystemGuiElement {
     @Override
     protected void layoutChanged() {
         coinItemView.setBounds(0, 0, this.getHeight(), this.getHeight());
-        balanceLabel.setBounds(coinItemView.getWidth(), 0, (this.getWidth() - coinItemView.getWidth()) / 2, this.getHeight());
-        sumLabel.setBounds(balanceLabel.getRight(), 0, balanceLabel.getWidth(), this.getHeight());
+        int x = coinItemView.getWidth(), w = this.getWidth() - x;
+        if (Math.max(getTextWidth(balanceLabel.getText()), getTextWidth(sumLabel.getText())) + 2 <= w / 2) {
+            balanceLabel.setBounds(x, 0, w / 2, this.getHeight());
+            sumLabel.setBounds(balanceLabel.getRight(), 0, w / 2, this.getHeight());
+        } else { // no room side by side: one line each
+            balanceLabel.setBounds(x, 0, w, this.getHeight() / 2);
+            sumLabel.setBounds(x, this.getHeight() / 2, w, this.getHeight() / 2);
+        }
     }
 
     void updateBalance(long amount) {
-        balanceLabel.setText(BankSystemTextMessages.getATMAvailableTextMessage(amount));
+        balanceLabel.setText(text(availableKey, amount));
+        layoutChangedInternal();
     }
 
     void updateSum(long amount) {
-        sumLabel.setText(BankSystemTextMessages.getATMSumTextMessage(amount));
+        sumLabel.setText(text(sumKey, amount));
+        layoutChangedInternal();
     }
 
     void enableWarning(boolean enabled) {
-        sumLabel.setTextColor(enabled ? 0xFF0000 : defaultTextColor);
+        sumLabel.setTextColor(enabled ? GuiColors.ERROR_TEXT : defaultTextColor);
+    }
+
+    /** The translated text of {@code key} with its {@code {amount}} as money with two decimals. */
+    static String text(String key, long amount) {
+        return Component.translatable(key).getString().replace("{amount}", MoneyFormat.format(amount));
     }
 }

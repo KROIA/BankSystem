@@ -1594,6 +1594,12 @@ public class ServerBank implements ServerSaveable, IServerBank {
         return true;
     }
 
+    /** BS-383: both amounts are there and not negative. */
+    public static boolean isIntact(CompoundTag tag) {
+        return tag.get("balance") instanceof net.minecraft.nbt.NumericTag && tag.get("lockedBalance") instanceof net.minecraft.nbt.NumericTag
+                && NbtCompat.getLong(tag, "balance") >= 0 && NbtCompat.getLong(tag, "lockedBalance") >= 0;
+    }
+
     @Override
     public boolean load(CompoundTag tag) {
         if(tag == null)

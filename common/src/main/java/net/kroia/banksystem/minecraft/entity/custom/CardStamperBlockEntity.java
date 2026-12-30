@@ -93,7 +93,7 @@ public class CardStamperBlockEntity extends BaseContainerBlockEntity {
         stampPending = true;
         java.util.concurrent.CompletableFuture<PaymentRequest.Output> f;
         try {
-            f = BankSystemNetworking.PAYMENT_REQUEST.sendRequestToMaster(actor, new PaymentRequest.Input(
+            f = BankSystemNetworking.CARD_BLOCK_REQUEST.sendRequestToMaster(actor, new PaymentRequest.Input(
                     PaymentRequest.Op.CARD_STAMP, accountNr, 0, cardId, ItemID.INVALID_ID, 0, 0, 0, player.isCreative(), "", 0, 0, form));
         } catch (RuntimeException e) {
             stampPending = false;

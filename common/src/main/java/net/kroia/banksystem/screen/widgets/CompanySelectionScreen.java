@@ -65,7 +65,7 @@ public class CompanySelectionScreen extends BankSystemGuiScreen {
 
     private void setupUi(Component title) {
         titleLabel = new Label(title.getString());
-        titleLabel.setAlignment(GuiElement.Alignment.CENTER);
+        titleLabel.setAlignment(GuiElement.Alignment.LEFT);
 
         closeButton = new CloseButton(this::triggerCancel);
 

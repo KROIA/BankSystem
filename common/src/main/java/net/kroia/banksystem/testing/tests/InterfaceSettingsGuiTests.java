@@ -42,6 +42,7 @@ public class InterfaceSettingsGuiTests extends TestSuite {
     public void registerTests() {
         addTest("screenshot", this::screenshot);
         addTest("limit_has_label", this::limitHasLabel);
+        addTest("no_limit_and_cancel", this::noLimitAndCancel);
     }
 
     @Override
@@ -66,6 +67,32 @@ public class InterfaceSettingsGuiTests extends TestSuite {
         Gui.waitForScreen(InterfaceSettingsScreen.class, 20);
         Gui.waitTicks(5);
         return assertTrue("limit label shown", Gui.findAll(n -> n.visible() && key.equals(n.text())).size() == 1);
+    }
+
+    /** A limit of 0 shows an empty box with "no limit" beside it; Cancel closes the screen. */
+    private TestResult noLimitAndCancel() {
+        InterfaceSettings settings = new InterfaceSettings();
+        settings.setLimit("set", 5);
+        InterfaceSettingsHolder holder = new InterfaceSettingsHolder() {
+            @Override public @Nullable UUID owner() { return null; }
+            @Override public InterfaceSettings settings() { return settings; }
+            @Override public void setSettings(InterfaceSettings s) {}
+            @Override public List<InterfaceRight> offeredRights() { return List.of(InterfaceRight.DEPOSIT); }
+            @Override public List<InterfaceLimit> offeredLimits() {
+                return List.of(new InterfaceLimit("set", "gui.banksystem.test.set"), new InterfaceLimit("unset", "gui.banksystem.test.unset"));
+            }
+            @Override public Component settingsTitle() { return Component.translatable("gui.banksystem.interface_settings.title.bank_interface"); }
+        };
+        Gui.onClient(() -> net.kroia.modutilities.gui.client.ClientCompat.setScreen(
+                new InterfaceSettingsScreen(BlockPos.ZERO, holder, List.of(), settings)));
+        Gui.waitForScreen(InterfaceSettingsScreen.class, 20);
+        Gui.waitTicks(5);
+        String noLimit = Gui.onClient(() -> Component.translatable("gui.banksystem.interface_settings.no_limit").getString());
+        int hints = Gui.findAll(n -> n.visible() && noLimit.equals(n.text())).size();
+        if (hints != 1) return fail("\"no limit\" shown " + hints + " times, expected once (the unset limit)");
+        Gui.click(Gui.onClient(() -> Component.translatable("gui.banksystem.interface_settings.cancel").getString()));
+        Gui.waitTicks(10);
+        return assertTrue("Cancel closes the screen", !(Gui.screen() instanceof InterfaceSettingsScreen));
     }
 
     private TestResult screenshot() {
