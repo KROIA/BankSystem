@@ -17,6 +17,7 @@ import net.kroia.banksystem.banking.payment.PaymentService;
 import net.kroia.banksystem.data.table.record.TransactionLogRecord;
 import net.kroia.banksystem.minecraft.component.CardRef;
 import net.kroia.banksystem.minecraft.item.custom.money.MoneyItem;
+import net.kroia.banksystem.networking.general.CardBlockRequest;
 import net.kroia.banksystem.networking.general.CardManageRequest;
 import net.kroia.banksystem.networking.general.PaymentRequest;
 import net.kroia.banksystem.networking.general.PaymentRequest.CardEdit;
@@ -569,7 +570,20 @@ public class CardServiceTests extends TestSuite {
         Input charge = new Input(Op.CARD_CHARGE, a.getAccountNumber(), b.getAccountNumber(), cardId, money, 40L, 0, 0, false, "", 0, 0);
         TestResult r = assertEquals("direct client packet", PaymentResult.NO_PERMISSION, call(charge, "", BOB).result());
         if (!r.passed()) return r;
-        r = assertEquals("trusted slave", PaymentResult.PAID, call(charge, TRUSTED, BOB).result());
+        // a client on a trusted slave: the slave forwards its packet unread, so the master sees the slave id and the player
+        r = assertEquals("client packet forwarded by a trusted slave", PaymentResult.NO_PERMISSION, call(charge, TRUSTED, BOB).result());
+        if (!r.passed()) return r;
+        r = assertEquals("client packet forwarded by a trusted slave, stamp", PaymentResult.NO_PERMISSION,
+                call(cardInput(Op.CARD_STAMP, 0), TRUSTED, ALICE).result());
+        if (!r.passed()) return r;
+        CardBlockRequest block = new CardBlockRequest();
+        r = assertTrue("the block request is never routed, so a slave answers a client packet itself", !block.needsRoutingToMaster());
+        if (!r.passed()) return r;
+        r = assertEquals("client packet of the block request", PaymentResult.NO_PERMISSION, block.handleOnServer(charge, null).join().result());
+        if (!r.passed()) return r;
+        r = assertEquals("block request without a slave", PaymentResult.NO_PERMISSION, block.handleOnMasterServer(charge, "", BOB).join().result());
+        if (!r.passed()) return r;
+        r = assertEquals("trusted slave's counter", PaymentResult.PAID, block.handleOnMasterServer(charge, TRUSTED, BOB).join().result());
         if (!r.passed()) return r;
         r = assertEquals("used", 40L, used());
         if (!r.passed()) return r;

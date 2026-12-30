@@ -20,7 +20,6 @@ public class CompanySelectionButton extends Button {
             setOnRisingEdge(onClick);
         } else {
             setClickable(false);
-            setTextColor(0xFF808080);
         }
         String description = option.description();
         if (description != null && !description.isEmpty()) {
@@ -28,7 +27,6 @@ public class CompanySelectionButton extends Button {
             // Alignment.TOP + positive mouse offset renders it BELOW the cursor,
             // centered horizontally on the mouse X.
             setHoverTooltipSupplier(() -> description);
-            setHoverTooltipMousePositionAlignment(GuiElement.Alignment.TOP);
         }
     }
 }

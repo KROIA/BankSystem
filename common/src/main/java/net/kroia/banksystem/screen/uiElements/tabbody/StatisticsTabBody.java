@@ -2,9 +2,11 @@ package net.kroia.banksystem.screen.uiElements.tabbody;
 
 import net.kroia.banksystem.BankSystemMod;
 import net.kroia.banksystem.BankSystemModSettings;
+import net.kroia.banksystem.banking.bank.ServerBank;
 import net.kroia.banksystem.banking.company.AsyncCompanyManager;
 import net.kroia.banksystem.banking.company.PayoutSchedule;
 import net.kroia.banksystem.screen.custom.CompanyManagementScreen;
+import net.kroia.banksystem.screen.uiElements.PayoutRowWidget;
 import net.kroia.banksystem.util.ItemID;
 import net.kroia.banksystem.util.ItemIDManager;
 import net.kroia.banksystem.util.TimeFormat;
@@ -27,7 +29,10 @@ public class StatisticsTabBody extends TabBody {
 
     private static final String PREFIX = "gui." + BankSystemMod.MOD_ID + ".company_management_screen.";
     private static final String NO_VALUE = "—";
-    private static final String[] TIMEFRAME_KEYS = {"tf_24h", "tf_7d", "tf_30d", "tf_90d", "tf_all"};
+    /** Same set and writing as the balance history range buttons; the index is sent to the server. */
+    private static final String TIMEFRAME_PREFIX = "gui." + BankSystemMod.MOD_ID + ".balance_history.timescale.";
+    private static final String[] TIMEFRAME_KEYS = {"1h", "24h", "7d", "30d", "all"};
+    private static final long[] TIMEFRAME_MS = {3_600_000L, 86_400_000L, 7 * 86_400_000L, 30 * 86_400_000L, 0L};
 
     /** Runtime-only cache of selected timeframe per company — never persisted to server. */
     private static final java.util.Map<Integer, Integer> TIMEFRAME_CACHE = new java.util.HashMap<>();
@@ -56,13 +61,13 @@ public class StatisticsTabBody extends TabBody {
     public StatisticsTabBody(CompanyManagementScreen screen) {
         super(screen);
 
-        selectedTimeframe = TIMEFRAME_CACHE.getOrDefault(screen.getCompanyId(), 1);
+        selectedTimeframe = TIMEFRAME_CACHE.getOrDefault(screen.getCompanyId(), 2); // 7d
 
         tfButtons = new Button[5];
         for (int i = 0; i < 5; i++) {
             final int idx = i;
             tfButtons[i] = new Button(
-                    Component.translatable(PREFIX + TIMEFRAME_KEYS[i]).getString(),
+                    Component.translatable(TIMEFRAME_PREFIX + TIMEFRAME_KEYS[i]).getString(),
                     () -> onTimeframeSelected(idx));
             addChild(tfButtons[i]);
         }
@@ -81,16 +86,12 @@ public class StatisticsTabBody extends TabBody {
 
         balanceLabel.setHoverTooltipSupplier(
                 () -> Component.translatable(PREFIX + "stats_balance_tooltip").getString());
-        balanceLabel.setHoverTooltipMousePositionAlignment(GuiElement.Alignment.TOP_LEFT);
         netCashflowLabel.setHoverTooltipSupplier(
                 () -> Component.translatable(PREFIX + "stats_net_cashflow_tooltip").getString());
-        netCashflowLabel.setHoverTooltipMousePositionAlignment(GuiElement.Alignment.TOP_LEFT);
         insolvencyLabel.setHoverTooltipSupplier(
                 () -> Component.translatable(PREFIX + "stats_insolvency_tooltip").getString());
-        insolvencyLabel.setHoverTooltipMousePositionAlignment(GuiElement.Alignment.TOP_RIGHT);
         missedPayoutsLabel.setHoverTooltipSupplier(
                 () -> Component.translatable(PREFIX + "stats_missed_payouts_tooltip").getString());
-        missedPayoutsLabel.setHoverTooltipMousePositionAlignment(GuiElement.Alignment.TOP_RIGHT);
 
         chart = new CashflowChartWidget();
         addChild(chart);
@@ -134,16 +135,20 @@ public class StatisticsTabBody extends TabBody {
         fetchStats();
     }
 
+    /** Left edge, middle and now as numbers; "All" starts at the oldest bucket, and is blank without data. */
     private void updateXAxisLabels() {
-        String left, mid, right = "Now";
-        switch (selectedTimeframe) {
-            case 0 -> { left = "24h ago"; mid = "12h ago"; }
-            case 1 -> { left = "7d ago";  mid = "3d ago";  }
-            case 2 -> { left = "30d ago"; mid = "15d ago"; }
-            case 3 -> { left = "90d ago"; mid = "45d ago"; }
-            default -> { left = "Oldest"; mid = "";        }
-        }
-        xAxisLeft.setText(left); xAxisMid.setText(mid); xAxisRight.setText(right);
+        long now = System.currentTimeMillis();
+        long span = TIMEFRAME_MS[selectedTimeframe];
+        long from = span > 0 ? now - span
+                : stats == null || stats.cashflowSeries().isEmpty() ? 0 : stats.cashflowSeries().get(0).bucketStart();
+        boolean oneDay = from > 0 && TimeFormat.sameDay(from, now);
+        xAxisLeft.setText(from > 0 ? axisText(from, oneDay) : "");
+        xAxisMid.setText(from > 0 ? axisText(from + (now - from) / 2, oneDay) : "");
+        xAxisRight.setText(axisText(now, oneDay));
+    }
+
+    private static String axisText(long time, boolean oneDay) {
+        return String.join(" ", TimeFormat.axisLabels(time, Long.MIN_VALUE, oneDay));
     }
 
     private void onTimeframeSelected(int idx) {
@@ -157,7 +162,8 @@ public class StatisticsTabBody extends TabBody {
 
     private void updateTfButtonStyles() {
         for (int i = 0; i < tfButtons.length; i++)
-            tfButtons[i].setBackgroundColor(i == selectedTimeframe ? 0xFF3355AA : 0xFF404040);
+            net.kroia.modutilities.gui.GuiColors.setButtonColor(tfButtons[i],
+                    i == selectedTimeframe ? net.kroia.modutilities.gui.GuiColors.SELECTED : 0);
     }
 
     private void fetchStats() {
@@ -176,6 +182,7 @@ public class StatisticsTabBody extends TabBody {
     }
 
     private void applyStats() {
+        updateXAxisLabels();
         if (stats == null) {
             loadingLabel.setText(Component.translatable(PREFIX + "stats_loading").getString());
             balanceLabel.setText(""); netCashflowLabel.setText("");
@@ -234,7 +241,7 @@ public class StatisticsTabBody extends TabBody {
                 rows.add(new String[]{
                         // Task #104: non-admin members get shareholders without account names.
                         h.accountName() == null || h.accountName().isEmpty() ? NO_VALUE : h.accountName(),
-                        fmtVal(h.shares()),
+                        ServerBank.getFormattedAmountStatic(h.shares()), // whole shares without ".00"
                         String.format("%.1f%%", h.pct() * 100f)
                 });
             }
@@ -266,17 +273,18 @@ public class StatisticsTabBody extends TabBody {
                             ? s.targetAccountName() : "#" + s.targetAccountNr();
                     colors[i] = 0xFFFFFFFF;
                 }
-                String amountStr = fmtVal(s.amount());
+                String amountStr = PayoutRowWidget.amountText(s.currencyItem(), s.amount());
                 ItemStack currencyIcon = resolveCurrencyStack(s.currencyItem());
                 if (s.currencyItem() == companyCurrency) {
                     currencyTotal += s.amount();
                 }
                 String intervalStr = (s.mode() == (byte) PayoutSchedule.Mode.ONE_TIME.ordinal())
-                        ? "Once" : TimeFormat.formatTickDuration(s.intervalTicks());
+                        ? Component.translatable("gui." + BankSystemMod.MOD_ID + ".payout_row_widget.one_time").getString()
+                        : TimeFormat.formatTickDuration(s.intervalTicks());
                 rows.add(new String[]{target, amountStr + " / " + intervalStr});
                 rowIcons.add(new ItemStack[]{null, currencyIcon});
             }
-            rows.add(new String[]{"§lTotal", "§l" + fmtVal(currencyTotal)});
+            rows.add(new String[]{"§l" + Component.translatable(PREFIX + "stats_total").getString(), "§l" + PayoutRowWidget.amountText(companyCurrency, currencyTotal)});
             rowIcons.add(new ItemStack[]{null, resolveCurrencyStack(companyCurrency)});
             colors[schedules.size()] = 0xFFFFFFFF;
             payoutsTable.setData(rows, colors, rowIcons.toArray(new ItemStack[0][]));
@@ -325,34 +333,59 @@ public class StatisticsTabBody extends TabBody {
             tfButtons[i].setBounds(PADDING + i * (tfW + ROW_SPACING), y, tfW, ROW_HEIGHT);
         y += ROW_HEIGHT + SECTION_SPACING;
 
-        int cardW = (w - 2 * PADDING - 3 * ROW_SPACING) / 4;
-        balanceLabel.setBounds(PADDING, y, cardW, ROW_HEIGHT);
-        netCashflowLabel.setBounds(PADDING + cardW + ROW_SPACING, y, cardW, ROW_HEIGHT);
-        insolvencyLabel.setBounds(PADDING + 2 * (cardW + ROW_SPACING), y, cardW, ROW_HEIGHT);
-        missedPayoutsLabel.setBounds(PADDING + 3 * (cardW + ROW_SPACING), y, cardW, ROW_HEIGHT);
+        // one row, each as wide as its text plus a share of the rest; two rows of two if that does not fit
+        Label[] cards = {balanceLabel, netCashflowLabel, insolvencyLabel, missedPayoutsLabel};
+        int free = w - 2 * PADDING - 3 * ROW_SPACING;
+        for (Label card : cards) free -= card.getTextWidth(card.getText()) + 4;
+        int cardX = PADDING;
+        for (int i = 0; i < cards.length; i++) {
+            if (free < 0 && i == 2) {
+                cardX = PADDING;
+                y += ROW_HEIGHT;
+            }
+            int cardW = free < 0 ? (w - 2 * PADDING - ROW_SPACING) / 2
+                    : cards[i].getTextWidth(cards[i].getText()) + 4 + free / 4;
+            cards[i].setBounds(cardX, y, cardW, ROW_HEIGHT);
+            cardX += cardW + ROW_SPACING;
+        }
         y += ROW_HEIGHT + ROW_SPACING;
 
         loadingLabel.setBounds(PADDING, y, w - 2 * PADDING, ROW_HEIGHT);
         if (loading) y += ROW_HEIGHT + ROW_SPACING;
 
-        int chartH = 60, chartW = w - 2 * PADDING;
-        chart.setBounds(PADDING, y, chartW, chartH);
-        int yAxisW = 55;
+        // the value labels get their own column left of the chart, as wide as the widest of them
+        int yAxisW = Math.max(yAxisTop.getTextWidth(yAxisTop.getText()), yAxisBot.getTextWidth(yAxisBot.getText())) + 8;
+        int chartH = 60, chartX = PADDING + yAxisW, chartW = w - 2 * PADDING - yAxisW;
+        chart.setBounds(chartX, y, chartW, chartH);
         yAxisTop.setBounds(PADDING, y + 1, yAxisW, 8);
         yAxisMid.setBounds(PADDING, y + chartH / 2 - 4, yAxisW, 8);
         yAxisBot.setBounds(PADDING, y + chartH - 9, yAxisW, 8);
         y += chartH;
 
         int xAxisH = 10;
-        xAxisLeft.setBounds(PADDING, y, chartW / 3, xAxisH);
-        xAxisMid.setBounds(PADDING + chartW / 3, y, chartW / 3, xAxisH);
-        xAxisRight.setBounds(PADDING + 2 * (chartW / 3), y, chartW - 2 * (chartW / 3), xAxisH);
+        xAxisLeft.setBounds(chartX, y, chartW / 3, xAxisH);
+        xAxisMid.setBounds(chartX + chartW / 3, y, chartW / 3, xAxisH);
+        xAxisRight.setBounds(chartX + 2 * (chartW / 3), y, chartW - 2 * (chartW / 3), xAxisH);
         y += xAxisH + SECTION_SPACING;
 
         int halfW = (w - 2 * PADDING - ROW_SPACING) / 2;
         int tableH = Math.max(40, h - y - PADDING);
         shareholdersTable.setBounds(PADDING, y, halfW, tableH);
         payoutsTable.setBounds(PADDING + halfW + ROW_SPACING, y, halfW, tableH);
+    }
+
+    /**
+     * The pixel rows {@code {top, bottom}} (bottom exclusive) of one bar section in a chart of this height: earnings
+     * above the middle line, spendings below it. Empty (top == bottom) when the value is too small to draw.
+     */
+    public static int[] barSection(long value, long maxValue, int height, boolean earnings) {
+        int half = height / 2;
+        int size = (int) Math.min(half, (value * half) / Math.max(1, maxValue));
+        if (earnings) {
+            int top = Math.max(1, half - size);
+            return new int[]{top, size > 0 ? top + size : top};
+        }
+        return new int[]{half, Math.max(half, Math.min(height - 1, half + size))};
     }
 
     /** Converts a raw scale-100 bank value to a display string with Swiss-style thousands separators. */
@@ -524,6 +557,9 @@ public class StatisticsTabBody extends TabBody {
                     }
                     cells[i] = new Label(values[i] != null ? values[i] : "");
                     cells[i].setTextFontScale(0.75f);
+                    Label cell = cells[i];
+                    cell.setEllipsisEnabled(true);
+                    cell.setHoverTooltipSupplier(() -> cell.getDisplayedText().equals(cell.getText()) ? null : cell.getText());
                     cells[i].setTextColor(textColor);
                     if (aligns != null && i < aligns.length && aligns[i] != null)
                         cells[i].setAlignment(aligns[i]);
@@ -565,6 +601,10 @@ public class StatisticsTabBody extends TabBody {
     private static class CashflowChartWidget extends GuiElement {
         private List<AsyncCompanyManager.CashflowBucketWire> data = List.of();
 
+        CashflowChartWidget() {
+            setHoverTooltipSupplier(this::sectionTooltip);
+        }
+
         void setData(List<AsyncCompanyManager.CashflowBucketWire> data) {
             this.data = data == null ? List.of() : data;
         }
@@ -574,22 +614,45 @@ public class StatisticsTabBody extends TabBody {
             if (data.isEmpty()) return;
             int w = getWidth(), h = getHeight();
             int half = h / 2;
-            long maxVal = 1L;
-            for (AsyncCompanyManager.CashflowBucketWire b : data)
-                maxVal = Math.max(maxVal, Math.max(b.earnings(), b.spendings()));
+            long maxVal = maxValue();
             int bucketCount = data.size();
             float bwf = (float) w / bucketCount;
             for (int i = 0; i < bucketCount; i++) {
                 AsyncCompanyManager.CashflowBucketWire b = data.get(i);
                 int bx = (int) (i * bwf);
                 int bwi = Math.max(1, (int) bwf - 1);
-                int earnH = (int) Math.min(half, (b.earnings() * half) / maxVal);
-                if (earnH > 0) drawRect(bx, Math.max(1, half - earnH), bwi, earnH, 0x8055CC55);
-                int spendH = (int) Math.min(half, (b.spendings() * half) / maxVal);
-                int spendBottom = Math.min(h - 1, half + spendH);
-                if (spendBottom > half) drawRect(bx, half, bwi, spendBottom - half, 0x80CC5555);
+                int[] earn = barSection(b.earnings(), maxVal, h, true);
+                if (earn[1] > earn[0]) drawRect(bx, earn[0], bwi, earn[1] - earn[0], 0x8055CC55);
+                int[] spend = barSection(b.spendings(), maxVal, h, false);
+                if (spend[1] > spend[0]) drawRect(bx, spend[0], bwi, spend[1] - spend[0], 0x80CC5555);
             }
             drawRect(1, half, w - 2, 1, 0xFFAAAAAA);
+        }
+
+        private long maxValue() {
+            long maxVal = 1L;
+            for (AsyncCompanyManager.CashflowBucketWire b : data)
+                maxVal = Math.max(maxVal, Math.max(b.earnings(), b.spendings()));
+            return maxVal;
+        }
+
+        /** Explains the green or red section under the mouse; null beside the bars. */
+        private String sectionTooltip() {
+            int w = getWidth(), mx = getMouseX(), my = getMouseY();
+            if (data.isEmpty() || mx < 0 || mx >= w) return null;
+            float bwf = (float) w / data.size();
+            int i = Math.min(data.size() - 1, (int) (mx / bwf));
+            if (mx >= (int) (i * bwf) + Math.max(1, (int) bwf - 1)) return null;
+            AsyncCompanyManager.CashflowBucketWire b = data.get(i);
+            long maxVal = maxValue();
+            for (boolean earnings : new boolean[]{true, false}) {
+                long value = earnings ? b.earnings() : b.spendings();
+                int[] section = barSection(value, maxVal, getHeight(), earnings);
+                if (my >= section[0] && my < section[1])
+                    return Component.translatable(PREFIX + (earnings ? "stats_earnings_tooltip" : "stats_spendings_tooltip"),
+                            fmtVal(value), TimeFormat.formatTimestamp(b.bucketStart())).getString();
+            }
+            return null;
         }
 
         @Override protected void layoutChanged() {}

@@ -12,7 +12,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 
 import java.awt.Point;
-import java.text.SimpleDateFormat;
+import net.kroia.banksystem.util.TimeFormat;
 import java.util.*;
 
 public class BalanceHistoryChart extends GuiElement {
@@ -20,20 +20,18 @@ public class BalanceHistoryChart extends GuiElement {
     private static final int KEY_SPACE = 32;
 
     // ── Task #40: timescale toolbar ──
-    // 1h / 6h / 1d / 7d / 30d / All. -1L is the sentinel meaning "all history"
+    // 1h / 24h / 7d / 30d / All (the same set as every other range choice). -1L is the sentinel meaning "all history"
     // and gets translated to Query.ALL_HISTORY_SENTINEL by the screen listener.
     private static final long[] TIMESCALES_MS = {
             1L * 60L * 60L * 1000L,        // 1h
-            6L * 60L * 60L * 1000L,        // 6h
-            24L * 60L * 60L * 1000L,       // 1d
+            24L * 60L * 60L * 1000L,       // 24h
             7L * 24L * 60L * 60L * 1000L,  // 7d
             30L * 24L * 60L * 60L * 1000L, // 30d
             -1L                             // All
     };
     private static final String[] TIMESCALE_LABEL_KEYS = {
             "gui." + BankSystemMod.MOD_ID + ".balance_history.timescale.1h",
-            "gui." + BankSystemMod.MOD_ID + ".balance_history.timescale.6h",
-            "gui." + BankSystemMod.MOD_ID + ".balance_history.timescale.1d",
+            "gui." + BankSystemMod.MOD_ID + ".balance_history.timescale.24h",
             "gui." + BankSystemMod.MOD_ID + ".balance_history.timescale.7d",
             "gui." + BankSystemMod.MOD_ID + ".balance_history.timescale.30d",
             "gui." + BankSystemMod.MOD_ID + ".balance_history.timescale.all"
@@ -93,10 +91,6 @@ public class BalanceHistoryChart extends GuiElement {
     private static final int COLOR_GRID = ColorUtilities.getRGB(32, 32, 32, 32);
     private static final int COLOR_ZERO = ColorUtilities.getRGB(32, 32, 32, 64);
     private static final int COLOR_FRAME = ColorUtilities.getRGB(80, 80, 80);
-    private static final SimpleDateFormat DAY_FORMAT = new SimpleDateFormat("dd.", Locale.getDefault());
-    private static final SimpleDateFormat MONTH_FORMAT = new SimpleDateFormat(" MMM ", Locale.getDefault());
-    private static final SimpleDateFormat YEAR_FORMAT = new SimpleDateFormat("yyyy", Locale.getDefault());
-    private static final SimpleDateFormat TIME_FORMAT = new SimpleDateFormat("HH:mm", Locale.getDefault());
 
     private final List<LineSeries> seriesList = new ArrayList<>();
     private List<Marker> markers = List.of();
@@ -189,6 +183,8 @@ public class BalanceHistoryChart extends GuiElement {
             final int index = i;
             String label = Component.translatable(TIMESCALE_LABEL_KEYS[i]).getString();
             Button button = new Button(label, () -> selectTimescaleByIndex(index));
+            button.setHoverTooltipSupplier(() -> Component.translatable(
+                    "gui." + net.kroia.banksystem.BankSystemMod.MOD_ID + ".balance_history.keys_hint").getString());
             button.setTextFontScale(1.0f);
             int textWidth = getTextWidth(label);
             int textHeight = button.getTextHeight();
@@ -402,7 +398,7 @@ public class BalanceHistoryChart extends GuiElement {
     private void highlightTimescaleButton(int selectedIndex) {
         for (int i = 0; i < timescaleButtons.size(); i++) {
             Button b = timescaleButtons.get(i);
-            int color = (i == selectedIndex) ? b.getPressedColor() : defaultButtonBackgroundColor;
+            int color = (i == selectedIndex) ? net.kroia.modutilities.gui.GuiColors.SELECTED : defaultButtonBackgroundColor;
             b.setBackgroundColor(color);
         }
     }
@@ -963,16 +959,16 @@ public class BalanceHistoryChart extends GuiElement {
         int canvasBottom = canvasRect.y + canvasRect.height;
         int localMaxHeight = 0;
 
-        Date lastDate = new Date(0);
+        long lastTime = Long.MIN_VALUE;
+        boolean oneDay = TimeFormat.sameDay((long) viewX, (long) rightTime);
         for (double t = firstLine; t <= rightTime; t += niceStep) {
             int xPos = toCanvasSpaceX((long) t);
             if (xPos < canvasRect.x || xPos > canvasRect.x + canvasRect.width) continue;
 
             drawRect(xPos, canvasRect.y, 1, canvasRect.height, COLOR_GRID);
 
-            Date current = new Date((long) t);
-            String[] labels = timestampToLabels(current, lastDate);
-            lastDate = current;
+            String[] labels = TimeFormat.axisLabels((long) t, lastTime, oneDay);
+            lastTime = (long) t;
 
             int textHeight = getTextHeight();
             for (int j = 0; j < labels.length; j++) {
@@ -1304,22 +1300,4 @@ public class BalanceHistoryChart extends GuiElement {
         else return String.format(Locale.ROOT, "%.2f", value);
     }
 
-    private String[] timestampToLabels(Date current, Date last) {
-        String timeStr = TIME_FORMAT.format(current);
-        String currentDay = DAY_FORMAT.format(current);
-        String currentMonth = MONTH_FORMAT.format(current);
-        String currentYear = YEAR_FORMAT.format(current);
-
-        String lastDay = DAY_FORMAT.format(last);
-        String lastMonth = MONTH_FORMAT.format(last);
-        String lastYear = YEAR_FORMAT.format(last);
-
-        StringBuilder dateStr = new StringBuilder();
-        if (!lastYear.equals(currentYear)) dateStr.append(currentYear).append("\n");
-        if (!lastMonth.equals(currentMonth)) dateStr.append(currentMonth).append("\n");
-        if (!lastDay.equals(currentDay)) dateStr.append(currentDay).append("\n");
-
-        if (dateStr.isEmpty()) return new String[]{timeStr};
-        return (dateStr + timeStr).split("\n");
-    }
 }

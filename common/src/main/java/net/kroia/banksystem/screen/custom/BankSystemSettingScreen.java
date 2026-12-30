@@ -1,17 +1,21 @@
 package net.kroia.banksystem.screen.custom;
 
 import net.kroia.banksystem.BankSystemMod;
-import net.kroia.banksystem.screen.uiElements.AskPopupScreen;
 import net.kroia.banksystem.screen.uiElements.ItemInfoWidget;
+import net.kroia.banksystem.util.BankSystemGuiElement;
 import net.kroia.banksystem.util.BankSystemGuiScreen;
 import net.kroia.banksystem.util.ItemID;
 import net.kroia.modutilities.ItemUtilities;
 import net.kroia.modutilities.gui.Gui;
+import net.kroia.modutilities.gui.GuiColors;
+import net.kroia.modutilities.gui.ScreenNotice;
 import net.kroia.modutilities.gui.elements.Button;
 import net.kroia.modutilities.gui.elements.CloseButton;
 import net.kroia.modutilities.gui.elements.ItemSelectionView;
 import net.kroia.modutilities.gui.elements.ItemView;
+import net.kroia.modutilities.gui.elements.Label;
 import net.kroia.modutilities.gui.screens.CreativeModeItemSelectionScreen;
+import net.kroia.modutilities.gui.screens.QuestionScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.flag.FeatureFlagSet;
@@ -31,6 +35,10 @@ public class BankSystemSettingScreen extends BankSystemGuiScreen {
         public static final Component BANKING_ITEMS = Component.translatable(PREFIX + "banking_items");
         public static final Component ASK_TITLE = Component.translatable(PREFIX + "ask_remove_title");
         public static final Component ASK_MSG = Component.translatable(PREFIX + "ask_remove_message");
+        public static final Component ASK_ACTION = Component.translatable(PREFIX + "ask_remove_action");
+        public static final Component NO_ITEM_SELECTED = Component.translatable(PREFIX + "no_item_selected");
+        public static final Component ADD_FAILED = Component.translatable(PREFIX + "add_failed");
+        public static final Component REMOVE_FAILED = Component.translatable(PREFIX + "remove_failed");
         public static final Component MOD_SETTINGS_BUTTON = Component.translatable("gui." + BankSystemMod.MOD_ID + ".mod_settings_screen.open_button");
         public static final Component MOD_SETTINGS_BUTTON_TOOLTIP = Component.translatable("gui." + BankSystemMod.MOD_ID + ".mod_settings_screen.open_button.tooltip");
 
@@ -43,7 +51,10 @@ public class BankSystemSettingScreen extends BankSystemGuiScreen {
 
     private ItemID currentBankingItemID;
 
-    public static final int padding = 10;
+    /** One text size for this screen and the windows opened from it. */
+    public static final float GUI_SCALE = 0.5f;
+    private final Label titleLabel;
+    private final Label currentItemNameLabel;
     private final CloseButton closeButton;
     private final Button newBankingItemButton;
     private final Button removeBankingItemButton;
@@ -71,11 +82,14 @@ public class BankSystemSettingScreen extends BankSystemGuiScreen {
     public BankSystemSettingScreen() {
         super(TEXT.TITLE);
         instance = this;
-        setGuiScale(0.5f);
+        setGuiScale(GUI_SCALE);
         //RequestPotentialBankItemIDsPacket.sendRequest();
 
 
+        titleLabel = new Label(TEXT.TITLE.getString());
         closeButton = new CloseButton(this::onClose);
+        currentItemNameLabel = new Label("");
+        currentItemNameLabel.setEllipsisEnabled(true);
 
         newBankingItemButton = new Button(TEXT.NEW_BANKING_ITEM_BUTTON.getString());
         newBankingItemButton.setOnFallingEdge(() -> {
@@ -93,7 +107,6 @@ public class BankSystemSettingScreen extends BankSystemGuiScreen {
 
 
         currentBankingItemsView = new ItemSelectionView(this::setCurrentBankingItemID);
-        currentBankingItemsView.setPosition(padding, padding);
         currentBankingItemsView.setItemLabelText(TEXT.BANKING_ITEMS.getString());
 
 
@@ -101,23 +114,23 @@ public class BankSystemSettingScreen extends BankSystemGuiScreen {
 
         removeBankingItemButton = new Button(TEXT.REMOVE_BANKING_ITEM_BUTTON.getString(), () -> {
             if(currentBankingItemID != null) {
-                ItemStack stack = currentBankingItemID.getStack();
-                String name = (stack != null && !stack.isEmpty()) ? ItemUtilities.getItemName(stack.getItem()) : currentBankingItemID.getName();
-                AskPopupScreen popup = new AskPopupScreen(this, () -> {
-                    getBankManager().disallowItemIDAsync(currentBankingItemID).thenAccept((success)->{
-                        if(success)
-                            setCurrentBankingItemID(null);
-                        updateCurrentBankingItemsView();
-                    });
-                }, () -> {}, TEXT.ASK_TITLE.getString() + " " + name  + "?", TEXT.ASK_MSG.getString());
-                popup.setSize(400,100);
-                popup.setColors(0xFFe8711c, 0xFFe04c12, 0xFFf22718, 0xFF70e815);
-                net.kroia.modutilities.gui.client.ClientCompat.setScreen(popup);
+                String name = itemName(currentBankingItemID);
+                net.kroia.modutilities.gui.client.ClientCompat.setScreen(new QuestionScreen(this,
+                        TEXT.ASK_TITLE.getString() + " " + name + "?", TEXT.ASK_MSG.getString(),
+                        TEXT.ASK_ACTION.getString(), () -> getBankManager().disallowItemIDAsync(currentBankingItemID)
+                        .thenAccept(success -> runLater(() -> {
+                            if (success)
+                                setCurrentBankingItemID(null);
+                            else
+                                ScreenNotice.show(TEXT.REMOVE_FAILED);
+                            updateCurrentBankingItemsView();
+                        }))).danger().width(400));
             }
         });
-        removeBankingItemButton.setBackgroundColor(0xFFe8711c);
-        removeBankingItemButton.setHoverColor(0xFFe04c12);
-        removeBankingItemButton.setPressedColor(0xFFe04c12);
+        GuiColors.setButtonColor(removeBankingItemButton, GuiColors.DANGER);
+        removeBankingItemButton.setHoverTooltipSupplier(() -> removeBankingItemButton.isInteractive()
+                ? "" : TEXT.NO_ITEM_SELECTED.getString());
+        removeBankingItemButton.setInteractive(false);
 
         currentBankingItemView = new ItemView(null);
 
@@ -139,6 +152,11 @@ public class BankSystemSettingScreen extends BankSystemGuiScreen {
                 net.kroia.modutilities.gui.client.ClientCompat.setScreen(new BalanceHistoryScreen(this,
                         net.kroia.banksystem.networking.general.BalanceHistoryRequest.Query.SERVER_WIDE_ACCOUNT, true)));
 
+        String historyTooltip = Component.translatable("gui." + BankSystemMod.MOD_ID + ".balance_history.server_button.tooltip").getString();
+        serverHistoryButton.setHoverTooltipSupplier(() -> historyTooltip);
+
+        addElement(titleLabel);
+        addElement(currentItemNameLabel);
         addElement(closeButton);
         addElement(serverHistoryButton);
         addElement(newBankingItemButton);
@@ -167,16 +185,20 @@ public class BankSystemSettingScreen extends BankSystemGuiScreen {
 
     @Override
     protected void updateLayout(Gui gui) {
-        int spacing = 5;
-        int width = getWidth()-2*padding;
-        int height = getHeight()-2*padding;
-        //closeButton.setBounds(getWidth() - 50 - padding, padding, 50, 20);
-        closeButton.setPosition(getWidth() - closeButton.getWidth()-padding, padding);
-        currentBankingItemsView.setBounds(padding, padding, 150, getHeight()-padding*2);
-        newBankingItemButton.setBounds(currentBankingItemsView.getRight()+spacing, padding, 150, 20);
+        int p = BankSystemGuiElement.padding;
+        int spacing = BankSystemGuiElement.spacing;
+
+        closeButton.setBounds(getWidth() - p - 20, p, 20, 20);
+        titleLabel.setBounds(p, p, closeButton.getLeft() - spacing - p, 20);
+        int top = titleLabel.getBottom() + spacing;
+
+        currentBankingItemsView.setBounds(p, top, 150, getHeight() - top - p);
+        newBankingItemButton.setBounds(currentBankingItemsView.getRight()+spacing, top, 150, 20);
         removeBankingItemButton.setBounds(newBankingItemButton.getLeft(), newBankingItemButton.getBottom()+spacing, newBankingItemButton.getWidth(), newBankingItemButton.getHeight());
-        currentBankingItemView.setBounds(newBankingItemButton.getRight()+spacing, padding, 20, 20);
-        serverHistoryButton.setBounds(currentBankingItemView.getRight()+spacing, padding, 120, 20);
+        currentBankingItemView.setBounds(newBankingItemButton.getRight()+spacing, top, 20, 20);
+        currentItemNameLabel.setBounds(currentBankingItemView.getRight()+spacing, top, 150, 20);
+        serverHistoryButton.setBounds(currentItemNameLabel.getRight()+spacing, top,
+                Math.max(120, serverHistoryButton.getTextWidth(serverHistoryButton.getText()) + 2 * p), 20);
 
         int itemInfoTop = removeBankingItemButton.getBottom();
         if (modSettingsButton != null) {
@@ -185,7 +207,7 @@ public class BankSystemSettingScreen extends BankSystemGuiScreen {
         }
 
         itemInfoWidget.setPosition(currentBankingItemsView.getRight()+spacing, itemInfoTop+spacing);
-        itemInfoWidget.setSize(closeButton.getRight()-itemInfoWidget.getLeft(),height- itemInfoTop+spacing);
+        itemInfoWidget.setSize(getWidth() - p - itemInfoWidget.getLeft(), getHeight() - p - itemInfoWidget.getTop());
     }
 
 
@@ -194,15 +216,23 @@ public class BankSystemSettingScreen extends BankSystemGuiScreen {
         idFuture.thenAccept(id -> {
             getBankManager().allowItemIDAsync(id).thenAccept((result) ->
             {
-                if(!screenIsOpen || !result)
+                if(!screenIsOpen)
                     return; // Do not update if the screen is not open
-                setCurrentBankingItemID(id.getStack());
-                updateCurrentBankingItemsView();
+                runLater(() -> {
+                    if (!result) {
+                        ScreenNotice.show(TEXT.ADD_FAILED);
+                        return;
+                    }
+                    setCurrentBankingItemID(id.getStack());
+                    updateCurrentBankingItemsView();
+                });
             });
         });
     }
     private void setCurrentBankingItemID(ItemStack itemStack) {
         currentBankingItemID = null;
+        removeBankingItemButton.setInteractive(itemStack != null);
+        currentItemNameLabel.setText("");
 
         if(itemStack == null) {
             currentBankingItemView.setItemStack(null);
@@ -212,6 +242,7 @@ public class BankSystemSettingScreen extends BankSystemGuiScreen {
         currentBankingItemView.setItemStack(null);
         currentBankingItemView.setItemStack(itemStack);
         currentBankingItemID = ItemID.of(itemStack);
+        currentItemNameLabel.setText(itemName(currentBankingItemID));
         updateItemInfoData();
 
         /*for(ItemID itemID : getBankManager().getAllowedItemIDs()) {
@@ -223,6 +254,11 @@ public class BankSystemSettingScreen extends BankSystemGuiScreen {
                 break;
             }
         }*/
+    }
+
+    private static String itemName(ItemID id) {
+        ItemStack stack = id.getStack();
+        return (stack != null && !stack.isEmpty()) ? ItemUtilities.getItemName(stack.getItem()) : id.getName();
     }
 
     public void updateCurrentBankingItemsView()

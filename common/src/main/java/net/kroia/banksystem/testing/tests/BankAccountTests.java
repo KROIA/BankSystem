@@ -66,6 +66,9 @@ public class BankAccountTests extends TestSuite {
         // Display block: only members and admins may point a display at an account
         addTest("display_config_requires_membership", this::testDisplayConfigRequiresMembership);
 
+        // BS-392: an account icon never creates an item number
+        addTest("account_icon_never_creates_item_number", this::testIconNeedsExistingItem);
+
         // Manage-invariant (orphan-prevention) helper — pure, no manager needed
         addTest("manageInvariant_promotes_when_no_manage", this::testManageInvariantPromotesWhenNoManage);
         addTest("manageInvariant_promotes_deterministic_pick", this::testManageInvariantPromotesDeterministicPick);
@@ -548,6 +551,30 @@ public class BankAccountTests extends TestSuite {
             return pass("non-member refused, member allowed");
         } finally {
             if (!wasMember) account.removeUser(TEST_USER_A);
+        }
+    }
+
+    private TestResult testIconNeedsExistingItem() {
+        if (manager == null) return fail("ServerBankManager is null -- cannot run on slave server");
+        IServerBankAccount account = manager.getBankAccount(testAccountNr);
+        if (account == null) return fail("Test bank account missing");
+        ItemID known = ItemID.of(net.minecraft.world.item.Items.CHEST.getDefaultInstance());
+        ItemID unknown = new ItemID((short) 32_000);
+        ItemID before = account.getAccountIcon();
+        int numbers = net.kroia.banksystem.util.ItemIDManager.getItemIDMap().size();
+        try {
+            account.setAccountIcon(known);
+            account.setAccountIcon(unknown);
+            TestResult r = assertEquals("unknown number keeps the icon", known, account.getAccountIcon());
+            if (!r.passed()) return r;
+            new net.kroia.banksystem.networking.general.UpdateBankAccountRequest().handleOnMasterServer(
+                    new net.kroia.banksystem.networking.general.UpdateBankAccountRequest.InputData(testAccountNr, "", unknown,
+                            java.util.List.of(), java.util.Map.of()), "", TEST_USER_A).join();
+            r = assertEquals("unknown number from the screen keeps the icon", known, account.getAccountIcon());
+            if (!r.passed()) return r;
+            return assertEquals("no item number registered", numbers, net.kroia.banksystem.util.ItemIDManager.getItemIDMap().size());
+        } finally {
+            account.setAccountIcon(before);
         }
     }
 }

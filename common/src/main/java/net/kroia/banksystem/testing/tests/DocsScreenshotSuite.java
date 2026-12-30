@@ -810,8 +810,8 @@ public class DocsScreenshotSuite extends TestSuite {
         accountManagement();
         GuiNode row = Gui.find(n -> n.visible() && "BankUserWidget".equals(n.type())
                 && findIn(n, c -> QUENBY.equals(c.text())) != null, "Quenby's user row");
-        GuiNode edit = findIn(row, c -> c.visible() && "Edit Permissions".equals(c.text()));
-        if (edit == null) return "no Edit Permissions button in Quenby's row";
+        GuiNode edit = findIn(row, c -> c.visible() && "Edit permissions".equals(c.text()));
+        if (edit == null) return "no Edit permissions button in Quenby's row";
         Gui.click(edit);
         Gui.waitTicks(20);
         return null;
@@ -881,7 +881,7 @@ public class DocsScreenshotSuite extends TestSuite {
     /** Use Bank Items and Auto-deposit output ticked, an iron pickaxe laid out in the grid from the bank. */
     private @Nullable String bankTerminalCrafting() {
         useBlock(TERMINAL, BankTerminalScreen.class);
-        for (String text : List.of("Use Bank Items", "Auto-deposit output")) {
+        for (String text : List.of("Use bank items", "Auto-deposit output")) {
             List<GuiNode> boxes = Gui.findAll(n -> n.visible() && n.handle() instanceof CheckBox box && text.equals(box.getText()));
             if (boxes.isEmpty()) return "no check box " + text;
             boolean checked = Gui.onClient(() -> ((CheckBox) boxes.get(0).handle()).isChecked());
@@ -979,14 +979,15 @@ public class DocsScreenshotSuite extends TestSuite {
         return null;
     }
 
-    /** The audit list of Savings, Last 24h. */
+    /** The audit list of Savings, 24h. */
     private @Nullable String auditScreen() {
         open(() -> new AuditScreen(null, fixture.savings()), AuditScreen.class);
         // the label of a drop-down menu does not take clicks, its arrow button does: open the menu directly
-        GuiNode menu = Gui.find(n -> n.handle() instanceof DropDownMenu d && "All time".equals(d.getLabelText()), "range menu");
+        String all = tr("gui.banksystem.balance_history.timescale.all"), day = tr("gui.banksystem.balance_history.timescale.24h");
+        GuiNode menu = Gui.find(n -> n.handle() instanceof DropDownMenu d && all.equals(d.getLabelText()), "range menu");
         Gui.onClient(() -> ((DropDownMenu) menu.handle()).expand());
         Gui.waitTicks(5);
-        click(n -> "Last 24h".equals(n.text()), "Last 24h", true);
+        click(n -> day.equals(n.text()), day, true);
         Gui.waitTicks(DATA_TICKS);
         return null;
     }
@@ -1140,7 +1141,7 @@ public class DocsScreenshotSuite extends TestSuite {
     private static @Nullable Fixture cardFixture;
     private static int[] cardIds;
     private static final String CARD_NAME = "Farm supplies";
-    private static final int CARD_TINT = 0x80C71F;
+    private static final int CARD_TINT = 0x80D020;
 
     /** Server thread. */
     private static ServerBankAccount serverAccount(int number) {
@@ -1194,7 +1195,7 @@ public class DocsScreenshotSuite extends TestSuite {
                 Gui.click(node("card_account_" + fixture.farm()));
                 Gui.waitTicks(10);
                 setText(node("card_name"), CARD_NAME);
-                Gui.click(node("card_done"));
+                Gui.click(node("card_save"));
                 Gui.waitForScreen(CardStamperScreen.class, 40);
                 Gui.waitTicks(10);
                 return null;

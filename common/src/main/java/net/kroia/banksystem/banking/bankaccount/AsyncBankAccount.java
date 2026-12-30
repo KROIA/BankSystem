@@ -17,6 +17,7 @@ import net.kroia.banksystem.banking.clientdata.BankUserData;
 import net.kroia.banksystem.banking.clientdata.UserData;
 import net.kroia.banksystem.networking.multi_server.TransferStatusRequest;
 import net.kroia.banksystem.util.ItemID;
+import net.kroia.banksystem.util.ItemIDManager;
 import net.kroia.banksystem.util.MultiServerUtils;
 import net.kroia.banksystem.util.async_function_forwarding.AsyncForwardingRequest;
 import net.kroia.banksystem.util.async_function_forwarding.AsyncFunctionDataCodecs;
@@ -277,7 +278,11 @@ public class AsyncBankAccount implements IAsyncBankAccount {
                 case FunctionType.SetAccountIconAsync	-> 		        {
                     if(playerSender != null && !bankAccount.hasPermission(playerSender, BankPermission.MANAGE))
                         yield OutputData.of(input.function);
-                    bankAccount.setAccountIcon((ItemID)inputData.extra);
+                    ItemID icon = (ItemID)inputData.extra;
+                    if(playerSender != null && icon != null && !ItemIDManager.resolveAlias(icon).isValid())
+                        net.kroia.banksystem.networking.multi_server.ClientConsoleMessagePacket.sendRefusalFromMaster(playerSender,
+                                net.kroia.banksystem.util.BankSystemTextMessages.getUnknownIconMessage());
+                    bankAccount.setAccountIcon(icon); // refuses an unknown number
                     yield OutputData.of(input.function);
                 }
                 case FunctionType.GetAccountIconAsync	-> 		        OutputData.of(input.function, bankAccount.getAccountIcon());
