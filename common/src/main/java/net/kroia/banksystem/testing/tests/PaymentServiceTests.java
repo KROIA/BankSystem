@@ -77,6 +77,7 @@ public class PaymentServiceTests extends TestSuite {
         addTest("standing_order_missed_run", this::orderMissed);
         addTest("standing_order_pause_edit_delete", this::orderManage);
         addTest("admin_reset_cancels_queued_outgoing", this::adminReset);
+        addTest("reserved_by_banksystem_counts_only_queued_payments", this::reservedByBankSystem);
         addTest("delete_recipient_cancels_payments_and_orders", this::deleteRecipient);
         addTest("delete_sender_cancels_payments", this::deleteSender);
         addTest("money_send_command_path", this::moneySend);
@@ -402,6 +403,29 @@ public class PaymentServiceTests extends TestSuite {
         r = assertTrue("all released, no orphan entry", locked(a) == 0L && free(a) == 10_000L && b.getQueuedPayments().isEmpty());
         if (!r.passed()) return r;
         return pass("admin reset cancels queued outgoing");
+    }
+
+    private TestResult reservedByBankSystem() {
+        if (!fixture()) return fail("fixture");
+        int nr = a.getAccountNumber();
+        b.setAutoAccept(false);
+        TestResult r = assertEquals("nothing queued", java.util.OptionalLong.of(0L), manager.getReservedByBankSystem(nr, money));
+        if (!r.passed()) return r;
+        send(300L);
+        send(50L);
+        a.getBank(money).lockAmount(200L); // another mod's reserve (market order)
+        r = assertEquals("both payments, not the other lock", java.util.OptionalLong.of(350L), manager.getReservedByBankSystem(nr, money));
+        if (!r.passed()) return r;
+        r = assertEquals("nothing on the receiver", java.util.OptionalLong.of(0L), manager.getReservedByBankSystem(b.getAccountNumber(), money));
+        if (!r.passed()) return r;
+        PaymentService.cancelOutgoing(nr, money);
+        r = assertEquals("cancelled payments don't count", java.util.OptionalLong.of(0L), manager.getReservedByBankSystem(nr, money));
+        if (!r.passed()) return r;
+        r = assertEquals("the other lock stays", 200L, locked(a));
+        if (!r.passed()) return r;
+        r = assertTrue("unknown account: no answer", manager.getReservedByBankSystem(Integer.MAX_VALUE, money).isEmpty());
+        if (!r.passed()) return r;
+        return pass("reserved by BankSystem");
     }
 
     private TestResult deleteRecipient() {
