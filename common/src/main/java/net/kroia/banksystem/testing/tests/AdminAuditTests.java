@@ -48,6 +48,7 @@ import net.kroia.banksystem.data.TransferJournal;
 import net.kroia.banksystem.minecraft.item.custom.money.MoneyItem;
 import net.kroia.banksystem.networking.BankSystemNetworking;
 import net.kroia.banksystem.networking.multi_server.TransferParkedRequest;
+import net.kroia.banksystem.networking.multi_server.TransferStatusRequest;
 import net.kroia.banksystem.testing.BankSystemTestCategories;
 import net.kroia.banksystem.testing.LiveStateGuard;
 import net.kroia.testkit.TestCategory;
@@ -124,6 +125,7 @@ public class AdminAuditTests extends TestSuite {
         addTest("alert_is_sent_as_admin_line", this::alertAdminLine); // BS-381
         addTest("suspicion_flag_raise_and_read", this::flagRaise);
         addTest("undelivered_parked_report_survives_restart", this::parkedReportFile); // SM-542
+        addTest("repeated_parked_report_does_not_reopen", this::repeatedParkedReport); // SM-542
         addTest("suspicion_flag_migration_idempotent", this::flagMigration);
         addTest("audit_page_refuses_non_admin", this::pageAccess);
         addTest("suspicion_flagged_event_once", this::flagEvent); // Task #119
@@ -269,12 +271,12 @@ public class AdminAuditTests extends TestSuite {
         int account = Integer.MAX_VALUE - 2676;
         ItemID money = MoneyItem.getItemID();
         String tid = TransferJournal.newTransferId();
-        TransferParkedRequest.Input report = new TransferParkedRequest.Input(account, money, 500L, tid, "bs267 slave test repeat");
+        TransferParkedRequest.Input report = new TransferParkedRequest.Input(account, money, 500L, tid, true, "bs267 slave test repeat");
         if (!trusted) {
             Boolean ok = await(BankSystemNetworking.TRANSFER_PARKED_REQUEST.sendRequestToMaster(report), WAIT_MS);
             return Boolean.FALSE.equals(ok) ? pass("untrusted slave: report refused") : fail("untrusted slave's report answered " + ok);
         }
-        AdminAudit.parkTransfer(account, money, 500L, tid, null, "bs267 slave test", null);
+        AdminAudit.parkTransfer(account, money, 500L, tid, null, "bs267 slave test", null, true);
         // the same report again (a retry after a lost answer): same FIFO link, so it arrives after the first one
         Boolean again = await(BankSystemNetworking.TRANSFER_PARKED_REQUEST.sendRequestToMaster(report), WAIT_MS);
         if (!Boolean.TRUE.equals(again)) return fail("repeated report answered " + again);
@@ -507,35 +509,95 @@ public class AdminAuditTests extends TestSuite {
         }
     }
 
-    /** SM-542: a report the master never got is written down and read back unchanged; the delivered one is taken out. */
+    /**
+     * SM-542: what a slave does at its start with the lines of the last session. An open outcome the master did not apply
+     * becomes a report, an applied one is done; a report is only taken out once the master has stored it.
+     */
     private TestResult parkedReportFile() {
         java.nio.file.Path dir = null;
         try {
             dir = java.nio.file.Files.createTempDirectory("banksystem-parked-report-test");
             java.nio.file.Path file = dir.resolve(TransferParkedRequest.FILE);
             ItemID item = new ItemID((short) 3);
-            String tid = TransferJournal.newTransferId();
-            var first = new TransferParkedRequest.Input(7, item, 500L, tid, "two\tparts\nand lines");
-            var second = new TransferParkedRequest.Input(8, item, 1L, null, "no id");
-            TransferParkedRequest.change(file, l -> { l.add(TransferParkedRequest.toLine(first)); l.add("broken line"); l.add(TransferParkedRequest.toLine(second)); });
-            var read = TransferParkedRequest.read(file);
-            var expected = new TransferParkedRequest.Input(7, item, 500L, tid, "two parts and lines");
-            if (!read.equals(List.of(expected, second))) return fail("read " + read);
-            // what a restarted slave does once the master has answered
-            for (var in : read) TransferParkedRequest.change(file, l -> l.remove(TransferParkedRequest.toLine(in)));
-            if (!TransferParkedRequest.read(file).isEmpty()) return fail("delivered reports still there");
+            List<TransferParkedRequest.Line> lines = new ArrayList<>();
+            String[] ids = new String[5]; // applied, not applied, unknown, report, refused report
+            for (int i = 0; i < ids.length; i++) {
+                ids[i] = TransferJournal.newTransferId();
+                lines.add(new TransferParkedRequest.Line(i < 3, i < 3 ? 1_000L + i : 0L,
+                        new TransferParkedRequest.Input(7, item, 500L + i, ids[i], i != 3, "details " + i)));
+            }
+            TransferParkedRequest.change(file, l -> { lines.forEach(x -> l.add(x.text())); l.add("broken line"); });
+            if (!TransferParkedRequest.read(file).equals(lines)) return fail("read " + TransferParkedRequest.read(file));
+            var tabs = new TransferParkedRequest.Line(false, 0L, new TransferParkedRequest.Input(8, item, 1L, null, true, "two\tparts\nand lines"));
+            if (tabs.text().split("\t").length != 8 || tabs.text().contains("\n")) return fail("details break the line: " + tabs.text());
+
+            List<String> asked = new ArrayList<>(), sent = new ArrayList<>();
+            byte[] states = {TransferStatusRequest.APPLIED, TransferStatusRequest.NOT_APPLIED, TransferStatusRequest.UNKNOWN};
+            boolean[] linkUp = {false};
+            TransferParkedRequest.resume(file, l -> {
+                asked.add(l.report().transferId());
+                return java.util.concurrent.CompletableFuture.completedFuture(linkUp[0]
+                        ? new TransferStatusRequest.OutputData(states[(int) (l.sentMs() - 1_000L)], Map.of())
+                        : TransferStatusRequest.OutputData.NO_ANSWER);
+            }, in -> {
+                if (!linkUp[0]) return java.util.concurrent.CompletableFuture.failedFuture(new IllegalStateException("link down"));
+                sent.add(in.transferId());
+                // the second one: no answer at first (null), then stored
+                Boolean answer = in.transferId().equals(ids[4]) ? Boolean.FALSE
+                        : in.transferId().equals(ids[2]) && java.util.Collections.frequency(sent, ids[2]) == 1 ? null : Boolean.TRUE;
+                return java.util.concurrent.CompletableFuture.completedFuture(answer);
+            });
+            long later = System.currentTimeMillis() + 2 * TransferStatusRequest.Results.TTL_MS;
+            TransferStatusRequest.retryTick(later); // still down, long after the normal wait
+            if (TransferParkedRequest.read(file).size() != 5) return fail("a line got lost while the link is down: " + TransferParkedRequest.read(file));
+            linkUp[0] = true;
+            for (int i = 0; i < 3; i++) TransferStatusRequest.retryTick(later);
+            if (sent.contains(ids[0])) return fail("an applied withdraw was reported");
+            for (int i = 1; i < 5; i++) {
+                int expected = i == 2 ? 2 : 1;
+                if (java.util.Collections.frequency(sent, ids[i]) != expected) return fail("report " + i + " not sent " + expected + "x: " + sent);
+            }
+            var left = TransferParkedRequest.read(file);
+            if (!left.equals(List.of(lines.get(4)))) return fail("only the refused report stays for the next start, got " + left);
             TransferParkedRequest.change(file, List::clear);
-            return assertTrue("empty file is deleted", !java.nio.file.Files.exists(file));
+            if (java.nio.file.Files.exists(file)) return fail("empty file not deleted");
+
+            java.nio.file.Files.write(file, new byte[]{(byte) 0xC3, (byte) 0x28, 10}); // no valid UTF-8
+            TransferParkedRequest.change(file, l -> l.add(lines.get(3).text()));
+            if (!TransferParkedRequest.read(file).equals(List.of(lines.get(3)))) return fail("a damaged file blocks new reports");
+            try (var files = java.nio.file.Files.list(dir)) {
+                return assertTrue("the damaged file is kept aside", files.anyMatch(p -> p.getFileName().toString().contains(".damaged-")));
+            }
         } catch (java.io.IOException e) {
             return fail("threw: " + e);
         } finally {
-            try {
-                if (dir != null) {
-                    java.nio.file.Files.deleteIfExists(dir.resolve(TransferParkedRequest.FILE));
-                    java.nio.file.Files.deleteIfExists(dir);
-                }
+            if (dir != null) try (var files = java.nio.file.Files.list(dir)) {
+                for (var p : files.toList()) java.nio.file.Files.deleteIfExists(p);
+                java.nio.file.Files.deleteIfExists(dir);
             } catch (java.io.IOException ignored) {}
         }
+    }
+
+    /** SM-542: a slave's report that arrives again after an admin settled its flag raises no new one and blocks nothing. */
+    private TestResult repeatedParkedReport() {
+        if (!ready()) return fail("live setup missing");
+        SuspicionFlagManager flags = BankSystemModBackend.getInstances_forTesting().SUSPICION_FLAG_MANAGER;
+        if (flags == null) return fail("no SuspicionFlagManager");
+        final int account = Integer.MAX_VALUE - 5423; // never a real account
+        ItemID money = MoneyItem.getItemID();
+        String tid = TransferJournal.newTransferId();
+        // twice at once, then again after the reset
+        var first = AdminAudit.raiseParkedOnce(account, money, 500L, tid, true, MARKER + "-repeat");
+        var second = AdminAudit.raiseParkedOnce(account, money, 500L, tid, true, MARKER + "-repeat");
+        if (!Boolean.TRUE.equals(await(first, 10_000)) || !Boolean.TRUE.equals(await(second, 10_000))) return fail("report not stored");
+        if (!net.kroia.banksystem.banking.ledger.KeptReserves.isOpen(account, money)) return fail("flag not open");
+        net.kroia.banksystem.banking.ledger.KeptReserves.settle(account, money, true);
+        if (!Boolean.TRUE.equals(await(AdminAudit.raiseParkedOnce(account, money, 500L, tid, true, MARKER + "-repeat"), 10_000)))
+            return fail("the repeat must count as stored, else the slave keeps sending it");
+        if (net.kroia.banksystem.banking.ledger.KeptReserves.isOpen(account, money)) return fail("the repeat reopened a settled flag");
+        List<SuspicionFlagRecord> rows = await(flags.getRecent(account, 0, 0), 10_000);
+        long count = rows == null ? -1 : rows.stream().filter(r -> tid.equals(r.ref())).count();
+        return assertEquals("rows with this transfer id", 1L, count);
     }
 
     private TestResult flagMigration() {
@@ -551,7 +613,7 @@ public class AdminAuditTests extends TestSuite {
             List<String> first = DatabaseManager.migrateSuspicionFlag(c);
             List<String> second = DatabaseManager.migrateSuspicionFlag(c);
             c.commit();
-            if (first.size() != 6 || !second.isEmpty()) return fail("added " + first + " then " + second);
+            if (first.size() != 7 || !second.isEmpty()) return fail("added " + first + " then " + second);
             SuspicionFlagManager mgr = new SuspicionFlagManager(new TransactionLedgerTests.MemoryDb(c));
             List<SuspicionFlagRecord> rows = mgr.getRecent(7, 0, 0).get(10, TimeUnit.SECONDS);
             if (rows.size() != 1 || rows.get(0).severity() != 0 || rows.get(0).acknowledged()) return fail("old row " + rows);

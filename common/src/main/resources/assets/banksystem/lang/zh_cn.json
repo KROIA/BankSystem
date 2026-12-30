@@ -100,6 +100,8 @@
   "gui.banksystem.bank_account_management_item.locked_balance": "预留余额",
   "gui.banksystem.bank_account_management_item.total_balance": "总余额",
   "gui.banksystem.bank_account_management_item.close_bank_button.tooltip": "从玩家的账户中移除此物品。玩家将失去它。",
+  "gui.banksystem.bank_account_management_item.close_bank_button.locked": "此物品的一部分已为挂单或等待中的付款预留。\n请先取消它们。",
+  "gui.banksystem.bank_account_management_item.close_bank_button.locked_refused": "此物品的一部分已为挂单或等待中的付款预留，无法移除。",
   "gui.banksystem.bank_account_management_item.free_locked_balance_checkbox.tooltip": "将预留余额移回可用余额，使玩家可以重新使用。",
   "gui.banksystem.bank_account_management_item.balance_textbox.tooltip": "修改玩家账户中此物品的数量。",
   "gui.banksystem.bank_account_management_item.balance_label.tooltip": "你可以自由使用的数量。",

@@ -218,7 +218,7 @@ public interface IAsyncBankAccount {
 
     /**
      * Removes the bank for the specified itemID.
-     * Items will be lost.
+     * Items will be lost, also the locked part (open orders, queued payments): check the locked balance first.
      * @param itemID the itemID of the bank to remove
      */
     void removeBankAsync(ItemID itemID);
