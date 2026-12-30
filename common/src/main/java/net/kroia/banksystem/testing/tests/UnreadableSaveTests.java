@@ -131,7 +131,18 @@ public class UnreadableSaveTests extends TestSuite {
             for (String later : new String[]{"Bank_data/meta", "ItemIDs.nbt", "BankAccountBindings.nbt", "Companies"}) // written after users
                 delete(data(root).resolve(later));
             refusal = restart(root);
-            return refusal == null ? pass("started") : fail("start refused: " + refusal);
+            if (refusal != null) return fail("start refused: " + refusal);
+            manager().onPlayerJoin(PLAYER, "BS378Player");
+            return assertTrue("the first player gets a personal account", manager().getPersonalBankAccount(PLAYER) != null);
+        }));
+        addTest("cut_off_copy_with_bindings_refuses_start", () -> inScratchWorld(root -> {
+            delete(data(root));
+            String refusal = restart(root);
+            if (refusal != null) return fail("new world refused: " + refusal);
+            BankSystemModBackend.getInstances_forTesting().SERVER_DATA_HANDLER.saveAll();
+            if (!Files.exists(data(root).resolve("BankAccountBindings.nbt"))) return fail("setup: no bindings file");
+            for (String lost : new String[]{"Bank_data/meta", "ItemIDs.nbt", "Companies"}) delete(data(root).resolve(lost));
+            return refusedUnchanged(root, "its folder meta is missing");
         }));
         addTest("missing_bank_data_with_companies_refuses_start", () -> inScratchWorld(root -> {
             delete(data(root).resolve("Bank_data"));

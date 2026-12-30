@@ -523,6 +523,8 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity imp
         if (tag.contains("accountNumber")) {
             accountNumber = NbtCompat.getInt(tag, "accountNumber");
         }
+        // here and not in afterLoad: the screen built right after this already asks for data; never in the client sync tag
+        if (tag.contains(CONFIGURED_BY_KEY)) configuredBy = NbtCompat.getUUID(tag, CONFIGURED_BY_KEY);
         boolean placeholder = !tag.contains(PLACEHOLDER_KEY) || NbtCompat.getBoolean(tag, PLACEHOLDER_KEY);
         placeholderChanged = placeholder != placeholderEnabled;
         placeholderEnabled = placeholder;
@@ -554,7 +556,6 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity imp
     /** Client controller refresh after the base class loaded the tag (version-neutral part of loadAdditional). */
     private void afterLoad(CompoundTag tag, HolderLookup.Provider registries, DisplayType oldType, int oldAccount, int oldSlotCount) {
         if (tag.contains("Owner")) owner = NbtCompat.getUUID(tag, "Owner"); // saved with the block, never in the client sync tag
-        if (tag.contains(CONFIGURED_BY_KEY)) configuredBy = NbtCompat.getUUID(tag, CONFIGURED_BY_KEY);
         if (level != null && level.isClientSide() && isController()) {
             // Re-load pending data: super.loadAdditional calls buildAndInitGui→wireCallbacks
             // →applyPendingState which consumes it, then gui.deserializeTree replaces all
@@ -587,7 +588,7 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity imp
         UUID player = configuredBy;
         int account = accountNumber;
         // without the master the check would answer "no member": fail instead, so the screen keeps what it shows
-        if (BACKEND.isSlaveServer && !net.kroia.banksystem.util.MultiServerUtils.canInteractWithBankSystem())
+        if (masterMissing())
             return CompletableFuture.failedFuture(new IllegalStateException("no connection to the master"));
         var manager = BACKEND.SERVER_BANK_MANAGER.getAsync();
         CompletableFuture<Boolean> check = player == null ? manager.bankAccountExistsAsync(account)
@@ -595,12 +596,18 @@ public class BankSystemDisplayBlockEntity extends AbstractDisplayBlockEntity imp
                         .thenCompose(may -> may ? manager.bankAccountExistsAsync(account) : CompletableFuture.completedFuture(false));
         return check.thenCompose(allowed -> {
             requireConfig(player, account);
+            if (!allowed && masterMissing()) // the link dropped during the check
+                throw new IllegalStateException("no connection to the master");
             polledAccess = allowed;
             return allowed ? read.get() : CompletableFuture.<T>completedFuture(null);
         }).thenApply(result -> {
             requireConfig(player, account);
             return result;
         });
+    }
+
+    private static boolean masterMissing() {
+        return BACKEND.isSlaveServer && !net.kroia.banksystem.util.MultiServerUtils.canInteractWithBankSystem();
     }
 
     private void requireConfig(@Nullable UUID player, int account) {

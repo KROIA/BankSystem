@@ -779,7 +779,7 @@ public class BankSystemDataHandler extends DataPersistence implements IBankSyste
             boolean interruptedFirstSave = bankData.getOrDefault("users", new ListTag()).isEmpty()
                     && bankData.getOrDefault("bankAccounts", new ListTag()).isEmpty()
                     && !fileExists(getAbsoluteSavePath(ITEM_IDS_FILE_NAME)) && !fileExists(getAbsoluteSavePath(OLD_BANK_DATA_FILE_NAME))
-                    && !folderExists(getAbsoluteSavePath(COMPANIES_FOLDER_NAME));
+                    && !fileExists(getAbsoluteSavePath(BANK_ACCOUNT_BINDINGS_FILE_NAME)) && !folderExists(getAbsoluteSavePath(COMPANIES_FOLDER_NAME));
             String lost = metaList.isEmpty() && !interruptedFirstSave ? "meta" : null;
             for (String list : new String[]{"users", "bankAccounts"}) {
                 // only "empty" is compared, not the number: a crash can leave lists of two saves

@@ -2638,7 +2638,7 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
         boolean intact = true;
         CompoundTag metaData = NbtCompat.getCompound(listTags.getOrDefault("meta", new ListTag()), 0);
         int version = NbtCompat.getInt(metaData, "version");
-        nextAccountNumber = NbtCompat.getInt(metaData, "nextAccountNumber");
+        nextAccountNumber = Math.max(1, NbtCompat.getInt(metaData, "nextAccountNumber")); // no meta after an interrupted first save
 
 
         // Load item cent scale factors
