@@ -4,10 +4,12 @@ import net.kroia.banksystem.BankSystemMod;
 import net.kroia.banksystem.BankSystemModSettings;
 import net.kroia.banksystem.banking.card.CardSpec;
 import net.kroia.banksystem.networking.general.PaymentRequest;
+import net.kroia.banksystem.util.BankSystemGuiElement;
 import net.kroia.banksystem.util.BankSystemGuiScreen;
 import net.kroia.banksystem.util.ItemDisplayName;
 import net.kroia.banksystem.util.ItemID;
 import net.kroia.banksystem.util.MoneyFormat;
+import net.kroia.modutilities.gui.GuiColors;
 import net.kroia.modutilities.gui.elements.Button;
 import net.kroia.modutilities.gui.elements.CheckBox;
 import net.kroia.modutilities.gui.elements.EmptyButton;
@@ -37,9 +39,9 @@ import java.util.function.Consumer;
  */
 public class CardSettingsElement extends GuiElement {
     private static final String PREFIX = "gui." + BankSystemMod.MOD_ID + ".card_stamper.";
-    private static final int SELECTED_COLOR = 0xFF3A7BD5;
-    public static final int[] PALETTE = {0xFFFFFF, 0xD8D8D8, 0x808080, 0x1D1D21, 0x835432, 0xB02E26, 0xF9801D, 0xFED83D,
-            0x80C71F, 0x5E7C16, 0x169C9C, 0x3AB3DA, 0x3C44AA, 0x8932B8, 0xC74EBD, 0xF38BAA};
+    /** The swatches of the layered look editor (share design), so cards and shares offer one colour set. */
+    public static final int[] PALETTE = {0xFFFFFF, 0xD0D0D0, 0x808080, 0x303030, 0xE03030, 0xE07020, 0xE0D020, 0x80D020,
+            0x20A020, 0x20C0A0, 0x20A0E0, 0x2040E0, 0x8020E0, 0xE020C0, 0xE08090, 0x804020};
     private static final long[] PERIODS = {CardSpec.PERIOD_NEVER, CardSpec.PERIOD_HOUR, CardSpec.PERIOD_DAY,
             CardSpec.PERIOD_WEEK, CardSpec.PERIOD_MONTH};
     private static final String[] PERIOD_KEYS = {"period_never", "period_hour", "period_day", "period_week", "period_month"};
@@ -71,6 +73,14 @@ public class CardSettingsElement extends GuiElement {
     private boolean enabled = true;
     private final Map<UUID, CheckBox> userBoxes = new LinkedHashMap<>();
     private final List<LimitRow> limitRows = new ArrayList<>();
+    private State clean;
+
+    /** Everything the form holds, for "are there unsaved edits?". */
+    public record State(String name, int tint, int periodIdx, boolean enabled, boolean onlyListed, Set<UUID> users,
+                        List<Limit> limits) {}
+
+    /** One limit row as typed. */
+    public record Limit(ItemID item, String amount) {}
 
     /**
      * @param host     the screen that shows this element (parent of the item picker)
@@ -110,6 +120,7 @@ public class CardSettingsElement extends GuiElement {
         refreshSwatches();
         refreshPeriods();
         refreshEmptyHint();
+        markClean();
     }
 
     private static VerticalListView newList() {
@@ -132,6 +143,49 @@ public class CardSettingsElement extends GuiElement {
     }
 
     public String cardName() { return nameBox.getText().trim(); }
+
+    // ---- unsaved edits ------------------------------------------------------------------------------------------
+
+    public State state() {
+        List<Limit> limits = new ArrayList<>();
+        for (LimitRow r : limitRows) limits.add(new Limit(r.item, r.amountBox.getText()));
+        return new State(nameBox.getText(), tint(), periodIdx, enabled, onlyListedBox.isChecked(), checkedUsers(), limits);
+    }
+
+    private Set<UUID> checkedUsers() {
+        Set<UUID> users = new HashSet<>();
+        for (Map.Entry<UUID, CheckBox> e : userBoxes.entrySet()) if (e.getValue().isChecked()) users.add(e.getKey());
+        return users;
+    }
+
+    public void markClean() { clean = state(); }
+
+    /** For a save that was answered later: {@code saved} is what was sent. */
+    public void markClean(State saved) { clean = saved; }
+
+    /** The member list was replaced: only the checked users count as unchanged, the other edits stay. */
+    public void markUsersClean() {
+        clean = new State(clean.name(), clean.tint(), clean.periodIdx(), clean.enabled(), clean.onlyListed(), checkedUsers(), clean.limits());
+    }
+
+    public boolean isDirty() { return !state().equals(clean); }
+
+    public State cleanState() { return clean; }
+
+    /** Back to the last clean state. */
+    public void revert() {
+        enabled = clean.enabled();
+        onlyListedBox.setChecked(clean.onlyListed());
+        nameBox.setText(clean.name());
+        setTint(clean.tint());
+        periodIdx = clean.periodIdx();
+        refreshPeriods();
+        for (Map.Entry<UUID, CheckBox> e : userBoxes.entrySet()) e.getValue().setChecked(clean.users().contains(e.getKey()));
+        limitRows.clear();
+        limitList.removeChilds();
+        for (Limit l : clean.limits()) addLimit(l.item(), 0).amountBox.setText(l.amount());
+        refreshEmptyHint();
+    }
 
     /** The form as a request payload; null (after {@code onError}) when a limit amount is unreadable. */
     public PaymentRequest.CardEdit toEdit() {
@@ -220,11 +274,12 @@ public class CardSettingsElement extends GuiElement {
         net.kroia.modutilities.gui.client.ClientCompat.setScreen(picker);
     }
 
-    private void addLimit(ItemID id, long raw) {
+    private LimitRow addLimit(ItemID id, long raw) {
         LimitRow row = new LimitRow(id, raw);
         limitRows.add(row);
         limitList.addChild(row);
         refreshEmptyHint();
+        return row;
     }
 
     /** "Only listed items" with an empty list: the card can pay nothing, so say it in the empty list. */
@@ -250,15 +305,15 @@ public class CardSettingsElement extends GuiElement {
             name.setEllipsisEnabled(true);
             amountBox.setId("card_limit_" + limitRows.size());
             amountBox.setMatchRegex(TextBox.createRegex_onlyNumerical(true, false, 12, 2));
-            amountBox.setText(String.format("%d.%02d", raw / BankSystemModSettings.ITEM_FRACTION_SCALE_FACTOR,
-                    raw % BankSystemModSettings.ITEM_FRACTION_SCALE_FACTOR));
+            amountBox.setText(MoneyFormat.plain(raw));
             amountBox.setHoverTooltipSupplier(() -> t("limit_tooltip"));
-            remove = new Button(t("remove"), () -> {
+            remove = new Button("X", () -> {
                 limitRows.remove(this);
                 limitList.removeChild(this);
                 refreshEmptyHint();
                 relayout.run();
             });
+            remove.setHoverTooltipSupplier(() -> t("remove"));
             addChild(icon);
             addChild(name);
             addChild(amountBox);
@@ -270,7 +325,7 @@ public class CardSettingsElement extends GuiElement {
 
         @Override
         protected void layoutChanged() {
-            int rw = remove.getTextWidth(remove.getText()) + 12;
+            int rw = getHeight();
             remove.setBounds(getWidth() - rw, 0, rw, getHeight());
             amountBox.setBounds(remove.getLeft() - 2 - 70, 0, 70, getHeight());
             icon.setBounds(0, 2, 16, 16);
@@ -289,7 +344,7 @@ public class CardSettingsElement extends GuiElement {
     }
 
     private void refreshPeriods() {
-        for (int i = 0; i < periodButtons.length; i++) BankSystemGuiScreen.setButtonColor(periodButtons[i], i == periodIdx ? SELECTED_COLOR : 0);
+        for (int i = 0; i < periodButtons.length; i++) BankSystemGuiScreen.setButtonColor(periodButtons[i], i == periodIdx ? GuiColors.SELECTED : 0);
     }
 
     private int bw(Button b) {
@@ -302,19 +357,23 @@ public class CardSettingsElement extends GuiElement {
     @Override
     protected void layoutChanged() {
         if (limitList == null) return; // super constructor
-        int sp = 4, rowH = 18;
+        int sp = BankSystemGuiElement.spacing, rowH = 20;
         int rw = getWidth();
         int y = 0;
-        nameLabel.setBounds(0, y, 50, rowH);
-        nameBox.setBounds(54, y, Math.min(rw - 54, 220), rowH);
+        // one label column, as wide as the longest of its labels
+        int labelW = Math.max(getTextWidth(nameLabel.getText()),
+                Math.max(getTextWidth(tintLabel.getText()), getTextWidth(periodLabel.getText()))) + 4;
+        int fx = labelW + sp;
+        nameLabel.setBounds(0, y, labelW, rowH);
+        nameBox.setBounds(fx, y, Math.min(rw - fx, 220), rowH);
         y += rowH + sp;
-        tintLabel.setBounds(0, y, 50, rowH);
+        tintLabel.setBounds(0, y, labelW, rowH);
         int sz = 14;
         for (int i = 0; i < swatches.length; i++)
-            swatches[i].setBounds(54 + i * (sz + 2), y + 2, sz, sz);
+            swatches[i].setBounds(fx + i * (sz + 2), y + 3, sz, sz);
         y += rowH + sp;
-        periodLabel.setBounds(0, y, 50, rowH);
-        int px = 54;
+        periodLabel.setBounds(0, y, labelW, rowH);
+        int px = fx;
         for (Button b : periodButtons) {
             b.setBounds(px, y, bw(b), rowH);
             px = b.getRight() + sp;

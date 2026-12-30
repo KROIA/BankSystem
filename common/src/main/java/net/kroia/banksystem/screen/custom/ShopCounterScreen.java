@@ -9,10 +9,12 @@ import net.kroia.banksystem.networking.entity.ShopCounterViewPacket;
 import net.kroia.banksystem.screen.uiElements.CardUsageBar;
 import net.kroia.banksystem.screen.uiElements.PlayerPickerPopup;
 import net.kroia.banksystem.screen.uiElements.WrappedLabel;
+import net.kroia.banksystem.util.BankSystemGuiElement;
 import net.kroia.banksystem.util.BankSystemGuiScreen;
 import net.kroia.banksystem.util.ItemID;
 import net.kroia.banksystem.util.MoneyFormat;
 import net.kroia.modutilities.gui.Gui;
+import net.kroia.modutilities.gui.GuiColors;
 import net.kroia.modutilities.gui.elements.Button;
 import net.kroia.modutilities.gui.elements.CloseButton;
 import net.kroia.modutilities.gui.elements.Frame;
@@ -45,8 +47,7 @@ import java.util.UUID;
 public class ShopCounterScreen extends BankSystemGuiScreen {
 
     private static final String P = "gui." + BankSystemMod.MOD_ID + ".shop_counter.";
-    private static final int PAD = 6, SP = 4, ROW = 20, LABEL_H = 12;
-    private static final int OK_COLOR = 0xFF55FF55, ERROR_COLOR = 0xFFFF5555;
+    private static final int PAD = BankSystemGuiElement.padding, SP = BankSystemGuiElement.spacing, ROW = 20, LABEL_H = 12;
     /** Keypad keys in grid order (4 columns); id suffix, label. */
     private static final String[][] KEYS = {
             {"7", "7"}, {"8", "8"}, {"9", "9"}, {"back", "<"},
@@ -101,7 +102,6 @@ public class ShopCounterScreen extends BankSystemGuiScreen {
     private final Label balanceLabel = new Label("");
     private final Label limitLabel = new Label("");
     private final CardUsageBar usageBar = new CardUsageBar();
-    private final Label usedLabel = new Label("");
     private final Button acceptButton = new Button(t("accept"));
     private final Button declineButton = new Button(t("decline"));
     private final Button doneButton = new Button(t("done"));
@@ -141,7 +141,8 @@ public class ShopCounterScreen extends BankSystemGuiScreen {
         workerAddButton.setId("sc_worker_add");
         workerAddButton.setOnFallingEdge(this::pickWorker);
         openButton.setId("sc_open");
-        openButton.setHoverTooltipSupplier(() -> t("config.open_tooltip"));
+        openButton.setHoverTooltipSupplier(() -> t(this.view.targetAccount() == 0 ? "config.open_needs_account" : "config.open_tooltip"));
+        itemResetButton.setHoverTooltipSupplier(() -> this.view.itemIsDefault() ? t("config.item_reset_unused") : "");
         openButton.setOnFallingEdge(() -> ShopCounterRequest.send(this.view.pos(), ShopCounterRequest.Op.SET_CONFIG_MODE, 0));
         LayoutGrid layout = new LayoutGrid();
         layout.columns = 1;
@@ -179,7 +180,6 @@ public class ShopCounterScreen extends BankSystemGuiScreen {
         balanceLabel.setId("sc_balance");
         limitLabel.setId("sc_limit");
         usageBar.setId("sc_bar");
-        usedLabel.setId("sc_used");
         acceptButton.setId("sc_accept");
         acceptButton.setOnFallingEdge(() -> ShopCounterRequest.sendAccept(this.view.pos(), this.view.amount(), this.view.item()));
         declineButton.setId("sc_decline");
@@ -191,7 +191,7 @@ public class ShopCounterScreen extends BankSystemGuiScreen {
         for (GuiElement e : new GuiElement[]{titleLabel, closeButton, settingsButton, statusLabel, itemIcon, itemNameLabel,
                 accountLabel, accountButton, itemLabel, itemChooseButton, itemResetButton, workersLabel, workerAddButton,
                 workerList, openButton, amountBox, sendButton, cancelButton, newSaleButton, payLabel, cardLabel, balanceLabel,
-                limitLabel, usageBar, usedLabel, acceptButton, declineButton, doneButton})
+                limitLabel, usageBar, acceptButton, declineButton, doneButton})
             panel.addChild(e); // the panel contains its content (bounds are panel-local, see updateLayout)
         keys.forEach(panel::addChild);
 
@@ -199,7 +199,7 @@ public class ShopCounterScreen extends BankSystemGuiScreen {
                 workerAddButton, workerList, openButton);
         checkoutElements.addAll(List.of(amountBox, sendButton, cancelButton, newSaleButton));
         checkoutElements.addAll(keys);
-        customerElements = List.of(payLabel, cardLabel, balanceLabel, limitLabel, usageBar, usedLabel, acceptButton,
+        customerElements = List.of(payLabel, cardLabel, balanceLabel, limitLabel, usageBar, acceptButton,
                 declineButton, doneButton);
         refresh();
     }
@@ -271,7 +271,7 @@ public class ShopCounterScreen extends BankSystemGuiScreen {
     }
 
     private static String amountText(long raw) {
-        return raw <= 0 ? "" : MoneyFormat.format(raw).replace("'", "");
+        return raw <= 0 ? "" : MoneyFormat.plain(raw);
     }
 
     /** Result line: the key's text with {item_name} and {amount} filled in. */
@@ -311,8 +311,8 @@ public class ShopCounterScreen extends BankSystemGuiScreen {
         itemNameLabel.setText(item);
         itemNameLabel.setEnabled(true);
         itemIcon.setEnabled(true);
-        itemResetButton.setEnabled(!view.itemIsDefault());
-        openButton.setClickable(view.targetAccount() != 0);
+        itemResetButton.setInteractive(!view.itemIsDefault());
+        openButton.setInteractive(view.targetAccount() != 0);
         workerList.removeChilds();
         for (int i = 0; i < view.workers().size(); i++)
             workerList.addChild(new WorkerRow(i, view.workers().get(i), i == 0));
@@ -336,7 +336,7 @@ public class ShopCounterScreen extends BankSystemGuiScreen {
             statusLabel.setEnabled(true);
         } else if (st == State.RESULT) {
             statusLabel.setText(resultText());
-            statusLabel.setTextColor(ShopCounterBlockEntity.KEY_PAID.equals(view.result()) ? OK_COLOR : ERROR_COLOR);
+            statusLabel.setTextColor(ShopCounterBlockEntity.KEY_PAID.equals(view.result()) ? GuiColors.SUCCESS_TEXT : GuiColors.ERROR_TEXT);
             statusLabel.setEnabled(true);
         }
     }
@@ -349,22 +349,21 @@ public class ShopCounterScreen extends BankSystemGuiScreen {
         balanceLabel.setText(view.balance() < 0 ? t("balance_unknown") : t("balance", MoneyFormat.format(view.balance()), name));
         boolean limited = view.cardLimit() >= 0;
         boolean unlimited = view.cardLimit() == ShopCounterBlockEntity.LIMIT_NONE;
-        limitLabel.setText(limited ? t("limit", MoneyFormat.format(view.cardLimit())) : t(unlimited ? "limit_none" : "no_limit"));
-        limitLabel.setTextColor(limited || unlimited ? 0xFFFFFFFF : ERROR_COLOR);
+        limitLabel.setText(limited ? t("limit", MoneyFormat.format(Math.max(0, view.cardUsed())) + " / " + MoneyFormat.format(view.cardLimit()))
+                : t(unlimited ? "limit_none" : "no_limit"));
+        limitLabel.setTextColor(limited || unlimited ? 0xFFFFFFFF : GuiColors.ERROR_TEXT);
         limitLabel.setEnabled(!view.cardName().isEmpty()); // no card data (not a user of the card): nothing to say about its limit
         usageBar.setEnabled(limited);
-        usedLabel.setEnabled(limited);
         usageBar.setRatio(limited && view.cardLimit() > 0 && view.cardUsed() >= 0 ? (float) ((double) view.cardUsed() / view.cardLimit()) : 0f);
         boolean preview = limited && view.cardLimit() > 0 && view.cardUsed() >= 0 && st == State.PENDING;
         usageBar.setPreviewRatio(preview ? (float) ((double) (view.cardUsed() + view.amount()) / view.cardLimit()) : 0f);
-        usedLabel.setText(t("used", MoneyFormat.format(Math.max(0, view.cardUsed())), MoneyFormat.format(view.cardLimit())));
         boolean pending = st == State.PENDING;
         acceptButton.setEnabled(pending);
         declineButton.setEnabled(pending);
         doneButton.setEnabled(st == State.RESULT);
         if (st == State.RESULT) {
             statusLabel.setText(resultText());
-            statusLabel.setTextColor(ShopCounterBlockEntity.KEY_PAID.equals(view.result()) ? OK_COLOR : ERROR_COLOR);
+            statusLabel.setTextColor(ShopCounterBlockEntity.KEY_PAID.equals(view.result()) ? GuiColors.SUCCESS_TEXT : GuiColors.ERROR_TEXT);
             statusLabel.setEnabled(true);
         } else if (st == State.ENTRY) {
             statusLabel.setText(t("not_ready"));
@@ -413,7 +412,7 @@ public class ShopCounterScreen extends BankSystemGuiScreen {
         ShopCounterBlockEntity.Screen mode = view.screen();
         int contentH = switch (mode) {
             case CONFIG -> 190 + 44;
-            case CUSTOMER -> PAD + ROW + SP + 18 + 3 * LABEL_H + SP + 8 + LABEL_H + SP + 26 + SP + ROW + PAD;
+            case CUSTOMER -> PAD + ROW + SP + 18 + 3 * LABEL_H + SP + 8 + SP + 26 + SP + ROW + PAD;
             default -> PAD + ROW + SP + 24 + SP + 4 * 22 + 3 * 2 + SP + 22 + PAD;
         };
         int ph = Math.min(sh - 10, contentH);
@@ -434,13 +433,16 @@ public class ShopCounterScreen extends BankSystemGuiScreen {
     }
 
     private void layoutConfig(int x, int y, int iw, int bottom) {
-        accountLabel.setBounds(x, y, iw, LABEL_H);
-        accountButton.setBounds(x, y + LABEL_H, iw, ROW);
-        y += LABEL_H + ROW + SP;
-        itemLabel.setBounds(x, y, iw, LABEL_H);
-        y += LABEL_H;
-        itemIcon.setBounds(x, y, 16, 16);
-        itemNameLabel.setBounds(x + 18, y, iw - 18, 16);
+        // labels beside their value, in one column
+        int labelW = Math.min(iw / 2, Math.max(closeButton.getTextWidth(accountLabel.getText()),
+                closeButton.getTextWidth(itemLabel.getText())) + 4);
+        int vx = x + labelW + SP, vw = iw - labelW - SP;
+        accountLabel.setBounds(x, y, labelW, ROW);
+        accountButton.setBounds(vx, y, vw, ROW);
+        y += ROW + SP;
+        itemLabel.setBounds(x, y, labelW, 16);
+        itemIcon.setBounds(vx, y, 16, 16);
+        itemNameLabel.setBounds(vx + 18, y, vw - 18, 16);
         y += 16 + 2;
         int half = (iw - SP) / 2;
         itemChooseButton.setBounds(x, y, half, ROW);
@@ -488,10 +490,7 @@ public class ShopCounterScreen extends BankSystemGuiScreen {
         limitLabel.setBounds(x, y + 2 * LABEL_H, iw, LABEL_H);
         y += 3 * LABEL_H + SP;
         usageBar.setBounds(x, y, iw, 8);
-        int usedW = Math.min(iw, closeButton.getTextWidth(usedLabel.getText()) + 6);
-        int ux = x + usageBar.tipX() - usedW / 2;
-        usedLabel.setBounds(Math.max(x, Math.min(ux, x + iw - usedW)), y + 10, usedW, LABEL_H);
-        statusLabel.setBounds(x, y + 10 + LABEL_H + SP, iw, Math.max(12, bottom - ROW - SP - (y + 10 + LABEL_H + SP)));
+        statusLabel.setBounds(x, y + 8 + SP, iw, Math.max(12, bottom - ROW - SP - (y + 8 + SP)));
         int half = (iw - SP) / 2;
         acceptButton.setBounds(x, bottom - ROW, half, ROW);
         declineButton.setBounds(x + half + SP, bottom - ROW, iw - half - SP, ROW);

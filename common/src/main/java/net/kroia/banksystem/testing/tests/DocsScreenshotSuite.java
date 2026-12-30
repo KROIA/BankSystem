@@ -1140,7 +1140,7 @@ public class DocsScreenshotSuite extends TestSuite {
     private static @Nullable Fixture cardFixture;
     private static int[] cardIds;
     private static final String CARD_NAME = "Farm supplies";
-    private static final int CARD_TINT = 0x80C71F;
+    private static final int CARD_TINT = 0x80D020;
 
     /** Server thread. */
     private static ServerBankAccount serverAccount(int number) {
@@ -1194,7 +1194,7 @@ public class DocsScreenshotSuite extends TestSuite {
                 Gui.click(node("card_account_" + fixture.farm()));
                 Gui.waitTicks(10);
                 setText(node("card_name"), CARD_NAME);
-                Gui.click(node("card_done"));
+                Gui.click(node("card_save"));
                 Gui.waitForScreen(CardStamperScreen.class, 40);
                 Gui.waitTicks(10);
                 return null;

@@ -68,6 +68,7 @@ public class CardScreensGuiTests extends TestSuite {
         addTest("management_disable_enable_reset_delete", this::manage);
         addTest("management_remove_member_and_disable_card_in_one_save", this::removeMemberAndDisable);
         addTest("management_card_settings_edit_limit", this::settingsEditLimit);
+        addTest("management_card_settings_close_asks", this::settingsCloseAsks); // BS-388 K1
         addTest("management_admin_edits_foreign_card_in_creative_only", this::foreignCardCreativeOnly); // BS-361
         addTest("management_layout_scale_2_and_3", this::managementLayout);
     }
@@ -187,20 +188,12 @@ public class CardScreensGuiTests extends TestSuite {
             fixture(Op.SET_USED, fx.account(), fx.card(), pct);
             openInfo();
             String want = MoneyFormat.format(CardScreensGuiFixtureRequest.LIMIT * pct / 100);
-            GuiNode used = waitFor(n -> "card_info_used_0".equals(n.name()) && want.equals(n.text()), "used label " + want);
-            GuiNode bar = byId("card_info_bar_0");
-            GuiNode limit = byId("card_info_limit_0");
-            if (used.y() < bar.y() + bar.height()) return fail(pct + " %: used label not below the bar: " + used + " vs " + bar);
-            if (used.x() < bar.x() || used.x() + used.width() > bar.x() + bar.width())
-                return fail(pct + " %: used label sticks out of the bar's width: " + used + " vs " + bar);
-            int tip = bar.x() + 1 + Math.round((bar.width() - 2) * pct / 100f);
-            int want0 = Math.max(bar.x(), Math.min(tip - used.width() / 2, bar.x() + bar.width() - used.width()));
-            if (Math.abs(used.x() - want0) > 2) return fail(pct + " %: label x " + used.x() + " does not follow the tip (" + want0 + ")");
-            if (!limit.text().contains(MoneyFormat.format(CardScreensGuiFixtureRequest.LIMIT))) return fail("limit: " + limit);
+            String text = want + " / " + MoneyFormat.format(CardScreensGuiFixtureRequest.LIMIT);
+            waitFor(n -> "card_info_limit_0".equals(n.name()) && text.equals(n.text()), "spent / limit " + text);
             Path shot = Screenshots.take("banksystem/card_info_" + pct + ".png");
             if (!Files.isRegularFile(shot)) return fail("no screenshot at " + pct + " %");
         }
-        return pass("used label follows the bar tip at 0, 50 and 100 %; screenshots card_info_0/50/100.png");
+        return pass("spent / limit at 0, 50 and 100 %; screenshots card_info_0/50/100.png");
     }
 
     private TestResult infoLayout() {
@@ -345,6 +338,28 @@ public class CardScreensGuiTests extends TestSuite {
         String want = MoneyFormat.format(newLimit);
         GuiNode label = waitFor(n -> ("card_item_limit_" + id + "_0").equals(n.name()) && n.text().contains(want), "limit label with " + want);
         return pass("row shows the new limit: " + label.text());
+    }
+
+    /** X on changed card settings asks; "Discard" leaves without a pending edit. */
+    private TestResult settingsCloseAsks() {
+        if (skipsHere()) return skip("untrusted slave or master down");
+        Output fx = fixture(Op.PREPARE, 0, 0, 0);
+        if (fx.account() == 0) return fail("fixture not prepared");
+        openManagement(fx.account());
+        int id = fx.card();
+        Gui.click(byId("card_settings_" + id));
+        Gui.waitForScreen(CardSettingsScreen.class, 20);
+        GuiNode box = byId("card_limit_0");
+        Gui.onClient(() -> ((net.kroia.modutilities.gui.elements.TextBox) box.handle()).setText("1.00"));
+        Gui.click(byId("card_close"));
+        Gui.waitForScreen(net.kroia.modutilities.gui.screens.QuestionScreen.class, 20);
+        String discard = Gui.onClient(() -> net.kroia.modutilities.gui.elements.QuestionWindow.word("discard"));
+        Gui.click(waitFor(n -> discard.equals(n.text()), "discard button"));
+        Gui.waitForScreen(BankAccountManagementScreen.class, 20);
+        Gui.click(byId("card_expand_" + id));
+        String want = MoneyFormat.format(CardScreensGuiFixtureRequest.LIMIT);
+        GuiNode label = waitFor(n -> ("card_item_limit_" + id + "_0").equals(n.name()) && n.text().contains(want), "unchanged limit " + want);
+        return pass("discarded, row still shows: " + label.text());
     }
 
     /** BS-361: an admin sees another player's card, but gets its buttons only in creative. */

@@ -16,17 +16,20 @@ import net.kroia.banksystem.util.BankSystemTextMessages;
 import net.kroia.banksystem.util.ItemID;
 import net.kroia.banksystem.util.MoneyFormat;
 import net.kroia.modutilities.gui.Gui;
+import net.kroia.modutilities.gui.GuiColors;
+import net.kroia.modutilities.gui.client.ClientCompat;
 import net.kroia.modutilities.gui.elements.Button;
 import net.kroia.modutilities.gui.elements.CheckBox;
 import net.kroia.modutilities.gui.elements.CloseButton;
 import net.kroia.modutilities.gui.elements.EmptyButton;
 import net.kroia.modutilities.gui.elements.ItemView;
 import net.kroia.modutilities.gui.elements.Label;
+import net.kroia.modutilities.gui.elements.QuestionWindow;
 import net.kroia.modutilities.gui.elements.TextBox;
 import net.kroia.modutilities.gui.elements.VerticalListView;
 import net.kroia.modutilities.gui.elements.base.GuiElement;
 import net.kroia.modutilities.gui.layout.LayoutGrid;
-import net.kroia.modutilities.gui.screens.ItemSelectionScreen;
+import net.kroia.modutilities.gui.screens.QuestionScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -48,9 +51,6 @@ import java.util.UUID;
 public class CardStamperFormScreen extends BankSystemGuiScreen {
     private static final String PREFIX = "gui." + BankSystemMod.MOD_ID + ".card_stamper.";
     private static final Component TITLE = Component.translatable(PREFIX + "form_title");
-    private static final int SELECTED_COLOR = 0xFF3A7BD5;
-    private static final int OK_COLOR = 0xFF55FF55;
-    private static final int ERROR_COLOR = 0xFFFF6655;
     private static String t(String key) {
         return Component.translatable(PREFIX + key).getString();
     }
@@ -68,18 +68,20 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
     private final VerticalListView accountList = newList();
     private final Label cardsLabel = new Label(t("cards"));
     private final VerticalListView cardList = newList();
-    private final Button newCardButton = new Button(t("new_card"), this::startNew);
+    private final Button newCardButton = new Button(t("new_card"), () -> keepEdits(this::startNew));
 
     // right column
     private final CardSettingsElement settings = new CardSettingsElement(this, m -> status(false, m),
             () -> updateLayout(getGui()));
-    private final Button saveButton = new Button(t("save"), this::onSave);
-    private final Button doneButton = new Button(t("done"), this::onClose);
+    private final Button saveButton = new Button(QuestionWindow.word("save"), this::onSave);
+    private final Button cancelButton = new Button(QuestionWindow.word("cancel"), this::cancel);
 
     // state
     private final List<BankAccountData> accounts = new ArrayList<>();
     private boolean accountsLoaded;
     private BankAccountData account;
+    /** The account a new card started with: choosing another one is an unsaved edit. */
+    private BankAccountData cleanAccount;
     private int cardId = 0; // 0 = new card
     private int cardsGen = 0;
     /** Admins see every account (the server answers the full account map to admins only). */
@@ -108,12 +110,14 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
         closeButton.setOutlineColor(0xFFde2510);
 
         saveButton.setId("card_save");
-        doneButton.setId("card_done");
+        cancelButton.setId("card_done");
+        closeButton.setId("card_close");
         accountLabel.setHoverTooltipSupplier(() -> t("account_tooltip"));
         for (GuiElement e : new GuiElement[]{titleLabel, closeButton, statusLabel, accountLabel, accountList, cardsLabel,
-                cardList, newCardButton, settings, saveButton, doneButton})
+                cardList, newCardButton, settings, saveButton, cancelButton})
             addElement(e);
 
+        accountList.addChild(new Label(t("loading")));
         refreshButtons();
         // own accounts, plus (admins only: the server sends the full account map to admins alone) every account
         getBankManager().getBankAccountsDataAsync(getThisPlayerUUID())
@@ -129,7 +133,10 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
                     return new ArrayList<>(out.values());
                 })
                 .thenAccept(list -> runLater(() -> onAccounts(list)));
-        getBankManager().isServerTrustedAsync().thenAccept(t -> untrusted = !Boolean.TRUE.equals(t));
+        getBankManager().isServerTrustedAsync().thenAccept(t -> runLater(() -> {
+            untrusted = !Boolean.TRUE.equals(t);
+            refreshButtons();
+        }));
     }
 
     // ---- state read by CardStamperScreen ------------------------------------------------------------------------
@@ -143,6 +150,41 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
     public int cardId() { return cardId; }
     public int tint() { return settings.tint(); }
     public String cardName() { return settings.cardName(); }
+    /** This server may not change cards (status text of the form: {@link #refuseUntrusted()}). */
+    public boolean untrusted() { return untrusted; }
+
+    // ---- unsaved edits ------------------------------------------------------------------------------------------
+
+    /** Called when the stamper opens the form, and whenever it holds what is stored. */
+    public void markClean() {
+        cleanAccount = account;
+        settings.markClean();
+    }
+
+    private boolean isDirty() {
+        return settings.isDirty() || cardId == 0 && cleanAccount != null && cleanAccount.accountNumber != accountNr();
+    }
+
+    private void revert() {
+        if (cardId == 0 && cleanAccount != null && cleanAccount.accountNumber != accountNr()) {
+            CardSettingsElement.State clean = settings.cleanState();
+            selectAccount(cleanAccount); // replaces the member check boxes and re-reads them as clean
+            settings.markClean(clean);
+        }
+        settings.revert();
+    }
+
+    /** Before another card replaces the edits of a loaded one: ask. A new card's fields have nothing to save to. */
+    private void keepEdits(Runnable then) {
+        if (cardId == 0 || !isDirty()) {
+            then.run();
+            return;
+        }
+        ClientCompat.setScreen(QuestionScreen.unsavedChanges(this, () -> {
+            revert();
+            then.run();
+        }, () -> save(then)));
+    }
 
     /** The form as a request payload; null (with a status text) when a limit amount is unreadable. */
     public PaymentRequest.CardEdit toEdit() {
@@ -176,6 +218,8 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
         cardId = 0;
         pendingCardId = 0;
         settings.reset(getThisPlayerUUID());
+        markClean();
+        refreshTitle();
         refreshButtons();
         updateLayout(getGui());
     }
@@ -195,32 +239,45 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
         for (BankAccountData a : accounts)
             accountList.addChild(new AccountRowButton(a));
         if (accounts.isEmpty()) accountList.addChild(new Label(t("no_accounts")));
-        if (account == null && !accounts.isEmpty()) selectAccount(accounts.get(0));
-        else if (account != null) selectAccount(account);
+        if (account == null && !accounts.isEmpty()) {
+            selectAccount(accounts.get(0));
+            cleanAccount = account;
+        } else if (account != null) selectAccount(account);
         updateLayout(getGui());
     }
 
     private class AccountRowButton extends Button {
         final BankAccountData data;
         AccountRowButton(BankAccountData data) {
-            super(data.accountName + " (#" + data.accountNumber + ")", () -> selectAccount(data));
+            super(data.accountName + " (#" + data.accountNumber + ")", () -> {
+                if (data.accountNumber == accountNr()) selectAccount(data);
+                else keepEdits(() -> selectAccount(data));
+            });
             this.data = data;
             setId("card_account_" + data.accountNumber);
-            setHeight(18);
+            setHeight(20);
         }
     }
 
     private void selectAccount(BankAccountData a) {
         boolean changed = account == null || account.accountNumber != a.accountNumber;
+        boolean leftCard = changed && cardId != 0;
         account = a;
-        if (changed) cardId = 0;
+        if (changed) {
+            cardId = 0;
+            cardList.removeChilds();
+            cardList.addChild(new Label(t("loading")));
+            refreshTitle();
+        }
         for (GuiElement e : accountList.getChilds())
-            if (e instanceof AccountRowButton b) setButtonColor(b, b.data.accountNumber == a.accountNumber ? SELECTED_COLOR : 0);
+            if (e instanceof AccountRowButton b) setButtonColor(b, b.data.accountNumber == a.accountNumber ? GuiColors.SELECTED : 0);
         // members as check boxes; the player starts checked
         Map<UUID, String> members = new java.util.LinkedHashMap<>();
         if (a.personalBankOwnerData != null) members.put(a.personalBankOwnerData.userUUID(), a.personalBankOwnerData.userName());
         for (BankUserData u : a.users.values()) members.putIfAbsent(u.userUUID, u.userName);
         settings.setMembers(members, !changed, getThisPlayerUUID());
+        if (leftCard) markClean(); // a new card pre-filled with the old one's fields: nothing to lose yet
+        else settings.markUsersClean();
         refreshCards();
         refreshButtons();
         updateLayout(getGui());
@@ -238,9 +295,9 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
                     if (out.result() != PaymentResult.OK) { showResult(out.result()); return; }
                     for (PaymentRequest.CardView c : out.cards()) {
                         Button b = new Button(c.name().isEmpty() ? "#" + c.cardId() : c.name() + " (#" + c.cardId() + ")",
-                                () -> { settings.setTint(c.tint()); apply(c); }); // picked in the list: its own color, not the form's old one
+                                () -> keepEdits(() -> apply(c)));
                         b.setId("card_pick_" + c.cardId());
-                        b.setHeight(18);
+                        b.setHeight(20);
                         cardList.addChild(b);
                     }
                     if (out.cards().isEmpty()) cardList.addChild(new Label(t("no_cards")));
@@ -270,6 +327,8 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
         cardId = c.cardId();
         // BS-348: the tint is the card record's (every copy shows it), so a stale slot stack never overrides it
         settings.apply(c, c.tint());
+        markClean();
+        refreshTitle();
         refreshButtons();
         status(true, t("loaded") + " #" + c.cardId());
         updateLayout(getGui());
@@ -284,19 +343,33 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
         return true;
     }
 
+    /** A new card is kept for the next stamp and the form closes; a loaded card is saved and the form stays. */
     private void onSave() {
-        if (account == null || cardId == 0 || refuseUntrusted()) return;
+        save(cardId == 0 ? this::leave : () -> {});
+    }
+
+    /** Runs {@code then} once the edits are stored; not when they are refused. */
+    private void save(Runnable then) {
+        if (refuseUntrusted()) return;
         PaymentRequest.CardEdit edit = toEdit();
         if (edit == null) return;
+        if (account == null || cardId == 0) {
+            markClean();
+            then.run();
+            return;
+        }
+        CardSettingsElement.State sent = settings.state();
         BankSystemNetworking.CARD_MANAGE_REQUEST.sendRequestToServer(new PaymentRequest.Input(Op.CARD_EDIT, account.accountNumber,
                         0, cardId, ItemID.INVALID_ID, 0, 0, 0, false, "", 0, 0, edit))
                 .thenAccept(out -> runLater(() -> {
                     if (!open) return;
                     showResult(out.result());
                     if (out.result() == PaymentResult.OK) {
+                        settings.markClean(sent);
                         refreshCards();
                         // CARD_EDIT saved the tint in the record (all copies follow); refresh the stack in the edit slot too
                         if (parent instanceof CardStamperScreen st) st.onCardSaved(account.accountNumber, cardId, tint());
+                        then.run();
                     }
                 }));
     }
@@ -307,23 +380,50 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
 
     private void status(boolean ok, String text) {
         statusLabel.setText(text);
-        statusLabel.setTextColor(ok ? OK_COLOR : ERROR_COLOR);
+        statusLabel.setTextColor(ok ? GuiColors.SUCCESS_TEXT : GuiColors.ERROR_TEXT);
+    }
+
+    private void refreshTitle() {
+        String name = settings.cardName();
+        titleLabel.setText(cardId == 0 ? TITLE.getString()
+                : TITLE.getString() + " - " + (name.isEmpty() ? "" : name + " ") + "(#" + cardId + ")");
     }
 
     private void refreshButtons() {
-        saveButton.setEnabled(cardId != 0);
-        newCardButton.setEnabled(cardId != 0);
+        saveButton.setInteractive(!untrusted);
+        saveButton.setHoverTooltipSupplier(() -> untrusted ? BankAccountManagementScreen.UNTRUSTED_SERVER.getString() : "");
+        newCardButton.setInteractive(cardId != 0);
+        newCardButton.setHoverTooltipSupplier(() -> cardId == 0 ? t("new_card_already") : "");
         for (GuiElement e : cardList.getChilds()) // mark the loaded card's button
             if (e instanceof Button b && b.getId() != null && b.getId().startsWith("card_pick_"))
-                setButtonColor(b, b.getId().equals("card_pick_" + cardId) ? SELECTED_COLOR : 0);
+                setButtonColor(b, b.getId().equals("card_pick_" + cardId) ? GuiColors.SELECTED : 0);
+    }
+
+    /** Leaves without asking. */
+    private void leave() {
+        // with a parent (the stamper) the form lives on as its state holder: answers must still apply after leaving
+        if (parent == null) open = false;
+        if (parent != null && minecraft != null) ClientCompat.setScreen(parent);
+        else super.onClose();
+    }
+
+    private void cancel() {
+        revert();
+        leave();
     }
 
     @Override
     public void onClose() {
-        // with a parent (the stamper) the form lives on as its state holder: answers must still apply after Done
-        if (parent == null) open = false;
-        if (parent != null && minecraft != null) net.kroia.modutilities.gui.client.ClientCompat.setScreen(parent);
-        else super.onClose();
+        if (!isDirty()) {
+            leave();
+            return;
+        }
+        ClientCompat.setScreen(QuestionScreen.unsavedChanges(this, this::cancel, () -> save(this::leave)));
+    }
+
+    @Override
+    public void tick() {
+        setButtonColor(saveButton, isDirty() ? GuiColors.UNSAVED : 0);
     }
 
     // ---- layout -------------------------------------------------------------------------------------------------
@@ -334,7 +434,7 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
 
     @Override
     protected void updateLayout(Gui gui) {
-        int p = 5, sp = 4, rowH = 18;
+        int p = 5, sp = 5, rowH = 20;
         int w = getWidth() - 2 * p;
         closeButton.setBounds(getWidth() - p - 20, p, 20, 20);
         titleLabel.setBounds(p, p, w - 30, 20);
@@ -346,7 +446,7 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
         // left column
         int lw = Math.min(170, w / 3);
         accountLabel.setBounds(p, top, lw, Label.DEFAULT_HEIGHT);
-        int accH = Math.min(accountList.getChilds().size() * 19 + 4, (bottom - top) / 3);
+        int accH = Math.min(accountList.getChilds().size() * 21 + 4, (bottom - top) / 3);
         accountList.setBounds(p, accountLabel.getBottom() + 2, lw, Math.max(20, accH));
         cardsLabel.setBounds(p, accountList.getBottom() + sp, lw, Label.DEFAULT_HEIGHT);
         newCardButton.setBounds(p, bottom - rowH, lw, rowH);
@@ -355,8 +455,9 @@ public class CardStamperFormScreen extends BankSystemGuiScreen {
         // right column
         int rx = p + lw + sp * 2;
         int rw = getWidth() - p - rx;
-        saveButton.setBounds(rx + rw - bw(doneButton) - sp - bw(saveButton) - 10, bottom - rowH, bw(saveButton) + 10, rowH);
-        doneButton.setBounds(rx + rw - bw(doneButton), bottom - rowH, bw(doneButton), rowH);
+        int buttonW = Math.max(50, Math.max(bw(saveButton), bw(cancelButton)));
+        saveButton.setBounds(rx + rw - 2 * buttonW - sp, bottom - rowH, buttonW, rowH);
+        cancelButton.setBounds(rx + rw - buttonW, bottom - rowH, buttonW, rowH);
         settings.setBounds(rx, top, rw, Math.max(0, saveButton.getTop() - sp - top));
     }
 }

@@ -52,6 +52,7 @@ public class CardStamperGuiTests extends TestSuite {
         addTest("stamp_new_card", this::stampNew);
         addTest("copy_slot_stamps_the_same_ref", this::copySameRef);
         addTest("edit_changes_the_spec", this::edit);
+        addTest("closing_with_unsaved_edits_asks", this::unsavedAsks); // BS-388 K1
         addTest("personal_account_can_have_cards", this::personalAccount);
         addTest("only_listed_checkbox_checked_by_default", this::onlyListedDefault);
         addTest("share_stamper_says_max_supply_reached", this::shareStamperFull); // BS-364
@@ -126,7 +127,7 @@ public class CardStamperGuiTests extends TestSuite {
         Gui.click(byId("card_account_" + fx.account()));
         Gui.waitTicks(10);
         setText(byId("card_name"), name);
-        Gui.click(byId("card_done"));
+        Gui.click(byId("card_save")); // a new card: kept for the next stamp, back to the stamper
         Gui.waitForScreen(CardStamperScreen.class, 20);
         // the stamper's summary line shows the name once the form's settings are applied
         waitFor(n -> "card_summary".equals(n.name()) && n.text().contains(name), "summary with " + name);
@@ -223,6 +224,27 @@ public class CardStamperGuiTests extends TestSuite {
         Gui.click(byId("card_save"));
         Output after = waitState(o -> "After".equals(o.specName()));
         return assertEquals("After", after.specName());
+    }
+
+    /** X with a typed name asks; "Discard" throws the name away. */
+    private TestResult unsavedAsks() {
+        if (skipsHere()) return skip("untrusted slave (the master refuses its card requests) or master down");
+        Output fx = openStamper();
+        if (fx.account() == 0) return fail("fixture not prepared");
+        Gui.click(byId("card_configure"));
+        Gui.waitForScreen(CardStamperFormScreen.class, 20);
+        Gui.click(byId("card_account_" + fx.account()));
+        Gui.waitTicks(10);
+        setText(byId("card_name"), "Typed");
+        Gui.click(byId("card_close"));
+        Gui.waitForScreen(net.kroia.modutilities.gui.screens.QuestionScreen.class, 20);
+        String discard = Gui.onClient(() -> net.kroia.modutilities.gui.elements.QuestionWindow.word("discard"));
+        Gui.click(waitFor(n -> discard.equals(n.text()), "discard button"));
+        Gui.waitForScreen(CardStamperScreen.class, 20);
+        Gui.click(byId("card_configure"));
+        Gui.waitForScreen(CardStamperFormScreen.class, 20);
+        String name = byId("card_name").text();
+        return assertTrue("name after Discard is empty: '" + name + "'", name.isEmpty());
     }
 
     /** The owner of a personal account (not in its member list) sees it in the form and can be a card user. */
