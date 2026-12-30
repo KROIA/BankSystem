@@ -121,6 +121,7 @@ public class AdminAuditTests extends TestSuite {
         addTest("paged_query_filters_and_order", this::pagedQuery);
         addTest("admin_row_writes_audit_file_and_alert", this::adminRowAudit);
         addTest("alerts_toggle_persists_and_defaults", this::alertsToggle);
+        addTest("alert_is_sent_as_admin_line", this::alertAdminLine); // BS-381
         addTest("suspicion_flag_raise_and_read", this::flagRaise);
         addTest("suspicion_flag_migration_idempotent", this::flagMigration);
         addTest("audit_page_refuses_non_admin", this::pageAccess);
@@ -431,6 +432,22 @@ public class AdminAuditTests extends TestSuite {
             return pass("admin row -> 1 file line + 1 alert; player row ignored");
         } finally {
             AdminAudit.alertCapture = null;
+        }
+    }
+
+    /** The alert goes out marked "admins only", so no untrusted slave gets it (targets: MultiServerSecurityTests). */
+    private TestResult alertAdminLine() {
+        if (manager == null) return fail("live setup missing");
+        if (!new ServerBankSystemCommandHandler().banksystem_alerts(ADMIN, true)) return fail("setup: alerts not on");
+        String text = MARKER + "-adminline";
+        List<Boolean> sent = new CopyOnWriteArrayList<>();
+        ClientConsoleMessagePacket.sendSink_forTesting = (m, adminOnly) -> { if (m.contains(text)) sent.add(adminOnly); };
+        try {
+            AdminAudit.alert(() -> text);
+            if (!pumpUntil(() -> !sent.isEmpty(), WAIT_MS)) return fail("no alert was sent");
+            return assertFalse("an alert went out as a normal line: " + sent, sent.contains(false));
+        } finally {
+            ClientConsoleMessagePacket.sendSink_forTesting = null;
         }
     }
 

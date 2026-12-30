@@ -2360,6 +2360,23 @@ public class ServerBankManager implements ServerSaveableChunked, IServerBankMana
         return trusted != null && isSlaveServerTrusted(trusted) ? null : untrustedServer.get(playerUUID);
     }
 
+    /**
+     * BS-381: a join the slave could not report when it happened; the player has left it again. It only creates the account:
+     * the time is unknown, so a player the master has seen meanwhile keeps name and location, and for a name of two players
+     * any other join counts as later.
+     */
+    public void onPastPlayerJoin(UUID playerUUID, String playerName, String slaveID) {
+        if (!isSlaveServerTrusted(slaveID) || (userExists(playerUUID) && lastServer.containsKey(playerUUID))) return;
+        onPlayerJoin(playerUUID, playerName, slaveID);
+        onPlayerLeave(playerUUID, slaveID);
+        synchronized (lastServer) {
+            Map<UUID, String> later = new LinkedHashMap<>(lastServer);
+            later.remove(playerUUID);
+            lastServer.keySet().retainAll(Set.of(playerUUID));
+            lastServer.putAll(later);
+        }
+    }
+
     /** @param slaveID the slave the player left */
     public void onPlayerLeave(UUID playerUUID, String slaveID) {
         untrustedServer.remove(playerUUID, slaveID);

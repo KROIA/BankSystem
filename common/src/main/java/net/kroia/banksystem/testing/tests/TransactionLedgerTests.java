@@ -1635,7 +1635,9 @@ public class TransactionLedgerTests extends TestSuite {
         String tid = TransferJournal.newTransferId();
         AdminAudit.raise(otherAccountNr, SuspicionChecks.TRANSFER_PARKED, 2, 0, tid, "test: parked transfer");
         List<String> sent = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<String> normalLines = new java.util.concurrent.CopyOnWriteArrayList<>();
         net.kroia.banksystem.networking.multi_server.ClientConsoleMessagePacket.testSink = sent::add;
+        net.kroia.banksystem.networking.multi_server.ClientConsoleMessagePacket.sendSink_forTesting = (m, adminOnly) -> { if (!adminOnly) normalLines.add(m); };
         try {
             List<UpdateBankAccountRequest.InputData.BankData> data = new ArrayList<>();
             data.add(new UpdateBankAccountRequest.InputData.BankData(diamond, 0L, false, true, false, false));
@@ -1643,9 +1645,11 @@ public class TransactionLedgerTests extends TestSuite {
                     data, null), "", ADMIN).join();
             await(UpdateBankAccountRequest.lastParkedWarning, 30_000); // the warning is async (DB worker, then a server task)
         } finally {
+            net.kroia.banksystem.networking.multi_server.ClientConsoleMessagePacket.sendSink_forTesting = null;
             net.kroia.banksystem.networking.multi_server.ClientConsoleMessagePacket.testSink = null;
         }
         if (bank.getLockedBalance() != 0) return fail("reset did not run: locked " + bank.getLockedBalance());
+        if (normalLines.stream().anyMatch(m -> m.contains(tid))) return fail("BS-381: the warning went out as a normal line, not admins only");
         return assertTrue("admin warned with the parked transfer id, got " + sent, sent.stream().anyMatch(m -> m.contains(tid)));
     }
 

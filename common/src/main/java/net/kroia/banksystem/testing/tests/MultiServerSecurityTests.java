@@ -833,13 +833,13 @@ public class MultiServerSecurityTests extends TestSuite {
     private TestResult testPrivateLineTargets() {
         List<String> connected = List.of("trusted1", "trusted2", "untrusted1", "untrusted2");
         java.util.function.Predicate<String> trusted = s -> s.startsWith("trusted");
-        TestResult r = assertEquals("player on a trusted slave", List.of("trusted2"),
+        TestResult r = assertEquals("player on a trusted slave: all trusted ones, the noted location can be old", List.of("trusted1", "trusted2"),
                 ClientConsoleMessagePacket.targetSlaves("trusted2", null, connected, trusted, false));
         if (!r.passed()) return r;
         r = assertEquals("player on an untrusted slave", List.of("trusted1", "trusted2", "untrusted1"),
                 ClientConsoleMessagePacket.targetSlaves(null, "untrusted1", connected, trusted, false));
         if (!r.passed()) return r;
-        r = assertEquals("an untrusted slave claims a player of a trusted one", List.of("trusted2", "untrusted1"),
+        r = assertEquals("an untrusted slave claims a player of a trusted one", List.of("trusted1", "trusted2", "untrusted1"),
                 ClientConsoleMessagePacket.targetSlaves("trusted2", "untrusted1", connected, trusted, false));
         if (!r.passed()) return r;
         r = assertEquals("player's slave is no longer trusted", List.of("trusted1", "trusted2", "untrusted2"),
@@ -855,7 +855,19 @@ public class MultiServerSecurityTests extends TestSuite {
         }
         UUID player = UUID.fromString("00000000-0000-0000-0000-000000038101");
         ServerBankManager master = (ServerBankManager) manager;
+        UUID moved = UUID.fromString("00000000-0000-0000-0000-000000038102");
+        String late = "bs381-late-slave", now = "bs381-other-slave";
         try {
+            master.trustSlaveServer(late);
+            master.trustSlaveServer(now);
+            master.onPastPlayerJoin(moved, "BS381Player", late); // joined while the master was away, left again
+            r = assertTrue("a join reported late creates the user", master.userExists(moved));
+            if (!r.passed()) return r;
+            master.onPlayerJoin(moved, "BS381Player", now);
+            master.onPastPlayerJoin(moved, "BS381Old", late);
+            r = assertTrue("a join reported late doesn't move or rename the player", now.equals(master.getLastServer(moved))
+                    && master.getUserByUUID(moved).getName().equals("BS381Player"));
+            if (!r.passed()) return r;
             if (master.isSlaveServerTrusted("untrusted1")) return fail("test slave id is trusted");
             master.onPlayerJoin(player, "BS381Player", "untrusted1");
             r = assertTrue("an untrusted slave's join is noted only: no user, no trusted location", "untrusted1".equals(master.getUntrustedServer(player))
@@ -868,6 +880,9 @@ public class MultiServerSecurityTests extends TestSuite {
             return assertTrue("an untrusted slave can't rename a player or take the location", "".equals(master.getLastServer(player))
                     && master.getUserByUUID(player).getName().equals("BS381Player"));
         } finally {
+            master.untrustSlaveServer(late);
+            master.untrustSlaveServer(now);
+            master.removeUser(moved);
             master.removeUser(player);
         }
     }

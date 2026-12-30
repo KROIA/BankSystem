@@ -67,8 +67,13 @@ public class ClientConsoleMessagePacket extends BankSystemNetworkPacket {
         send(new ClientConsoleMessagePacket(admin, message, false), true);
     }
 
+    /** Test seam: every line for one player with its "admins only" mark, before it is sent. */
+    public static volatile @Nullable java.util.function.BiConsumer<String, Boolean> sendSink_forTesting = null;
+
     private static void send(ClientConsoleMessagePacket packet, boolean trustedOnly)
     {
+        var sink = sendSink_forTesting;
+        if (sink != null) sink.accept(packet.message, trustedOnly);
         UUID player = packet.receivingPlayer;
         if (player == null)
             packet.broadcastToSlaves();
@@ -82,17 +87,15 @@ public class ClientConsoleMessagePacket extends BankSystemNetworkPacket {
     }
 
     /**
-     * BS-381: the slaves that get a line for one player who is not on the master: the trusted slave the player joined
-     * last ({@code lastServer}), or all trusted ones when that isn't known. An untrusted slave can report a join that never
-     * happened ({@code untrustedServer}), so it is only added and does not take the line away from the others.
+     * BS-381: the slaves that get a line for one player who is not on the master: every trusted one (the noted location can
+     * be out of date), and an untrusted one only when the player is there: it says so ({@code untrustedServer}), or it was
+     * trusted when the player joined it ({@code lastServer}).
      */
     public static List<String> targetSlaves(@Nullable String lastServer, @Nullable String untrustedServer,
                                             Collection<String> connected, Predicate<String> trusted, boolean trustedOnly)
     {
-        boolean known = lastServer != null && connected.contains(lastServer) && trusted.test(lastServer);
         return connected.stream()
-                .filter(s -> trusted.test(s) || !trustedOnly)
-                .filter(s -> s.equals(lastServer) || s.equals(untrustedServer) || (!known && trusted.test(s)))
+                .filter(s -> trusted.test(s) || (!trustedOnly && (s.equals(lastServer) || s.equals(untrustedServer))))
                 .toList();
     }
     public static void sendMessageFromMaster(String message)
