@@ -1,11 +1,15 @@
 package net.kroia.banksystem.testing.tests;
 
 import net.kroia.banksystem.BankSystemMod;
+import net.kroia.banksystem.banking.company.AsyncCompanyManager;
 import net.kroia.banksystem.banking.company.PayoutSchedule;
+import net.kroia.banksystem.screen.custom.PayDividendScreen;
 import net.kroia.banksystem.screen.custom.PayoutEditScreen;
 import net.kroia.banksystem.screen.uiElements.PayMissedPopupScreen;
 import net.kroia.banksystem.testing.BankSystemTestCategories;
 import net.kroia.modutilities.gui.elements.CheckBox;
+import net.kroia.modutilities.gui.elements.QuestionWindow;
+import net.kroia.modutilities.gui.screens.QuestionScreen;
 import net.kroia.modutilities.gui.elements.TextBox;
 import net.kroia.testkit.TestCategory;
 import net.kroia.testkit.TestResult;
@@ -45,12 +49,15 @@ public class PayoutEditGuiTests extends TestSuite {
         addTest("amount_boxes_hold_plain_digits", this::plainAmounts);
         addTest("save_without_receiver_says_why", this::saveWithoutReceiver);
         addTest("refused_save_keeps_editor_open", () -> refused("save"));
+        addTest("delete_asks_first", this::deleteAsks);
         addTest("refused_delete_keeps_editor_open", () -> refused("delete"));
+        addTest("dividend_question_figures", this::dividendPreview);
     }
 
     @Override
     public void teardown() {
-        if (Gui.screen() instanceof PayoutEditScreen || Gui.screen() instanceof PayMissedPopupScreen) Gui.close();
+        if (Gui.screen() instanceof PayoutEditScreen || Gui.screen() instanceof PayMissedPopupScreen
+                || Gui.screen() instanceof QuestionScreen) Gui.close();
     }
 
     private static final int NO_COMPANY = Integer.MAX_VALUE;
@@ -106,6 +113,11 @@ public class PayoutEditGuiTests extends TestSuite {
         if (AutoTest.isMasterDown()) return skip("slave-masterdown cell: the master is down on purpose");
         openEditor(schedule(Gui.onClient(() -> Minecraft.getInstance().player.getUUID())));
         Gui.click(Gui.find(tr(PREFIX + button)));
+        if (button.equals("delete")) { // Delete asks first; the question's button has the same word
+            Gui.waitForScreen(QuestionScreen.class, 20);
+            Gui.click(Gui.find(tr(PREFIX + button)));
+            Gui.waitForScreen(PayoutEditScreen.class, 20);
+        }
         List<String> reasons = Arrays.stream(FAILURES).map(PayoutEditGuiTests::tr).toList();
         for (int i = 0; i < 1200; i++) {
             if (!(Gui.screen() instanceof PayoutEditScreen)) return fail("editor closed after a refused " + button);
@@ -113,6 +125,30 @@ public class PayoutEditGuiTests extends TestSuite {
             Gui.waitTicks(1);
         }
         return fail("no reason shown after " + button);
+    }
+
+    private TestResult deleteAsks() {
+        openEditor(schedule(Gui.onClient(() -> Minecraft.getInstance().player.getUUID())));
+        Gui.click(Gui.find(tr(PREFIX + "delete")));
+        Gui.waitForScreen(QuestionScreen.class, 20);
+        Gui.waitTicks(2);
+        Gui.click(Gui.find(Gui.onClient(() -> QuestionWindow.word("cancel"))));
+        Gui.waitForScreen(PayoutEditScreen.class, 20);
+        Gui.waitTicks(20);
+        boolean reason = Arrays.stream(FAILURES).map(PayoutEditGuiTests::tr)
+                .anyMatch(text -> !Gui.findAll(n -> n.visible() && text.equals(n.text())).isEmpty());
+        return assertTrue("Cancel keeps the payout: nothing was sent", !reason);
+    }
+
+    /** The company's own account (7) is not paid; with holders missing from the list the total is an upper bound. */
+    private TestResult dividendPreview() {
+        var listed = List.of(new AsyncCompanyManager.ShareholderWire(1, "a", 300L, 0f),
+                new AsyncCompanyManager.ShareholderWire(7, "own", 500L, 0f),
+                new AsyncCompanyManager.ShareholderWire(2, "b", 250L, 0f));
+        String exact = String.valueOf(PayDividendScreen.preview(listed, 3, 20L, 7, 100L));
+        String bound = String.valueOf(PayDividendScreen.preview(listed, 12, 20L, 7, 100L));
+        return assertEquals("shareholders and total", String.valueOf(new PayDividendScreen.Preview(2, 500L, true))
+                + String.valueOf(new PayDividendScreen.Preview(11, 2000L, false)), exact + bound);
     }
 
     private TestResult modesExclusive() {

@@ -2,6 +2,7 @@ package net.kroia.banksystem.testing.tests;
 
 import net.kroia.banksystem.screen.custom.ATMScreen;
 import net.kroia.banksystem.screen.custom.AuditScreen;
+import net.kroia.banksystem.screen.custom.CompanyManagementScreen;
 import net.kroia.banksystem.screen.uiElements.tabbody.StatisticsTabBody;
 import net.kroia.banksystem.testing.BankSystemTestCategories;
 import net.kroia.modutilities.gui.elements.Button;
@@ -34,11 +35,13 @@ public class UxScreensGuiTests extends TestSuite {
         addTest("audit_arrows_greyed_out", this::auditArrows);
         addTest("atm_withdraw_greyed_without_amount", this::atmNoAmount);
         addTest("statistics_bar_sections", this::barSections);
+        addTest("company_payouts_tab_and_danger_zone", this::companyTabs);
     }
 
     @Override
     public void teardown() {
-        if (Gui.screen() instanceof ATMScreen || Gui.screen() instanceof AuditScreen) Gui.close();
+        if (Gui.screen() instanceof ATMScreen || Gui.screen() instanceof AuditScreen
+                || Gui.screen() instanceof CompanyManagementScreen) Gui.close();
     }
 
     private static String text(String key, Object... args) {
@@ -93,6 +96,26 @@ public class UxScreensGuiTests extends TestSuite {
                 return fail(key + " arrow not greyed out on the only page");
         }
         return assertTrue("page number", shown(text("gui.banksystem.audit_screen.page", 1)) == 1);
+    }
+
+    /** A company that does not exist, opened with founder rights: every tab shows. */
+    private TestResult companyTabs() {
+        String company = "gui.banksystem.company_management_screen.";
+        Gui.onClient(() -> net.kroia.modutilities.gui.client.ClientCompat.setScreen(
+                new CompanyManagementScreen(Integer.MAX_VALUE, "UxTestCo", true, true)));
+        Gui.waitForScreen(CompanyManagementScreen.class, 100);
+        Gui.waitTicks(20);
+        Gui.click(text(company + "tab.payouts"));
+        Gui.waitTicks(10);
+        if (shown(text("gui.banksystem.payouts_overview_screen.new_payout")) != 1)
+            return fail("the Payouts tab does not show the payout list's actions");
+        Gui.click(text(company + "tab.danger"));
+        Gui.waitTicks(10);
+        String transfer = text(company + "transfer_founder");
+        var buttons = Gui.findAll(n -> n.visible() && n.handle() instanceof Button && transfer.equals(n.text()));
+        if (buttons.size() != 1) return fail("Transfer button not shown before a founder is picked");
+        return assertTrue("Transfer greyed out until a founder is picked",
+                !Gui.onClient(() -> ((Button) buttons.get(0).handle()).isClickable()));
     }
 
     private TestResult barSections() {

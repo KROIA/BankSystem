@@ -183,6 +183,8 @@ public class BalanceHistoryChart extends GuiElement {
             final int index = i;
             String label = Component.translatable(TIMESCALE_LABEL_KEYS[i]).getString();
             Button button = new Button(label, () -> selectTimescaleByIndex(index));
+            button.setHoverTooltipSupplier(() -> Component.translatable(
+                    "gui." + net.kroia.banksystem.BankSystemMod.MOD_ID + ".balance_history.keys_hint").getString());
             button.setTextFontScale(1.0f);
             int textWidth = getTextWidth(label);
             int textHeight = button.getTextHeight();
@@ -396,7 +398,7 @@ public class BalanceHistoryChart extends GuiElement {
     private void highlightTimescaleButton(int selectedIndex) {
         for (int i = 0; i < timescaleButtons.size(); i++) {
             Button b = timescaleButtons.get(i);
-            int color = (i == selectedIndex) ? b.getPressedColor() : defaultButtonBackgroundColor;
+            int color = (i == selectedIndex) ? net.kroia.modutilities.gui.GuiColors.SELECTED : defaultButtonBackgroundColor;
             b.setBackgroundColor(color);
         }
     }

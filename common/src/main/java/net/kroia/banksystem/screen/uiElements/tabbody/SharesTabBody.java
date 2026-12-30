@@ -4,13 +4,13 @@ import net.kroia.banksystem.BankSystemMod;
 import net.kroia.banksystem.banking.company.AsyncCompanyManager;
 import net.kroia.banksystem.screen.custom.CompanyManagementScreen;
 import net.kroia.banksystem.screen.custom.ShareLookEditor;
-import net.kroia.banksystem.screen.uiElements.AskPopupScreen;
-import net.kroia.banksystem.screen.uiElements.InfoPopupScreen;
 import net.kroia.banksystem.screen.uiElements.WrappedLabel;
 import net.kroia.modutilities.gui.elements.Button;
 import net.kroia.modutilities.gui.elements.Label;
 import net.kroia.modutilities.gui.elements.VerticalListView;
 import net.kroia.modutilities.gui.elements.base.GuiElement;
+import net.kroia.modutilities.gui.screens.InfoScreen;
+import net.kroia.modutilities.gui.screens.QuestionScreen;
 import net.kroia.modutilities.gui.layout.LayoutGrid;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -59,6 +59,7 @@ public class SharesTabBody extends TabBody {
         addChild(refreshButton);
         addChild(stamperList);
 
+        stamperList.addChild(new Label(Component.translatable(PREFIX + "stats_loading").getString()));
         fetchStampers();
     }
 
@@ -85,26 +86,22 @@ public class SharesTabBody extends TabBody {
     /** Spec §4.3 — asks for confirmation, then forwards the MANAGE-gated unbind to master. */
     private void onUnbindClicked(BlockPos pos) {
         if (!editable) return;
-        AskPopupScreen popup = AskPopupScreen.warningPopup(screen,
-                () -> doUnbind(pos),
-                () -> {},
+        net.kroia.banksystem.util.BankSystemGuiScreen.switchScreen(new QuestionScreen(screen,
                 Component.translatable(PREFIX + "unbind_confirm_title").getString(),
-                Component.translatable(PREFIX + "unbind_confirm_msg",
-                        pos.getX(), pos.getY(), pos.getZ()).getString());
-        net.kroia.banksystem.util.BankSystemGuiScreen.switchScreen(popup);
+                Component.translatable(PREFIX + "unbind_confirm_msg", pos.getX(), pos.getY(), pos.getZ()).getString(),
+                Component.translatable(PREFIX + "unbind").getString(),
+                () -> doUnbind(pos)));
     }
 
     private void doUnbind(BlockPos pos) {
         AsyncCompanyManager.unbindStamperAsync(screen.getCompanyId(), pos, screen.callerUUID())
                 .thenAccept(out -> onClientThread(() -> {
                     if (out == null || out.resultCode() != AsyncCompanyManager.CODE_OK) {
-                        net.kroia.banksystem.util.BankSystemGuiScreen.switchScreen(new InfoPopupScreen(screen,
+                        net.kroia.banksystem.util.BankSystemGuiScreen.switchScreen(new InfoScreen(screen,
                                 Component.translatable(PREFIX + "error_title").getString(),
                                 Component.translatable(PREFIX + "action_failed").getString()));
-                        // Refresh anyway — a NOT_FOUND result means the list entry was stale.
-                        fetchStampers();
-                        return;
                     }
+                    // Refresh also after a failure: a NOT_FOUND result means the list entry was stale.
                     fetchStampers();
                 }));
     }

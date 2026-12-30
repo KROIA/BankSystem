@@ -164,7 +164,8 @@ public class StatisticsTabBody extends TabBody {
 
     private void updateTfButtonStyles() {
         for (int i = 0; i < tfButtons.length; i++)
-            tfButtons[i].setBackgroundColor(i == selectedTimeframe ? 0xFF3355AA : 0xFF404040);
+            net.kroia.modutilities.gui.GuiColors.setButtonColor(tfButtons[i],
+                    i == selectedTimeframe ? net.kroia.modutilities.gui.GuiColors.SELECTED : 0);
     }
 
     private void fetchStats() {
@@ -280,7 +281,8 @@ public class StatisticsTabBody extends TabBody {
                     currencyTotal += s.amount();
                 }
                 String intervalStr = (s.mode() == (byte) PayoutSchedule.Mode.ONE_TIME.ordinal())
-                        ? "Once" : TimeFormat.formatTickDuration(s.intervalTicks());
+                        ? Component.translatable("gui." + BankSystemMod.MOD_ID + ".payout_row_widget.one_time").getString()
+                        : TimeFormat.formatTickDuration(s.intervalTicks());
                 rows.add(new String[]{target, amountStr + " / " + intervalStr});
                 rowIcons.add(new ItemStack[]{null, currencyIcon});
             }

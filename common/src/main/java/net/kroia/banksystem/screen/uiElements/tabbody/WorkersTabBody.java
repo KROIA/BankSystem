@@ -8,13 +8,16 @@ import net.kroia.banksystem.banking.clientdata.UserData;
 import net.kroia.banksystem.networking.general.UpdateBankAccountRequest;
 import net.kroia.banksystem.screen.custom.BankAccountManagementScreen;
 import net.kroia.banksystem.screen.custom.CompanyManagementScreen;
-import net.kroia.banksystem.screen.custom.UserSelectionScreen;
 import net.kroia.banksystem.screen.uiElements.BankUserWidget;
+import net.kroia.banksystem.screen.uiElements.PlayerPickerPopup;
+import net.kroia.banksystem.util.BankSystemGuiScreen;
 import net.kroia.modutilities.gui.elements.Button;
 import net.kroia.modutilities.gui.elements.Label;
 import net.kroia.modutilities.gui.elements.VerticalListView;
 import net.kroia.modutilities.gui.elements.base.GuiElement;
 import net.kroia.modutilities.gui.layout.LayoutGrid;
+import net.kroia.modutilities.gui.screens.InfoScreen;
+import net.kroia.modutilities.gui.screens.QuestionScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
@@ -31,6 +34,7 @@ public class WorkersTabBody extends TabBody {
     private static final String PREFIX = "gui." + BankSystemMod.MOD_ID + ".company_management_screen.";
 
     private final Label titleLabel;
+    private final Label appliesLabel;
     private final VerticalListView userList;
     private final Button addUserButton;
     private final Button openAccountButton;
@@ -45,6 +49,11 @@ public class WorkersTabBody extends TabBody {
 
         titleLabel = new Label(Component.translatable(PREFIX + "workers_list_title").getString());
         titleLabel.setAlignment(Label.Alignment.LEFT);
+
+        appliesLabel = new Label(Component.translatable(PREFIX + "workers_apply_at_once").getString());
+        appliesLabel.setAlignment(Label.Alignment.LEFT);
+        appliesLabel.setTextColor(net.kroia.modutilities.gui.GuiColors.SECONDARY_TEXT);
+        appliesLabel.setEnabled(canManage);
 
         userList = new VerticalListView();
         LayoutGrid l = new LayoutGrid();
@@ -61,10 +70,12 @@ public class WorkersTabBody extends TabBody {
         addUserButton.setEnabled(canManage);
 
         addChild(titleLabel);
+        addChild(appliesLabel);
         addChild(userList);
         addChild(addUserButton);
         addChild(openAccountButton);
 
+        userList.addChild(new Label(Component.translatable(PREFIX + "stats_loading").getString()));
         fetchUsers();
     }
 
@@ -149,22 +160,24 @@ public class WorkersTabBody extends TabBody {
         }
     }
 
-    /**
-     * Defers removal of a widget to the main thread to avoid ConcurrentModificationException
-     * while the list is being rendered.
-     */
+    /** Asks, then removes the worker. Both run after the click pass, so the list is not changed while it is drawn. */
     private void scheduleRemove(BankUserWidget widget) {
-        Minecraft.getInstance().tell(() -> { // mc<=1.21.1
-        //Minecraft.getInstance().schedule(() -> { // mc>=1.21.2
-            userList.removeChild(widget);
-            userWidgets.remove(widget.getUserData().userUUID);
-            var info = screen.info();
-            List<String> founders = (info != null && info.founderNames() != null)
-                    ? info.founderNames() : List.of();
-            refreshRemoveButtonStates(founders);
-            layoutChangedInternal();
-            save();
-        });
+        BankSystemGuiScreen.switchScreen(new QuestionScreen(screen,
+                Component.translatable(PREFIX + "remove_worker_title").getString(),
+                Component.translatable(PREFIX + "remove_worker_msg", widget.getUserData().userName).getString(),
+                Component.translatable(PREFIX + "remove_worker_action").getString(),
+                () -> remove(widget)).danger());
+    }
+
+    private void remove(BankUserWidget widget) {
+        userList.removeChild(widget);
+        userWidgets.remove(widget.getUserData().userUUID);
+        var info = screen.info();
+        List<String> founders = (info != null && info.founderNames() != null)
+                ? info.founderNames() : List.of();
+        refreshRemoveButtonStates(founders);
+        layoutChangedInternal();
+        save();
     }
 
     // ------------------------------------------------------------------
@@ -173,32 +186,27 @@ public class WorkersTabBody extends TabBody {
 
     private void onAddUser() {
         if (!canManage) return;
-        screen.clientBankManager().getBankManagerDataAsync().thenAccept(bankManagerData -> {
-            if (bankManagerData == null) return;
-            onClientThread(() -> {
-                UserSelectionScreen sel = new UserSelectionScreen(screen, (userData) -> {
-                    if (userWidgets.containsKey(userData.userUUID())) return;
-                    BankUserData bud = new BankUserData(
-                            userData.userUUID(), userData.userName(),
-                            BankPermission.DEPOSIT.getValue());
-                    BankUserWidget widget = new BankUserWidget(bud, this::scheduleRemove, canManage, screen);
-                    widget.setOnPermissionChanged(this::save);
-                    userWidgets.put(userData.userUUID(), widget);
-                    userList.addChild(widget);
-                    var info = screen.info();
-                    List<String> founders = (info != null && info.founderNames() != null)
-                            ? info.founderNames() : List.of();
-                    refreshRemoveButtonStates(founders);
-                    layoutChangedInternal();
-                    save();
-                });
-                List<UserData> all = new ArrayList<>(
-                        bankManagerData.userMapData().userMap().values());
-                all.removeIf(u -> userWidgets.containsKey(u.userUUID()));
-                sel.setUsers(all);
-                net.kroia.modutilities.gui.client.ClientCompat.setScreen(sel);
-            });
-        });
+        BankSystemGuiScreen.switchScreen(new PlayerPickerPopup(screen, this::addWorker));
+    }
+
+    private void addWorker(String name) {
+        screen.clientBankManager().getBankManagerDataAsync().thenAccept(data -> onClientThread(() -> {
+            if (data == null) return;
+            UserData user = data.userMapData().userMap().values().stream()
+                    .filter(u -> u.userName().equals(name)).findFirst().orElse(null);
+            if (user == null || userWidgets.containsKey(user.userUUID())) return;
+            BankUserData bud = new BankUserData(user.userUUID(), user.userName(), BankPermission.DEPOSIT.getValue());
+            BankUserWidget widget = new BankUserWidget(bud, this::scheduleRemove, canManage, screen);
+            widget.setOnPermissionChanged(this::save);
+            userWidgets.put(user.userUUID(), widget);
+            userList.addChild(widget);
+            var info = screen.info();
+            List<String> founders = (info != null && info.founderNames() != null)
+                    ? info.founderNames() : List.of();
+            refreshRemoveButtonStates(founders);
+            layoutChangedInternal();
+            save();
+        }));
     }
 
     /** Pushes the current worker roster + permissions to the server. Fired by every edit. */
@@ -228,7 +236,7 @@ public class WorkersTabBody extends TabBody {
                         populate(data);
                         return;
                     }
-                    net.kroia.banksystem.util.BankSystemGuiScreen.switchScreen(new net.kroia.banksystem.screen.uiElements.InfoPopupScreen(screen,
+                    BankSystemGuiScreen.switchScreen(new InfoScreen(screen,
                             Component.translatable(PREFIX + "error_title").getString(),
                             Component.translatable(ex != null ? "gui." + BankSystemMod.MOD_ID + ".request.no_answer"
                                     : PREFIX + "action_failed").getString()));
@@ -258,7 +266,8 @@ public class WorkersTabBody extends TabBody {
 
         // Title row
         titleLabel.setBounds(PADDING, PADDING, w - 2 * PADDING, ROW_HEIGHT);
-        int listTop = PADDING + ROW_HEIGHT + ROW_SPACING;
+        appliesLabel.setBounds(PADDING, PADDING + ROW_HEIGHT, w - 2 * PADDING, ROW_HEIGHT);
+        int listTop = PADDING + 2 * ROW_HEIGHT + ROW_SPACING;
 
         // Bottom row: all action buttons side-by-side
         int btnRowY = h - PADDING - ROW_HEIGHT;

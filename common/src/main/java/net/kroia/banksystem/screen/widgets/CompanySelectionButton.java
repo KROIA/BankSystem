@@ -20,7 +20,6 @@ public class CompanySelectionButton extends Button {
             setOnRisingEdge(onClick);
         } else {
             setClickable(false);
-            setTextColor(0xFF808080);
         }
         String description = option.description();
         if (description != null && !description.isEmpty()) {

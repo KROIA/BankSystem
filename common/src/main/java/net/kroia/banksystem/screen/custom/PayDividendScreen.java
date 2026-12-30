@@ -9,6 +9,7 @@ import net.kroia.banksystem.util.BankSystemGuiScreen;
 import net.kroia.banksystem.util.ItemID;
 import net.kroia.banksystem.util.ItemIDManager;
 import net.kroia.modutilities.gui.Gui;
+import net.kroia.modutilities.gui.GuiColors;
 import net.kroia.modutilities.gui.client.GuiScreen;
 import net.kroia.modutilities.gui.elements.Button;
 import net.kroia.modutilities.gui.elements.Frame;
@@ -16,11 +17,14 @@ import net.kroia.modutilities.gui.elements.ItemView;
 import net.kroia.modutilities.gui.elements.Label;
 import net.kroia.modutilities.gui.elements.TextBox;
 import net.kroia.modutilities.gui.elements.VerticalListView;
+import net.kroia.modutilities.gui.elements.QuestionWindow;
 import net.kroia.modutilities.gui.layout.LayoutGrid;
+import net.kroia.modutilities.gui.screens.QuestionScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -32,11 +36,8 @@ import java.util.UUID;
  * plus a "include company account" opt-in, forwards to master via ARRS, and renders
  * the result (paid total + holder count, or a typed error).
  * <p>
- * Deviation from spec: the "confirm modal showing total outflow + holder count" is
- * merged into the same screen — after Pay is clicked the button is disabled and the
- * status label shows the ARRS result. A separate confirm step would require a
- * preview ARRS call (holder count + total precompute) which would add another round
- * trip; the master's all-or-nothing precheck already guards against overspend.
+ * Pay asks first, with the number of shareholders and the total (see {@link #preview}); the master's all-or-nothing
+ * precheck still guards against overspend.
  */
 public class PayDividendScreen extends BankSystemGuiScreen {
 
@@ -59,8 +60,34 @@ public class PayDividendScreen extends BankSystemGuiScreen {
     private static final Component RESULT_NOT_FOUND = Component.translatable(PREFIX + "result_not_found");
     private static final Component RESULT_UNCONFIRMED = Component.translatable("gui.banksystem.payment_unconfirmed");
 
-    private static final int COLOR_OK = 0xFF10b981;
-    private static final int COLOR_ERR = 0xFFe11d48;
+    private static final int COLOR_OK = GuiColors.SUCCESS_TEXT;
+    private static final int COLOR_ERR = GuiColors.ERROR_TEXT;
+
+    /** What the question before paying shows. {@code exact} false: {@code total} is the most it can cost. */
+    public record Preview(int holders, long total, boolean exact) {}
+
+    /**
+     * The server pays whole shares of every holder except the company's own account. The statistics list only the
+     * biggest holders; with more holders than that the total is the upper bound of all issued shares.
+     *
+     * @throws ArithmeticException if the total does not fit into a long
+     */
+    public static Preview preview(List<AsyncCompanyManager.ShareholderWire> listed, int holderCount, long sharesIssued,
+                                  int companyAccountNr, long perShare) {
+        long scale = net.kroia.banksystem.BankSystemModSettings.ITEM_FRACTION_SCALE_FACTOR;
+        int holders = 0;
+        long shares = 0L;
+        boolean ownListed = false;
+        for (AsyncCompanyManager.ShareholderWire h : listed) {
+            if (h.accountNr() == companyAccountNr) ownListed = true;
+            else if (h.shares() >= scale) {
+                holders++;
+                shares += h.shares() / scale;
+            }
+        }
+        if (listed.size() >= holderCount) return new Preview(holders, Math.multiplyExact(shares, perShare), true);
+        return new Preview(holderCount - (ownListed ? 1 : 0), Math.multiplyExact(sharesIssued, perShare), false);
+    }
 
     private static final int DIALOG_W = 340;
     private static final int DIALOG_H = 300;
@@ -175,19 +202,63 @@ public class PayDividendScreen extends BankSystemGuiScreen {
             statusLabel.setTextColor(COLOR_ERR);
             return;
         }
-        payButton.setEnabled(false);
+        askThenPay(amount, currencyItem);
+    }
+
+    /** Loads who gets how much, then asks. Pay is greyed out until the question is answered. */
+    private void askThenPay(long amount, short currency) {
+        payButton.setClickable(false);
+        statusLabel.setText("");
+        AsyncCompanyManager.getCompanyInfoByIdAsync(companyId).thenAccept(info ->
+                AsyncCompanyManager.getCompanyStatsAsync(companyId, 0).thenAccept(stats -> runLater(() -> {
+                    if (net.kroia.modutilities.gui.client.ClientCompat.screen() != this) return; // closed meanwhile
+                    int ownAccount = info != null && info.present() ? info.bankAccountNr() : -1;
+                    Preview p;
+                    try {
+                        p = preview(stats.topShareholders(), stats.holderCount(), stats.sharesIssued(), ownAccount, amount);
+                    } catch (ArithmeticException e) {
+                        showError(RESULT_INVALID);
+                        payButton.setClickable(true);
+                        return;
+                    }
+                    if (p.holders() <= 0) {
+                        showError(RESULT_NO_SHARES);
+                        payButton.setClickable(true);
+                        return;
+                    }
+                    switchScreen(new QuestionScreen(this, TITLE.getString(),
+                            Component.translatable(PREFIX + (p.exact() ? "question" : "question_at_most"),
+                                    net.kroia.banksystem.util.MoneyFormat.format(amount), p.holders(),
+                                    net.kroia.banksystem.util.MoneyFormat.format(p.total())).getString(),
+                            PAY.getString(), () -> pay(amount, currency))
+                            .onCancel(() -> payButton.setClickable(true)).danger());
+                })));
+    }
+
+    private void showError(Component reason) {
+        statusLabel.setText(reason.getString());
+        statusLabel.setTextColor(COLOR_ERR);
+    }
+
+    /** Nothing is left to pay: only Close remains, and the history shows the new payment. */
+    private void afterPayment() {
+        cancelButton.setLabel(QuestionWindow.word("close"));
+        loadHistory();
+    }
+
+    private void pay(long amount, short currency) {
         if (BACKEND_INSTANCES != null && BACKEND_INSTANCES.LOGGER != null) {
-            BACKEND_INSTANCES.LOGGER.debug("[PayDividendScreen] pay clicked: company="
-                    + companyId + " textInput='" + amountBox.getText() + "' parsedRaw=" + amount);
+            BACKEND_INSTANCES.LOGGER.debug("[PayDividendScreen] pay confirmed: company="
+                    + companyId + " parsedRaw=" + amount);
         }
         // Bug batch 3 #5 (v2.1.0) — paying dividends to the company's own account makes
         // no sense (the money just returns to itself). Always exclude — the checkbox
         // has been removed from the UI and the server enforces exclusion in DividendPayer.
-        AsyncCompanyManager.payDividendAsync(companyId, amount, false, caller, currencyItem).thenAccept(out -> {
+        AsyncCompanyManager.payDividendAsync(companyId, amount, false, caller, currency).thenAccept(out -> runLater(() -> {
             if (out == null) {
                 // Issue #85: no answer (timeout, lost link): the dividend may have been paid, so no retry button.
-                statusLabel.setText(RESULT_UNCONFIRMED.getString());
-                statusLabel.setTextColor(COLOR_ERR);
+                showError(RESULT_UNCONFIRMED);
+                afterPayment();
                 return;
             }
             switch (out.resultCode()) {
@@ -196,45 +267,33 @@ public class PayDividendScreen extends BankSystemGuiScreen {
                             net.kroia.banksystem.util.MoneyFormat.format(out.totalPaid()),
                             String.valueOf(out.holderCount())).getString());
                     statusLabel.setTextColor(COLOR_OK);
+                    payButton.setEnabled(false);
+                    afterPayment();
                 }
                 case AsyncCompanyManager.CODE_INSUFFICIENT_FUNDS -> {
-                    statusLabel.setText(RESULT_INSUFFICIENT.getString());
-                    statusLabel.setTextColor(COLOR_ERR);
-                    payButton.setEnabled(true);
+                    showError(RESULT_INSUFFICIENT);
+                    payButton.setClickable(true);
                 }
                 case AsyncCompanyManager.CODE_NO_SHARES -> {
-                    statusLabel.setText(RESULT_NO_SHARES.getString());
-                    statusLabel.setTextColor(COLOR_ERR);
-                    payButton.setEnabled(true);
+                    showError(RESULT_NO_SHARES);
+                    payButton.setClickable(true);
                 }
-                case AsyncCompanyManager.CODE_NO_PERMISSION -> {
-                    statusLabel.setText(RESULT_NO_PERMISSION.getString());
-                    statusLabel.setTextColor(COLOR_ERR);
-                }
+                case AsyncCompanyManager.CODE_NO_PERMISSION -> showError(RESULT_NO_PERMISSION);
                 case AsyncCompanyManager.CODE_INVALID_INPUT -> {
-                    statusLabel.setText(RESULT_INVALID.getString());
-                    statusLabel.setTextColor(COLOR_ERR);
-                    payButton.setEnabled(true);
+                    showError(RESULT_INVALID);
+                    payButton.setClickable(true);
                 }
-                case AsyncCompanyManager.CODE_ACCOUNT_FROZEN -> {
-                    statusLabel.setText(Component.translatable("gui.banksystem.company_account_frozen").getString());
-                    statusLabel.setTextColor(COLOR_ERR);
-                }
-                case AsyncCompanyManager.CODE_SHARES_UNDER_REVIEW -> {
-                    statusLabel.setText(Component.translatable("gui.banksystem.company_shares_under_review").getString());
-                    statusLabel.setTextColor(COLOR_ERR);
-                }
-                case AsyncCompanyManager.CODE_NOT_FOUND -> {
-                    statusLabel.setText(RESULT_NOT_FOUND.getString());
-                    statusLabel.setTextColor(COLOR_ERR);
-                }
+                case AsyncCompanyManager.CODE_ACCOUNT_FROZEN ->
+                        showError(Component.translatable("gui.banksystem.company_account_frozen"));
+                case AsyncCompanyManager.CODE_SHARES_UNDER_REVIEW ->
+                        showError(Component.translatable("gui.banksystem.company_shares_under_review"));
+                case AsyncCompanyManager.CODE_NOT_FOUND -> showError(RESULT_NOT_FOUND);
                 default -> {
-                    statusLabel.setText(RESULT_INTERNAL.getString());
-                    statusLabel.setTextColor(COLOR_ERR);
-                    payButton.setEnabled(true);
+                    showError(RESULT_INTERNAL);
+                    payButton.setClickable(true);
                 }
             }
-        });
+        }));
     }
 
     @Override
@@ -248,7 +307,7 @@ public class PayDividendScreen extends BankSystemGuiScreen {
         if (titleLabel == null) return;
         frame.setBounds((getWidth() - DIALOG_W) / 2, (getHeight() - DIALOG_H) / 2, DIALOG_W, DIALOG_H);
 
-        int p = 8;
+        int p = 5;
         int spacing = 5;
         int fw = frame.getWidth() - 2 * p;
         int y = p;
@@ -280,10 +339,10 @@ public class PayDividendScreen extends BankSystemGuiScreen {
     }
 
     private void loadHistory() {
-        historyEmpty.setText("");
+        historyEmpty.setText(Component.translatable("gui." + BankSystemMod.MOD_ID + ".company_management_screen.stats_loading").getString());
         historyListView.removeChilds();
         AsyncCompanyManager.listDividendHistoryAsync(companyId, 20)
-                .thenAccept(events -> {
+                .thenAccept(events -> runLater(() -> {
             historyListView.removeChilds();
             if (events == null || events.isEmpty()) {
                 historyEmpty.setText(HISTORY_EMPTY.getString());
@@ -297,6 +356,6 @@ public class PayDividendScreen extends BankSystemGuiScreen {
                 Label rowLabel = new Label(row);
                 historyListView.addChild(rowLabel);
             }
-        });
+        }));
     }
 }
