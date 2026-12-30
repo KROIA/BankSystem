@@ -209,11 +209,11 @@ public final class AsyncCompanyManager {
                 CreateOutput::new);
     }
 
-    public record TransferInput(String companyName, UUID callerUUID, String targetName) implements HasCallerUUID {
+    public record TransferInput(String companyName, UUID callerUUID, UUID targetUUID) implements HasCallerUUID {
         public static final StreamCodec<RegistryFriendlyByteBuf, TransferInput> STREAM_CODEC = StreamCodec.composite(
                 ByteBufCodecs.STRING_UTF8, p -> p.companyName,
                 UUIDUtil.STREAM_CODEC, p -> p.callerUUID,
-                ByteBufCodecs.STRING_UTF8, p -> p.targetName,
+                UUIDUtil.STREAM_CODEC, p -> p.targetUUID,
                 TransferInput::new);
     }
     public record TransferOutput(int resultCode, int companyId, String fromName, String toName) {
@@ -1358,7 +1358,8 @@ public final class AsyncCompanyManager {
                     yield OutputData.of(FunctionType.LIST_PLAYER_ACCOUNTS_WITH_FILTER,
                             visibleTo(full, in.callerUUID(), in.subject(), bm).withoutPermissionBits());
                 }
-                case LIST_ACCOUNT_ITEM_BALANCES -> handleListItemBalances(input.decodeParams(), bm, cm);
+                case LIST_ACCOUNT_ITEM_BALANCES -> handleListItemBalances(input.decodeParams(), bm, cm,
+                        !isFromUntrustedSlave(slaveID)); // no admin shortcut: the slave can forge the caller
                 case PAY_MISSED                -> handlePayMissed(input.decodeParams(), bm, cm);
                 case LIST_DIVIDEND_HISTORY     -> {
                     ListDividendHistoryInput in = input.decodeParams();
@@ -1505,15 +1506,15 @@ public final class AsyncCompanyManager {
         Company company = cm.getByName(in.companyName);
         if (company == null)
             return OutputData.of(FunctionType.TRANSFER_FOUNDER,
-                    new TransferOutput(CODE_NOT_FOUND, 0, "", in.targetName));
+                    new TransferOutput(CODE_NOT_FOUND, 0, "", ""));
         if (!company.isFounder(in.callerUUID))
             return OutputData.of(FunctionType.TRANSFER_FOUNDER,
-                    new TransferOutput(CODE_NOT_FOUNDER, company.getCompanyId(), "", in.targetName));
-        String cleaned = in.targetName == null ? "" : in.targetName.replace("\"", "");
-        User target = bm.getUserByName(cleaned);
+                    new TransferOutput(CODE_NOT_FOUNDER, company.getCompanyId(), "", ""));
+        // by UUID: names are not unique and the transfer can't be undone; only users the server knows
+        User target = in.targetUUID == null ? null : bm.getUserByUUID(in.targetUUID);
         if (target == null)
             return OutputData.of(FunctionType.TRANSFER_FOUNDER,
-                    new TransferOutput(CODE_MISSING_TARGET, company.getCompanyId(), "", cleaned));
+                    new TransferOutput(CODE_MISSING_TARGET, company.getCompanyId(), "", ""));
         CompanyManager.TransferResult r = cm.transferFounder(company.getCompanyId(), in.callerUUID, target.getUUID());
         int code = switch (r) {
             case OK -> CODE_OK;
@@ -2178,8 +2179,8 @@ public final class AsyncCompanyManager {
 
     /** Spec B.3 — non-zero item balances on the company's bank account (money excluded). */
     private static OutputData handleListItemBalances(ListItemBalancesInput in,
-                                                     IServerBankManager bm, CompanyManager cm) {
-        int gate = gateManage(in.companyId, in.callerUUID, bm, cm);
+                                                     IServerBankManager bm, CompanyManager cm, boolean adminBypass) {
+        int gate = gateManage(in.companyId, in.callerUUID, bm, cm, adminBypass);
         if (gate != CODE_OK) {
             return OutputData.of(FunctionType.LIST_ACCOUNT_ITEM_BALANCES,
                     new ListItemBalancesOutput(gate, List.of()));
@@ -2419,8 +2420,8 @@ public final class AsyncCompanyManager {
         return future;
     }
 
-    public static CompletableFuture<TransferOutput> transferFounderAsync(String companyName, UUID caller, String targetName) {
-        InputData input = InputData.of(FunctionType.TRANSFER_FOUNDER, new TransferInput(companyName, caller, targetName));
+    public static CompletableFuture<TransferOutput> transferFounderAsync(String companyName, UUID caller, UUID target) {
+        InputData input = InputData.of(FunctionType.TRANSFER_FOUNDER, new TransferInput(companyName, caller, target));
         CompletableFuture<TransferOutput> future = new CompletableFuture<>();
         dispatchInput(input).thenAccept(out -> future.complete(out == null ? null : out.decodeResult()));
         return future;
@@ -2881,15 +2882,18 @@ public final class AsyncCompanyManager {
     private static CompletableFuture<OutputData> handleGetCompanyStats(GetCompanyStatsInput in, IServerBankManager bm, Company company) {
         long nowMs = System.currentTimeMillis();
         long fromMs = switch (in.timeframeIndex) {
-            case 0  -> nowMs - 86_400_000L;
-            case 1  -> nowMs - 7L * 86_400_000L;
-            case 2  -> nowMs - 30L * 86_400_000L;
-            case 3  -> nowMs - 90L * 86_400_000L;
+            case 0  -> nowMs - 3_600_000L;
+            case 1  -> nowMs - 86_400_000L;
+            case 2  -> nowMs - 7L * 86_400_000L;
+            case 3  -> nowMs - 30L * 86_400_000L;
             default -> 0L;
         };
-        long bucketMs = in.timeframeIndex == 0 ? 3_600_000L
-                : in.timeframeIndex <= 2      ? 86_400_000L
-                : 7L * 86_400_000L;
+        long bucketMs = switch (in.timeframeIndex) {
+            case 0  -> 300_000L;
+            case 1  -> 3_600_000L;
+            case 2, 3 -> 86_400_000L;
+            default -> 7L * 86_400_000L;
+        };
 
         // Current balance — use company currency (default: money).
         long currentBalance = 0L;

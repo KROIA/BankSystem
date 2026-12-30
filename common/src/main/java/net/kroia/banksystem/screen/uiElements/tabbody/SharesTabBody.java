@@ -4,12 +4,13 @@ import net.kroia.banksystem.BankSystemMod;
 import net.kroia.banksystem.banking.company.AsyncCompanyManager;
 import net.kroia.banksystem.screen.custom.CompanyManagementScreen;
 import net.kroia.banksystem.screen.custom.ShareLookEditor;
-import net.kroia.banksystem.screen.uiElements.AskPopupScreen;
-import net.kroia.banksystem.screen.uiElements.InfoPopupScreen;
+import net.kroia.banksystem.screen.uiElements.WrappedLabel;
 import net.kroia.modutilities.gui.elements.Button;
 import net.kroia.modutilities.gui.elements.Label;
 import net.kroia.modutilities.gui.elements.VerticalListView;
 import net.kroia.modutilities.gui.elements.base.GuiElement;
+import net.kroia.modutilities.gui.screens.InfoScreen;
+import net.kroia.modutilities.gui.screens.QuestionScreen;
 import net.kroia.modutilities.gui.layout.LayoutGrid;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -23,7 +24,7 @@ public class SharesTabBody extends TabBody {
 
     private static final String PREFIX = "gui." + BankSystemMod.MOD_ID + ".company_management_screen.";
 
-    private final Label introLabel;
+    private final WrappedLabel introLabel;
     private final Button editLayersButton;
     private final Label stamperHeader;
     private final Button refreshButton;
@@ -35,8 +36,7 @@ public class SharesTabBody extends TabBody {
         super(screen);
         this.editable = screen.canManageNow() || screen.isFounderNow();
 
-        introLabel = new Label(Component.translatable(PREFIX + "shares_intro").getString());
-        introLabel.setAlignment(Label.Alignment.LEFT);
+        introLabel = new WrappedLabel(Component.translatable(PREFIX + "shares_intro").getString());
 
         editLayersButton = new Button(
                 Component.translatable(PREFIX + "edit_layers").getString(),
@@ -59,6 +59,7 @@ public class SharesTabBody extends TabBody {
         addChild(refreshButton);
         addChild(stamperList);
 
+        stamperList.addChild(new Label(Component.translatable(PREFIX + "stats_loading").getString()));
         fetchStampers();
     }
 
@@ -85,26 +86,22 @@ public class SharesTabBody extends TabBody {
     /** Spec §4.3 — asks for confirmation, then forwards the MANAGE-gated unbind to master. */
     private void onUnbindClicked(BlockPos pos) {
         if (!editable) return;
-        AskPopupScreen popup = AskPopupScreen.warningPopup(screen,
-                () -> doUnbind(pos),
-                () -> {},
+        net.kroia.banksystem.util.BankSystemGuiScreen.switchScreen(new QuestionScreen(screen,
                 Component.translatable(PREFIX + "unbind_confirm_title").getString(),
-                Component.translatable(PREFIX + "unbind_confirm_msg",
-                        pos.getX(), pos.getY(), pos.getZ()).getString());
-        net.kroia.banksystem.util.BankSystemGuiScreen.switchScreen(popup);
+                Component.translatable(PREFIX + "unbind_confirm_msg", pos.getX(), pos.getY(), pos.getZ()).getString(),
+                Component.translatable(PREFIX + "unbind").getString(),
+                () -> doUnbind(pos)));
     }
 
     private void doUnbind(BlockPos pos) {
         AsyncCompanyManager.unbindStamperAsync(screen.getCompanyId(), pos, screen.callerUUID())
                 .thenAccept(out -> onClientThread(() -> {
                     if (out == null || out.resultCode() != AsyncCompanyManager.CODE_OK) {
-                        net.kroia.banksystem.util.BankSystemGuiScreen.switchScreen(new InfoPopupScreen(screen,
+                        net.kroia.banksystem.util.BankSystemGuiScreen.switchScreen(new InfoScreen(screen,
                                 Component.translatable(PREFIX + "error_title").getString(),
                                 Component.translatable(PREFIX + "action_failed").getString()));
-                        // Refresh anyway — a NOT_FOUND result means the list entry was stale.
-                        fetchStampers();
-                        return;
                     }
+                    // Refresh also after a failure: a NOT_FOUND result means the list entry was stale.
                     fetchStampers();
                 }));
     }
@@ -144,13 +141,15 @@ public class SharesTabBody extends TabBody {
         int w = getWidth();
         int h = getHeight();
         int y = PADDING;
-        introLabel.setBounds(PADDING, y, w - 2 * PADDING, ROW_HEIGHT);
-        y += ROW_HEIGHT + ROW_SPACING;
+        int introH = Math.max(ROW_HEIGHT, introLabel.heightFor(w - 2 * PADDING));
+        introLabel.setBounds(PADDING, y, w - 2 * PADDING, introH);
+        y += introH + ROW_SPACING;
         int btnW = Math.min(200, w - 2 * PADDING);
         editLayersButton.setBounds(PADDING, y, btnW, ROW_HEIGHT);
         y += ROW_HEIGHT + SECTION_SPACING;
-        stamperHeader.setBounds(PADDING, y, w - 2 * PADDING - 60, ROW_HEIGHT);
-        refreshButton.setBounds(w - PADDING - 55, y, 55, ROW_HEIGHT);
+        int refreshW = refreshButton.getTextWidth(refreshButton.getText()) + 12;
+        stamperHeader.setBounds(PADDING, y, w - 2 * PADDING - refreshW - ROW_SPACING, ROW_HEIGHT);
+        refreshButton.setBounds(w - PADDING - refreshW, y, refreshW, ROW_HEIGHT);
         y += ROW_HEIGHT + ROW_SPACING;
         int listHeight = Math.max(ROW_HEIGHT, h - y - PADDING);
         stamperList.setBounds(PADDING, y, w - 2 * PADDING, listHeight);

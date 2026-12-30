@@ -290,6 +290,11 @@ public class ItemID implements ServerSaveable {
         return true;
     }
 
+    /** @return true when the tag of a saved ItemID holds a number, which only ItemIDs.nbt can translate back to an item */
+    public static boolean isNumberTag(CompoundTag tag) {
+        return tag.get(compoundTagKey_ID) instanceof net.minecraft.nbt.NumericTag;
+    }
+
     @Override
     public boolean load(CompoundTag tag) {
         if(!tag.contains(compoundTagKey_ID))

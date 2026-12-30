@@ -225,7 +225,7 @@ public final class AdminAudit {
         String msg = BankSystemTextMessages.getAuditAlertMessage(text);
         for (User admin : manager.getAdminUsers())
             if (alertsEnabled(admin))
-                ClientConsoleMessagePacket.sendMessageFromMaster(admin.getUUID(), msg);
+                ClientConsoleMessagePacket.sendAdminMessageFromMaster(admin.getUUID(), msg);
     }
 
     // ------------------------------------------------------------------
