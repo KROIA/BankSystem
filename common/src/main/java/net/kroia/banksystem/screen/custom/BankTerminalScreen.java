@@ -728,9 +728,9 @@ public class BankTerminalScreen extends BankSystemGuiContainerScreen<BankTermina
 
     private void showCouldNotLoad() {
         clearList();
-        Label label = new Label(COULD_NOT_LOAD_TEXT.getString());
-        label.setHeight(15);
-        itemListView.addChild(label);
+        listNote = new Label(COULD_NOT_LOAD_TEXT.getString());
+        listNote.setHeight(15);
+        itemListView.addChild(listNote);
     }
 
     private void setSelectedBankAccountNr(int selectedBankAccountNr) {
@@ -905,14 +905,13 @@ public class BankTerminalScreen extends BankSystemGuiContainerScreen<BankTermina
      */
     private void onSearchChanged(String text) {
         searchQuery = text == null ? "" : text.trim().toLowerCase();
-        boolean loading = latestAccountData == null;
+        if (latestAccountData == null) return; // no rows yet, only "Loading..." or "could not load"
         clearList();
         for (BankElement element : bankElements) {
             if (matchesFilter(element))
                 itemListView.addChild(element);
         }
-        if (loading) showListNote("loading");
-        else updateListNote();
+        updateListNote();
     }
 
     /**

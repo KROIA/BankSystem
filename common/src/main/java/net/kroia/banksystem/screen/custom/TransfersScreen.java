@@ -102,7 +102,7 @@ public class TransfersScreen extends BankSystemGuiScreen {
     private final Label minutesLabel = new Label(t("minutes"));
     private final Label runsLabel = new Label(t("runs"));
     private final Button submitButton = new Button("", this::onSubmit);
-    private final Button cancelEditButton = new Button(t("cancel_edit"), this::resetEdit);
+    private final Button cancelEditButton = new Button(t("cancel_edit"), this::clearForm);
     private final Label ordersLabel = new Label(t("orders"));
     private final VerticalListView ordersList = newList();
 
@@ -363,6 +363,11 @@ public class TransfersScreen extends BankSystemGuiScreen {
         showResult(r, targetName, 0, item);
     }
 
+    private void showNoAnswer() {
+        statusLabel.setText(Component.translatable("gui." + BankSystemMod.MOD_ID + ".request.no_answer").getString());
+        statusLabel.setTextColor(GuiColors.ERROR_TEXT);
+    }
+
     // ---- requests ----------------------------------------------------------------------------------------------
 
     private static PaymentRequest.Input input(Op op, int account, int target, long id, ItemID item, long amount,
@@ -381,8 +386,7 @@ public class TransfersScreen extends BankSystemGuiScreen {
         BankSystemNetworking.PAYMENT_REQUEST.sendRequestToServer(in).whenComplete((out, ex) -> runLater(() -> {
             if (!open) return;
             if (ex != null || out == null) { // timeout or lost link: the payment may still have gone through
-                statusLabel.setText(Component.translatable("gui." + BankSystemMod.MOD_ID + ".request.no_answer").getString());
-                statusLabel.setTextColor(GuiColors.ERROR_TEXT);
+                showNoAnswer();
                 return;
             }
             showResult(out.result(), receiver, in.amount(), in.item());
@@ -402,10 +406,11 @@ public class TransfersScreen extends BankSystemGuiScreen {
                         : data.bankData.keySet().stream().findFirst().orElse(null));
         }));
         BankSystemNetworking.PAYMENT_REQUEST.sendRequestToServer(PaymentRequest.Input.of(Op.LIST, accountNr))
-                .thenAccept(out -> runLater(() -> {
+                .whenComplete((out, ex) -> runLater(() -> {
                     if (!open) return;
-                    if (out.result() != PaymentResult.OK) {
-                        showError(out.result());
+                    if (ex != null || out == null || out.result() != PaymentResult.OK) {
+                        if (ex != null || out == null) showNoAnswer();
+                        else showError(out.result());
                         if (shownOrders == null) // nothing to show: no "Loading..." for ever
                             for (VerticalListView list : new VerticalListView[]{ordersList, incomingList, outgoingList})
                                 list.removeChilds();
@@ -483,9 +488,16 @@ public class TransfersScreen extends BankSystemGuiScreen {
         }
         BankSystemNetworking.PAYMENT_REQUEST.sendRequestToServer(
                         input(Op.HISTORY, accountNr, 0, 0, null, 0, 0, 0, false, "", offset, HISTORY_PAGE))
-                .thenAccept(out -> runLater(() -> {
+                .whenComplete((out, ex) -> runLater(() -> {
                     if (!open || gen != historyGen) return;
-                    if (out.result() != PaymentResult.OK) { showError(out.result()); historyLoaded = offset; return; }
+                    if (ex != null || out == null || out.result() != PaymentResult.OK) {
+                        if (ex != null || out == null) showNoAnswer();
+                        else showError(out.result());
+                        historyLoaded = offset;
+                        if (offset == 0) historyList.removeChilds(); // no "Loading..." for ever
+                        else moreHistoryButton.setEnabled(true);
+                        return;
+                    }
                     if (offset == 0) historyList.removeChilds();
                     showHistoryPage(out, offset);
                 }));

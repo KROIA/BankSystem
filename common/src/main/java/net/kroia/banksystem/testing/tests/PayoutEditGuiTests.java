@@ -6,6 +6,7 @@ import net.kroia.banksystem.banking.company.PayoutSchedule;
 import net.kroia.banksystem.screen.custom.PayDividendScreen;
 import net.kroia.banksystem.screen.custom.PayoutEditScreen;
 import net.kroia.banksystem.screen.uiElements.PayMissedPopupScreen;
+import net.kroia.banksystem.screen.uiElements.PayoutsOverviewPanel;
 import net.kroia.banksystem.testing.BankSystemTestCategories;
 import net.kroia.modutilities.gui.elements.CheckBox;
 import net.kroia.modutilities.gui.elements.QuestionWindow;
@@ -52,12 +53,15 @@ public class PayoutEditGuiTests extends TestSuite {
         addTest("delete_asks_first", this::deleteAsks);
         addTest("refused_delete_keeps_editor_open", () -> refused("delete"));
         addTest("dividend_question_figures", this::dividendPreview);
+        addTest("unpaused_new_payout_says_so", this::pauseFails);
+        addTest("dividend_without_answer_says_so", this::dividendNoAnswer);
+        addTest("payout_list_without_answer_says_so", this::listNoAnswer);
     }
 
     @Override
     public void teardown() {
         if (Gui.screen() instanceof PayoutEditScreen || Gui.screen() instanceof PayMissedPopupScreen
-                || Gui.screen() instanceof QuestionScreen) Gui.close();
+                || Gui.screen() instanceof PayDividendScreen || Gui.screen() instanceof QuestionScreen) Gui.close();
     }
 
     private static final int NO_COMPANY = Integer.MAX_VALUE;
@@ -169,6 +173,58 @@ public class PayoutEditGuiTests extends TestSuite {
         Gui.waitTicks(2);
         if (!checked(dividend) || checked(oneTime)) return fail("after clicking Dividend again: " + state(dividend, oneTime));
         return pass("clicking one of Dividend / One-time unticks the other");
+    }
+
+    /** A new payout was stored but could not be paused: the editor says so, and closing does not offer to save it again. */
+    private TestResult pauseFails() {
+        if (AutoTest.isMasterDown()) return skip("slave-masterdown cell: the master is down on purpose");
+        openEditor(null);
+        Gui.click(Gui.find(tr(PREFIX + "paused"))); // an unsaved change, as before a real Save
+        Gui.onClient(() -> call((PayoutEditScreen) net.kroia.modutilities.gui.client.ClientCompat.screen(), "pauseThenClose",
+                new Class<?>[]{long.class, boolean.class, boolean.class}, 1L, true, false)); // no such company: refused
+        String reason = tr(PREFIX + "result_not_paused");
+        for (int i = 0; i < 600 && Gui.findAll(n -> n.visible() && reason.equals(n.text())).isEmpty(); i++) Gui.waitTicks(1);
+        if (Gui.findAll(n -> n.visible() && reason.equals(n.text())).isEmpty()) return fail("no reason shown");
+        Gui.key(net.kroia.testkit.gui.Keys.ESCAPE);
+        Gui.waitTicks(5);
+        return assertTrue("closed without a question", Gui.screen() == null);
+    }
+
+    /** The company does not answer with figures: that is not "no shares", and Pay stays usable. */
+    private TestResult dividendNoAnswer() {
+        if (AutoTest.isMasterDown()) return skip("slave-masterdown cell: the master is down on purpose");
+        UUID player = Gui.onClient(() -> Minecraft.getInstance().player.getUUID());
+        Gui.onClient(() -> net.kroia.modutilities.gui.client.ClientCompat.setScreen(new PayDividendScreen(null, NO_COMPANY, player)));
+        Gui.waitForScreen(PayDividendScreen.class, 20);
+        Gui.click(Gui.find(tr("gui." + BankSystemMod.MOD_ID + ".pay_dividend_screen.pay")));
+        String reason = tr("gui." + BankSystemMod.MOD_ID + ".request.could_not_load");
+        for (int i = 0; i < 600 && Gui.findAll(n -> n.visible() && reason.equals(n.text())).isEmpty(); i++) Gui.waitTicks(1);
+        return assertTrue("says it could not load", !Gui.findAll(n -> n.visible() && reason.equals(n.text())).isEmpty());
+    }
+
+    private TestResult listNoAnswer() {
+        String shown = Gui.onClient(() -> {
+            PayoutsOverviewPanel panel = new PayoutsOverviewPanel(null, NO_COMPANY, true);
+            call(panel, "showSchedules", new Class<?>[]{AsyncCompanyManager.ListSchedulesOutput.class}, new Object[]{null});
+            try {
+                var label = PayoutsOverviewPanel.class.getDeclaredField("emptyLabel");
+                label.setAccessible(true);
+                return ((net.kroia.modutilities.gui.elements.Label) label.get(panel)).getText();
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        return assertEquals(tr("gui." + BankSystemMod.MOD_ID + ".request.could_not_load"), shown);
+    }
+
+    private static void call(Object target, String method, Class<?>[] types, Object... args) {
+        try {
+            var m = target.getClass().getDeclaredMethod(method, types);
+            m.setAccessible(true);
+            m.invoke(target, args);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static boolean checked(GuiNode node) {

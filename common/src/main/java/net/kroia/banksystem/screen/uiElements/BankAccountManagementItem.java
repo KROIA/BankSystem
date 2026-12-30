@@ -154,7 +154,7 @@ public class BankAccountManagementItem extends BankSystemGuiElement {
 
     /** An amount as screens show it (style guide section 7): money always with two decimals, items only with a real fraction. */
     public static String formatAmount(ItemID itemID, long raw) {
-        if (MoneyItem.isMoney(itemID))
+        if (itemID != null && MoneyItem.isMoney(itemID)) // null: an account without any item
             return MoneyFormat.format(raw);
         return (raw < 0 ? "-" : "") + ServerBank.getFormattedAmountStatic(Math.abs(raw));
     }

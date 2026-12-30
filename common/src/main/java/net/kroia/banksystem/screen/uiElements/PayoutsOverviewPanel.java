@@ -15,6 +15,7 @@ import net.kroia.modutilities.gui.elements.base.GuiElement;
 import net.kroia.modutilities.gui.elements.base.ListView;
 import net.kroia.modutilities.gui.layout.LayoutGrid;
 import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -91,31 +92,36 @@ public class PayoutsOverviewPanel extends BankSystemGuiElement {
     public void refresh() {
         // Bug D fix (v2.1.0) — mutate on the render thread, after the current event pass.
         AsyncCompanyManager.listSchedulesAsync(companyId).thenAccept(out ->
-                BankSystemGuiScreen.runLater(() -> {
-                    List<PayoutSchedule> schedules = new ArrayList<>();
-                    if (out != null) {
-                        for (AsyncCompanyManager.ScheduleWire w : out.schedules()) schedules.add(w.toSchedule());
-                    }
-                    listView.removeChilds();
-                    long nowTick = out != null ? out.nowTick() : 0L;
-                    long perHour = 0L;
-                    for (PayoutSchedule s : schedules) {
-                        listView.addChild(new PayoutRowWidget(companyId, s, getThisPlayerUUID(), canManage, host, this::refresh, nowTick));
-                        // Money-only recurring schedules — items and one-time are not $-comparable.
-                        if (!s.isPaused() && s.getIntervalTicks() > 0
-                                && s.isMoneyCurrency() && !s.isOneTime()) {
-                            perHour += s.getAmount() * 72000L / s.getIntervalTicks();
-                        }
-                    }
-                    totalLabel.setText(Component.translatable(TOTAL_PER_HOUR_KEY,
-                            net.kroia.banksystem.util.MoneyFormat.format(perHour)).getString());
-                    countLabel.setText(Component.translatable(COUNT_KEY, schedules.size()).getString());
-                    emptyLabel.setText(schedules.isEmpty() ? NO_SCHEDULES.getString() : "");
-                }));
+                BankSystemGuiScreen.runLater(() -> showSchedules(out)));
         AsyncCompanyManager.getFailureCount24hAsync(companyId).thenAccept(out ->
                 BankSystemGuiScreen.runLater(() -> {
                     if (out != null) failedLabel.setText(Component.translatable(FAILED_KEY, out.failedCount()).getString());
                 }));
+    }
+
+    private void showSchedules(@Nullable AsyncCompanyManager.ListSchedulesOutput out) {
+        if (out == null) { // no answer is not "no payouts"; rows already shown stay
+            if (LOADING.getString().equals(emptyLabel.getText()))
+                emptyLabel.setText(Component.translatable("gui." + BankSystemMod.MOD_ID + ".request.could_not_load").getString());
+            return;
+        }
+        List<PayoutSchedule> schedules = new ArrayList<>();
+        for (AsyncCompanyManager.ScheduleWire w : out.schedules()) schedules.add(w.toSchedule());
+        listView.removeChilds();
+        long nowTick = out.nowTick();
+        long perHour = 0L;
+        for (PayoutSchedule s : schedules) {
+            listView.addChild(new PayoutRowWidget(companyId, s, getThisPlayerUUID(), canManage, host, this::refresh, nowTick));
+            // Money-only recurring schedules — items and one-time are not $-comparable.
+            if (!s.isPaused() && s.getIntervalTicks() > 0
+                    && s.isMoneyCurrency() && !s.isOneTime()) {
+                perHour += s.getAmount() * 72000L / s.getIntervalTicks();
+            }
+        }
+        totalLabel.setText(Component.translatable(TOTAL_PER_HOUR_KEY,
+                net.kroia.banksystem.util.MoneyFormat.format(perHour)).getString());
+        countLabel.setText(Component.translatable(COUNT_KEY, schedules.size()).getString());
+        emptyLabel.setText(schedules.isEmpty() ? NO_SCHEDULES.getString() : "");
     }
 
     private void onNewPayoutClicked() {

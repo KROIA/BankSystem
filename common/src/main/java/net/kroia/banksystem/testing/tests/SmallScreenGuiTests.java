@@ -4,7 +4,11 @@ import net.kroia.banksystem.banking.BankPermission;
 import net.kroia.banksystem.banking.clientdata.BankAccountData;
 import net.kroia.banksystem.banking.clientdata.BankData;
 import net.kroia.banksystem.banking.clientdata.ItemInfoData;
+import net.kroia.banksystem.minecraft.block.BankSystemBlocks;
+import net.kroia.banksystem.minecraft.entity.custom.BankTerminalBlockEntity;
+import net.kroia.banksystem.minecraft.menu.custom.BankTerminalContainerMenu;
 import net.kroia.banksystem.screen.custom.BankDownloadScreen;
+import net.kroia.banksystem.screen.custom.BankTerminalScreen;
 import net.kroia.banksystem.screen.custom.ModSettingsScreen;
 import net.kroia.banksystem.screen.uiElements.ItemInfoWidget;
 import net.kroia.banksystem.testing.BankSystemTestCategories;
@@ -12,14 +16,17 @@ import net.kroia.banksystem.util.ItemID;
 import net.kroia.testkit.TestCategory;
 import net.kroia.testkit.TestResult;
 import net.kroia.testkit.TestSuite;
+import net.kroia.modutilities.gui.elements.Label;
 import net.kroia.testkit.gui.Gui;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/** BS-390 on the client: screen state only, nothing is shown or asked from the server. Register on the client only. */
+/** BS-390 on the client: screen state only, nothing is shown and no answer is waited for. Register on the client only. */
 public class SmallScreenGuiTests extends TestSuite {
 
     @Override
@@ -37,6 +44,7 @@ public class SmallScreenGuiTests extends TestSuite {
         addTest("download_accounts_need_withdraw", this::downloadPermission);
         addTest("settings_apply_off_after_failed_load", this::applyOffAfterFailedLoad);
         addTest("account_search_keeps_amount_order", this::searchKeepsOrder);
+        addTest("terminal_search_keeps_could_not_load", this::terminalCouldNotLoad);
     }
 
     private TestResult downloadPermission() {
@@ -52,6 +60,36 @@ public class SmallScreenGuiTests extends TestSuite {
             return screen.isApplyClickable();
         });
         return assertFalse("Apply usable without loaded settings", clickable);
+    }
+
+    /** Typing in the search box after a failed load must not bring "Loading..." back. */
+    private TestResult terminalCouldNotLoad() {
+        String note = Gui.onClient(() -> {
+            var terminal = new BankTerminalBlockEntity(BlockPos.ZERO,
+                    BankSystemBlocks.BANK_TERMINAL_BLOCK.get().defaultBlockState());
+            var player = Minecraft.getInstance().player;
+            var screen = new BankTerminalScreen(new BankTerminalContainerMenu(9_501, player.getInventory(), terminal),
+                    player.getInventory(), Component.empty());
+            net.kroia.modutilities.gui.client.ClientCompat.setScreen(screen); // onClose needs a shown screen
+            try {
+                var fail = BankTerminalScreen.class.getDeclaredMethod("showCouldNotLoad");
+                var search = BankTerminalScreen.class.getDeclaredMethod("onSearchChanged", String.class);
+                var listNote = BankTerminalScreen.class.getDeclaredField("listNote");
+                fail.setAccessible(true);
+                search.setAccessible(true);
+                listNote.setAccessible(true);
+                fail.invoke(screen);
+                search.invoke(screen, "a");
+                Label label = (Label) listNote.get(screen);
+                return label == null ? "" : label.getText();
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            } finally {
+                screen.onClose(); // drops the answers of the requests it sent
+            }
+        });
+        String expected = Gui.onClient(() -> Component.translatable("gui.banksystem.request.could_not_load").getString());
+        return assertEquals(expected, note);
     }
 
     private TestResult searchKeepsOrder() {

@@ -211,8 +211,18 @@ public class PayDividendScreen extends BankSystemGuiScreen {
         statusLabel.setText("");
         AsyncCompanyManager.getCompanyInfoByIdAsync(companyId).thenAccept(info ->
                 AsyncCompanyManager.getCompanyStatsAsync(companyId, 0).thenAccept(stats -> runLater(() -> {
-                    if (net.kroia.modutilities.gui.client.ClientCompat.screen() != this) return; // closed meanwhile
-                    int ownAccount = info != null && info.present() ? info.bankAccountNr() : -1;
+                    if (net.kroia.modutilities.gui.client.ClientCompat.screen() != this) { // left meanwhile
+                        payButton.setClickable(true);
+                        return;
+                    }
+                    // EMPTY also stands for "no answer"; it is the truth only for a company without shares.
+                    if (info == null || (stats.equals(AsyncCompanyManager.CompanyStatsPayload.EMPTY)
+                            && (!info.present() || info.totalSharesIssued() > 0))) {
+                        showError(Component.translatable("gui." + BankSystemMod.MOD_ID + ".request.could_not_load"));
+                        payButton.setClickable(true);
+                        return;
+                    }
+                    int ownAccount = info.present() ? info.bankAccountNr() : -1;
                     Preview p;
                     try {
                         p = preview(stats.topShareholders(), stats.holderCount(), stats.sharesIssued(), ownAccount, amount);

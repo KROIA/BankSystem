@@ -604,8 +604,9 @@ public class PayoutEditScreen extends BankSystemGuiScreen {
                         saved();
                         return;
                     }
+                    setBusy(!retry); // busy clears the status line, so the message comes after it
+                    if (!retry) setDirty(false); // stored already: closing must not offer to save it again
                     showError(PREFIX + "result_not_paused");
-                    setBusy(!retry);
                     if (onDirty != null) onDirty.run();
                 }));
     }
