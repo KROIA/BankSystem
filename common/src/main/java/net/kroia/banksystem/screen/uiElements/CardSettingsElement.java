@@ -357,7 +357,13 @@ public class CardSettingsElement extends GuiElement {
     @Override
     protected void layoutChanged() {
         if (limitList == null) return; // super constructor
-        int sp = BankSystemGuiElement.spacing, rowH = 20;
+        // BS-398: in a low window the rows get lower until one limit row (20 + frame) fits below them
+        for (int h = 20; layoutRows(h) + 24 > getHeight() && h > 14; ) h--;
+    }
+
+    /** Lays everything out with rows of this height; returns where the limits list starts. */
+    private int layoutRows(int rowH) {
+        int sp = Math.max(1, BankSystemGuiElement.spacing - (20 - rowH));
         int rw = getWidth();
         int y = 0;
         // one label column, as wide as the longest of its labels
@@ -370,11 +376,11 @@ public class CardSettingsElement extends GuiElement {
         tintLabel.setBounds(0, y, labelW, rowH);
         int sz = 14, perLine = swatches.length;
         if (fx + swatches.length * (sz + 2) > rw) { // two lines of small ones in the same row height
-            sz = 8;
+            sz = (rowH - 4) / 2;
             perLine = Math.max(1, (rw - fx + 2) / (sz + 2));
         }
         for (int i = 0; i < swatches.length; i++)
-            swatches[i].setBounds(fx + i % perLine * (sz + 2), y + (sz == 14 ? 3 : 1) + i / perLine * (sz + 2), sz, sz);
+            swatches[i].setBounds(fx + i % perLine * (sz + 2), y + (sz == 14 ? (rowH - 14) / 2 : 1) + i / perLine * (sz + 2), sz, sz);
         y += rowH + sp;
         periodLabel.setBounds(0, y, labelW, rowH);
         // narrow: first tighter buttons, then their own line(s) under the label
@@ -404,7 +410,7 @@ public class CardSettingsElement extends GuiElement {
         userList.setBounds(0, usersLabel.getBottom() + 2, rw, Math.max(2 * 15 + 4, userH));
         y = userList.getBottom() + sp;
         int limW = getTextWidth(limitsLabel.getText()) + 4;
-        limitsLabel.setBounds(0, y + 4, limW, Label.DEFAULT_HEIGHT);
+        limitsLabel.setBounds(0, y + (rowH - 12) / 2, limW, Label.DEFAULT_HEIGHT);
         addItemButton.setBounds(limW + 4, y, bw(addItemButton) + 10, rowH);
         int obx = addItemButton.getRight() + sp * 2;
         if (obx + onlyListedBox.getTextWidth(onlyListedBox.getText()) + 24 > rw) {
@@ -414,5 +420,6 @@ public class CardSettingsElement extends GuiElement {
         onlyListedBox.setBounds(obx, y, Math.max(0, rw - obx), rowH);
         y += rowH + sp;
         limitList.setBounds(0, y, rw, Math.max(0, getHeight() - y));
+        return y;
     }
 }
