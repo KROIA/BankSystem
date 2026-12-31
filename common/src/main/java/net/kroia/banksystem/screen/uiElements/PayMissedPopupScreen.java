@@ -172,7 +172,8 @@ public class PayMissedPopupScreen extends BankSystemGuiScreen {
     protected void updateLayout(Gui gui) {
         int width = getWidth();
         int height = getHeight();
-        frame.setBounds((width - frameWidth) / 2, (height - frameHeight) / 2, frameWidth, frameHeight);
+        int fw = Math.min(frameWidth, width), fh = Math.min(frameHeight, height);
+        frame.setBounds((width - fw) / 2, (height - fh) / 2, fw, fh);
         int p = 5;
         int w = frame.getWidth() - 2 * p;
         titleLabel.setBounds(p, p, w, 15);
