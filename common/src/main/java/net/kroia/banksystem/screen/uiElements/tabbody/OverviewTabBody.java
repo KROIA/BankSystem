@@ -250,9 +250,15 @@ public class OverviewTabBody extends TabBody {
             y += ROW_HEIGHT + ROW_SPACING;
         }
 
-        y += SECTION_SPACING;
-        descriptionHeader.setBounds(PADDING, y, w - 2 * PADDING, ROW_HEIGHT);
-        y += ROW_HEIGHT + ROW_SPACING;
+        int descX = PADDING;
+        if (y + SECTION_SPACING + 3 * ROW_HEIGHT + ROW_SPACING + PADDING > h) { // BS-398: low window, title beside the text
+            descriptionHeader.setBounds(PADDING, y, labelW, ROW_HEIGHT);
+            descX += labelW + ROW_SPACING;
+        } else {
+            y += SECTION_SPACING;
+            descriptionHeader.setBounds(PADDING, y, w - 2 * PADDING, ROW_HEIGHT);
+            y += ROW_HEIGHT + ROW_SPACING;
+        }
 
         int saveW = 80;
         // Save button pinned to bottom-right of canvas.
@@ -261,10 +267,10 @@ public class OverviewTabBody extends TabBody {
             // Layout save button first, then stretch textbox to its bottom edge.
             saveButton.setBounds(w - PADDING - saveW, saveY, saveW, ROW_HEIGHT);
             int descH = Math.max(ROW_HEIGHT, (saveY + ROW_HEIGHT) - y);
-            descriptionBox.setBounds(PADDING, y, w - 2 * PADDING - saveW - ROW_SPACING, descH);
+            descriptionBox.setBounds(descX, y, w - PADDING - saveW - ROW_SPACING - descX, descH);
         } else {
             int descH = Math.max(ROW_HEIGHT, h - PADDING - y);
-            descriptionLabel.setBounds(PADDING, y, w - 2 * PADDING, descH);
+            descriptionLabel.setBounds(descX, y, w - PADDING - descX, descH);
         }
     }
 }
