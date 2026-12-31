@@ -489,13 +489,22 @@ public class BankTerminalScreen extends BankSystemGuiContainerScreen<BankTermina
         int searchLabelWidth = searchLabel.getTextWidth(searchLabel.getText()) + searchLabel.getPadding()*2;
         searchLabel.setBounds(padding, receiveItemsFromBankButton.getBottom()+spacing, searchLabelWidth, searchHeight);
         searchField.setBounds(searchLabel.getRight()+spacing, searchLabel.getTop(), itemListViewWidth - searchLabelWidth - spacing, searchHeight);
+        int listBottom = height - padding;
+        if (freeSpace < 0) { // BS-398: too low for controls above the inventory: they go below the list, the hotbar stays in the window
+            inventoryView.setPosition(columnX, Math.max(0, Math.min(padding, height - inventoryHeight)));
+            autoDepositCheckBox.setBounds(padding, listBottom - checkboxHeight, itemListViewWidth, checkboxHeight);
+            useBankItemsCheckBox.setBounds(padding, autoDepositCheckBox.getTop() - 2 - checkboxHeight, itemListViewWidth, checkboxHeight);
+            balanceHistoryButton.setBounds(padding, useBankItemsCheckBox.getTop() - 2 - 20, itemListViewWidth, 20);
+            sendItemsToBankButton.setBounds(padding, balanceHistoryButton.getTop() - 2 - 20, itemListViewWidth, 20);
+            listBottom = sendItemsToBankButton.getTop() - spacing;
+        }
         // Dynamic column count: divide the available bank-list width by the
         // minimum comfortable element width. The layout is applied when
         // itemListView.setBounds triggers the scrollContainer relayout below,
         // so the columns update takes effect immediately.
         bankListLayout.columns = Math.min(MAX_COLUMNS, Math.max(1, itemListViewWidth / MIN_ELEMENT_WIDTH));
         itemListView.setBounds(padding, searchField.getBottom() + padding,
-                itemListViewWidth, height -searchField.getBottom() - spacing - padding);
+                itemListViewWidth, Math.max(0, listBottom - searchField.getBottom() - padding));
     }
 
     /**
