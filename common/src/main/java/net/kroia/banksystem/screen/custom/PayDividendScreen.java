@@ -315,7 +315,8 @@ public class PayDividendScreen extends BankSystemGuiScreen {
     @Override
     protected void updateLayout(Gui gui) {
         if (titleLabel == null) return;
-        frame.setBounds((getWidth() - DIALOG_W) / 2, (getHeight() - DIALOG_H) / 2, DIALOG_W, DIALOG_H);
+        int dialogW = Math.min(DIALOG_W, getWidth()), dialogH = Math.min(DIALOG_H, getHeight()); // BS-398: Pay stays in the window
+        frame.setBounds((getWidth() - dialogW) / 2, (getHeight() - dialogH) / 2, dialogW, dialogH);
 
         int p = 5;
         int spacing = 5;
@@ -340,7 +341,7 @@ public class PayDividendScreen extends BankSystemGuiScreen {
         payButton.setBounds(p, btnY, btnW, 20);
         cancelButton.setBounds(p + btnW + spacing, btnY, btnW, 20);
 
-        int historyStart = btnY - 130;
+        int historyStart = Math.max(statusLabel.getBottom(), btnY - 130); // a low window shortens the history
         historyHeader.setBounds(p, historyStart, fw - 70, 14);
         refreshButton.setBounds(p + fw - 65, historyStart, 65, 14);
         historyEmpty.setBounds(p, historyStart + 18, fw, 14);
