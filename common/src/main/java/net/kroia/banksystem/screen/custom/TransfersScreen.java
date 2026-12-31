@@ -642,11 +642,16 @@ public class TransfersScreen extends BankSystemGuiScreen {
     }
 
     private int lw(Label l) {
-        return l.getTextWidth(l.getText()) + 2 * l.getPadding();
+        return textWidth(l.getText()) + 2 * l.getPadding();
+    }
+
+    /** Measured by an element that is always attached: those of a hidden tab may only get an estimate. */
+    private int textWidth(String text) {
+        return closeButton.getTextWidth(text);
     }
 
     private int bw(Button b) {
-        return closeButton.getTextWidth(b.getText()) + 12;
+        return textWidth(b.getText()) + 12;
     }
 
     @Override
@@ -661,70 +666,9 @@ public class TransfersScreen extends BankSystemGuiScreen {
         tabs.setBounds(p, tabsTop, w, getHeight() - p - statusH - sp - tabsTop);
         int bodyH = tabs.getHeight() - tabs.getTitleHeight(); // the tab content area (TabElement sets the frames)
 
-        // tab 0: 1. receiver (one of three), 2. item and amount, 3. optional repeat
-        int y = sp;
         int iw = w - 2 * sp;
-        int ind = 10; // step contents are indented under their step label
-        stepTargetLabel.setBounds(sp, y, iw, rowH);
-        y += rowH;
-        pickPlayerButton.setBounds(sp + ind, y, bw(pickPlayerButton), rowH);
-        orLabel1.setBounds(pickPlayerButton.getRight() + sp, y, lw(orLabel1), rowH);
-        pickCompanyButton.setBounds(orLabel1.getRight() + sp, y, bw(pickCompanyButton), rowH);
-        orLabel2.setBounds(pickCompanyButton.getRight() + sp, y, lw(orLabel2), rowH);
-        browseButton.setBounds(orLabel2.getRight() + sp, y, bw(browseButton), rowH); // BS-351: left of the exact-account field
-        lookupButton.setBounds(sp + iw - bw(lookupButton), y, bw(lookupButton), rowH);
-        int lookupLeft = browseButton.getRight() + sp;
-        lookupBox.setBounds(lookupLeft, y, Math.max(40, lookupButton.getLeft() - sp - lookupLeft), rowH);
-        y += rowH + 2;
-        targetLabel.setBounds(sp + ind, y, iw - ind, rowH);
-        y += rowH + sp;
-        int stepW = Math.max(lw(stepItemLabel), lw(stepRepeatLabel));
-        stepItemLabel.setBounds(sp, y, stepW, rowH);
-        int x = stepItemLabel.getRight() + sp;
-        itemButton.setBounds(x, y, rowH, rowH); // BS-351: square item view, the name is its tooltip
-        itemIcon.setBounds(2, 2, 16, 16);
-        amountBox.setBounds(itemButton.getRight() + sp, y, Math.max(40, Math.min(100, sp + iw - itemButton.getRight() - sp)), rowH);
-        y += rowH + sp;
-        stepRepeatLabel.setBounds(sp, y, stepW, rowH);
-        int cw = Math.max(repeatCheckBox.getTextWidth(repeatCheckBox.getText()),
-                foreverCheckBox.getTextWidth(foreverCheckBox.getText())) + 24; // BS-351: both boxes the same width
-        repeatCheckBox.setBounds(stepRepeatLabel.getRight() + sp, y, cw, rowH);
-        x = repeatCheckBox.getRight() + sp;
-        // beside the checkbox if all four fit there, else on the next line(s)
-        int intervalsW = -sp;
-        for (Button b : intervalButtons) intervalsW += bw(b) + sp;
-        if (x + intervalsW > sp + iw) {
-            x = repeatCheckBox.getLeft();
-            y += rowH + sp;
-        }
-        for (Button b : intervalButtons) {
-            if (x > repeatCheckBox.getLeft() && x + bw(b) > sp + iw) {
-                x = repeatCheckBox.getLeft();
-                y += rowH + sp;
-            }
-            b.setBounds(x, y, bw(b), rowH);
-            x = b.getRight() + sp;
-        }
-        y += rowH + sp;
-        foreverCheckBox.setBounds(repeatCheckBox.getLeft(), y, cw, rowH);
-        runsLabel.setBounds(foreverCheckBox.getRight() + sp, y, lw(runsLabel), rowH);
-        runsBox.setBounds(runsLabel.getRight() + sp, y, 50, rowH);
-        int everyX = runsBox.getRight() + 2 * sp;
-        if (everyX + lw(everyLabel) + lw(minutesLabel) + 50 + 2 * sp > sp + iw) {
-            everyX = repeatCheckBox.getLeft();
-            y += rowH + sp;
-        }
-        everyLabel.setBounds(everyX, y, lw(everyLabel), rowH); // the own interval ("Custom")
-        customMinutesBox.setBounds(everyLabel.getRight() + sp, y, 50, rowH);
-        minutesLabel.setBounds(customMinutesBox.getRight() + sp, y, lw(minutesLabel), rowH);
-        y += rowH + sp;
-        // BS-337: wide enough for every label it can show (Send / Create / Save standing order)
-        int submitW = 0;
-        for (String k : new String[]{"send", "create_order", "save_order"})
-            submitW = Math.max(submitW, closeButton.getTextWidth(t(k)) + 30);
-        submitButton.setBounds(sp, y, submitW, rowH);
-        cancelEditButton.setBounds(submitButton.getRight() + sp, y, bw(cancelEditButton), rowH);
-        y += rowH + sp;
+        // BS-398: Send and Cancel edit stay in the window: rows get lower until the form fits
+        for (int h = rowH; layoutForm(iw, h) > bodyH && h > 12; ) h--;
 
         for (VerticalListView list : new VerticalListView[]{ordersList, incomingList, outgoingList})
             for (GuiElement e : list.getChilds())
@@ -744,6 +688,74 @@ public class TransfersScreen extends BankSystemGuiScreen {
         // tab 2
         moreHistoryButton.setBounds(sp, bodyH - sp - rowH, bw(moreHistoryButton), rowH);
         historyList.setBounds(sp, sp, iw, Math.max(0, bodyH - 3 * sp - rowH));
+    }
+
+    /** The "New transfer" form with rows of this height; returns the height it needs. */
+    private int layoutForm(int iw, int rowH) {
+        // tab 0: 1. receiver (one of three), 2. item and amount, 3. optional repeat
+        int sp = 4, gap = Math.max(0, rowH - 16);
+        int y = gap;
+        int ind = 10; // step contents are indented under their step label
+        stepTargetLabel.setBounds(sp, y, iw, rowH);
+        y += rowH;
+        pickPlayerButton.setBounds(sp + ind, y, bw(pickPlayerButton), rowH);
+        orLabel1.setBounds(pickPlayerButton.getRight() + sp, y, lw(orLabel1), rowH);
+        pickCompanyButton.setBounds(orLabel1.getRight() + sp, y, bw(pickCompanyButton), rowH);
+        orLabel2.setBounds(pickCompanyButton.getRight() + sp, y, lw(orLabel2), rowH);
+        browseButton.setBounds(orLabel2.getRight() + sp, y, bw(browseButton), rowH); // BS-351: left of the exact-account field
+        lookupButton.setBounds(sp + iw - bw(lookupButton), y, bw(lookupButton), rowH);
+        int lookupLeft = browseButton.getRight() + sp;
+        lookupBox.setBounds(lookupLeft, y, Math.max(40, lookupButton.getLeft() - sp - lookupLeft), rowH);
+        y += rowH + gap / 2;
+        targetLabel.setBounds(sp + ind, y, iw - ind, rowH);
+        y += rowH + gap;
+        int stepW = Math.max(lw(stepItemLabel), lw(stepRepeatLabel));
+        stepItemLabel.setBounds(sp, y, stepW, rowH);
+        int x = stepItemLabel.getRight() + sp;
+        itemButton.setBounds(x, y, rowH, rowH); // BS-351: square item view, the name is its tooltip
+        itemIcon.setBounds((rowH - 16) / 2, (rowH - 16) / 2, 16, 16);
+        amountBox.setBounds(itemButton.getRight() + sp, y, Math.max(40, Math.min(100, sp + iw - itemButton.getRight() - sp)), rowH);
+        y += rowH + gap;
+        stepRepeatLabel.setBounds(sp, y, stepW, rowH);
+        int cw = Math.max(textWidth(repeatCheckBox.getText()),
+                textWidth(foreverCheckBox.getText())) + 24; // BS-351: both boxes the same width
+        repeatCheckBox.setBounds(stepRepeatLabel.getRight() + sp, y, cw, rowH);
+        x = repeatCheckBox.getRight() + sp;
+        // beside the checkbox if all four fit there, else on the next line(s)
+        int intervalsW = -sp;
+        for (Button b : intervalButtons) intervalsW += bw(b) + sp;
+        if (x + intervalsW > sp + iw) {
+            x = repeatCheckBox.getLeft();
+            y += rowH + gap;
+        }
+        for (Button b : intervalButtons) {
+            if (x > repeatCheckBox.getLeft() && x + bw(b) > sp + iw) {
+                x = repeatCheckBox.getLeft();
+                y += rowH + gap;
+            }
+            b.setBounds(x, y, bw(b), rowH);
+            x = b.getRight() + sp;
+        }
+        y += rowH + gap;
+        foreverCheckBox.setBounds(repeatCheckBox.getLeft(), y, cw, rowH);
+        runsLabel.setBounds(foreverCheckBox.getRight() + sp, y, lw(runsLabel), rowH);
+        runsBox.setBounds(runsLabel.getRight() + sp, y, 50, rowH);
+        int everyX = runsBox.getRight() + 2 * sp;
+        if (everyX + lw(everyLabel) + lw(minutesLabel) + 50 + 2 * sp > sp + iw) {
+            everyX = repeatCheckBox.getLeft();
+            y += rowH + gap;
+        }
+        everyLabel.setBounds(everyX, y, lw(everyLabel), rowH); // the own interval ("Custom")
+        customMinutesBox.setBounds(everyLabel.getRight() + sp, y, 50, rowH);
+        minutesLabel.setBounds(customMinutesBox.getRight() + sp, y, lw(minutesLabel), rowH);
+        y += rowH + gap;
+        // BS-337: wide enough for every label it can show (Send / Create / Save standing order)
+        int submitW = 0;
+        for (String k : new String[]{"send", "create_order", "save_order"})
+            submitW = Math.max(submitW, textWidth(t(k)) + 30);
+        submitButton.setBounds(sp, y, submitW, rowH);
+        cancelEditButton.setBounds(submitButton.getRight() + sp, y, bw(cancelEditButton), rowH);
+        return y + rowH + gap;
     }
 
     /** One list row: item icon, a line of text (ellipsis, tooltip with all of it) and optional buttons on the right. */
