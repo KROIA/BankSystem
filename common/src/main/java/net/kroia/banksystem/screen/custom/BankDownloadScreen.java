@@ -164,9 +164,9 @@ public class BankDownloadScreen extends BankSystemGuiContainerScreen<BankDownloa
             int width = getWidth();
             int height = getHeight();
 
-            int elementWidth = (width-40)/5;
+            int elementWidth = (width-40-BankSystemGuiElement.padding)/5;
 
-            itemView.setBounds(0,0,20,height);
+            itemView.setBounds(BankSystemGuiElement.padding,0,20,height);
             bankBalanceLabel.setBounds(itemView.getRight(), 0, elementWidth, height);
             amountTextBox.setBounds(bankBalanceLabel.getRight(), 0, elementWidth, height);
             conditionSelectionDropDown.setBounds(amountTextBox.getRight(), 0, elementWidth*2, height);
@@ -261,15 +261,15 @@ public class BankDownloadScreen extends BankSystemGuiContainerScreen<BankDownloa
             conditionLabel.setAlignment(Alignment.CENTER);
             conditionValueLabel.setAlignment(Alignment.CENTER);
 
-            bankBalanceLabel.setHoverTooltipSupplier(TEXT.BANK_BALANCE_TOOLTIP::getString);
-            targetAmountLabel.setHoverTooltipSupplier(TEXT.TARGET_AMOUNT_TOOLTIP::getString);
-            conditionLabel.setHoverTooltipSupplier(()->{
+            headerTooltip(bankBalanceLabel, TEXT.BANK_BALANCE_TOOLTIP::getString);
+            headerTooltip(targetAmountLabel, TEXT.TARGET_AMOUNT_TOOLTIP::getString);
+            headerTooltip(conditionLabel, ()->{
                 return TEXT.CONDITION_TOOLTIP.getString()+"\n"+
                 TEXT.CONDITION_NONE.getString() + ": " + TEXT.CONDITION_NONE_TOOLTIP.getString()+"\n"+
                 TEXT.CONDITION_MORE_THAN.getString() + ": " + TEXT.CONDITION_MORE_THAN_TOOLTIP.getString()+"\n"+
                 TEXT.CONDITION_LESS_THAN.getString() + ": " + TEXT.CONDITION_LESS_THAN_TOOLTIP.getString();
             });
-            conditionValueLabel.setHoverTooltipSupplier(TEXT.CONDITION_VALUE_TOOLTIP::getString);
+            headerTooltip(conditionValueLabel, TEXT.CONDITION_VALUE_TOOLTIP::getString);
 
 
             spacer = new Frame();
@@ -285,6 +285,14 @@ public class BankDownloadScreen extends BankSystemGuiContainerScreen<BankDownloa
 
             this.addChild(itemSelectionView);
             this.addChild(ordersListView);
+        }
+
+        /** A column header; one that is cut off in a narrow window has its whole text above the explanation. */
+        private static void headerTooltip(Label header, Supplier<String> explanation)
+        {
+            header.setEllipsisEnabled(true);
+            header.setHoverTooltipSupplier(() -> header.getDisplayedText().equals(header.getText()) ? explanation.get()
+                    : header.getText() + "\n" + explanation.get());
         }
 
         public void setBankableItems(List<ItemID> items)
@@ -377,8 +385,8 @@ public class BankDownloadScreen extends BankSystemGuiContainerScreen<BankDownloa
 
             itemSelectionView.setBounds(0,0,width,height/2);
 
-            int elementWidth = (width-40)/5;
-            bankBalanceLabel.setBounds(0, itemSelectionView.getBottom(), elementWidth+20, 20);
+            int elementWidth = (width-40-BankSystemGuiElement.padding)/5; // the columns of the rows below
+            bankBalanceLabel.setBounds(0, itemSelectionView.getBottom(), BankSystemGuiElement.padding+20+elementWidth, 20);
             targetAmountLabel.setBounds(bankBalanceLabel.getRight(), bankBalanceLabel.getTop(), elementWidth, bankBalanceLabel.getHeight());
             conditionLabel.setBounds(targetAmountLabel.getRight(), targetAmountLabel.getTop(), elementWidth*2, targetAmountLabel.getHeight());
             conditionValueLabel.setBounds(conditionLabel.getRight(), conditionLabel.getTop(), elementWidth, conditionLabel.getHeight());
