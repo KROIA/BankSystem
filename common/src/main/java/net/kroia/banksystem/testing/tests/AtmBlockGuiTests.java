@@ -69,7 +69,8 @@ public class AtmBlockGuiTests extends TestSuite {
         StringBuilder drawn = new StringBuilder();
         Gui.onClient(() -> {
             for (Direction facing : Direction.Plane.HORIZONTAL)
-                drawn.append(Minecraft.getInstance().getBlockRenderer().getBlockModelShaper().getParticleIcon(atm(facing)).contents().name()).append(' ');
+                drawn.append(Minecraft.getInstance().getModelManager().getBlockModelShaper().getParticleIcon(atm(facing)).contents().name()).append(' '); // mc<=1.21.11
+                //drawn.append(Minecraft.getInstance().getModelManager().getBlockStateModelSet().getParticleMaterial(atm(facing)).sprite().contents().name()).append(' '); // mc>=26.1
         });
         return assertEquals("banksystem:block/atm_block ".repeat(4), drawn.toString());
     }
