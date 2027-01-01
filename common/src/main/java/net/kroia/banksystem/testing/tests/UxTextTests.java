@@ -36,6 +36,7 @@ public class UxTextTests extends TestSuite {
     public void registerTests() {
         addTest("audit_names_in_all_languages", this::auditNames);
         addTest("time_formats", this::timeFormats);
+        addTest("german_texts_use_ss", this::germanTextsUseSs);
     }
 
     private TestResult auditNames() {
@@ -55,6 +56,21 @@ public class UxTextTests extends TestSuite {
                 if (!json.has(key) || json.get(key).getAsString().isBlank()) missing.add(lang + ": " + key);
         }
         return assertTrue("names missing: " + missing, missing.isEmpty());
+    }
+
+    /** German texts are written with "ss", never with the sharp s. */
+    private TestResult germanTextsUseSs() {
+        List<String> wrong = new ArrayList<>();
+        for (String lang : new String[]{"de_de", "de_ch"}) {
+            try (InputStream in = UxTextTests.class.getResourceAsStream("/assets/banksystem/lang/" + lang + ".json")) {
+                JsonObject json = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
+                for (String key : json.keySet())
+                    if (json.get(key).getAsString().matches("(?s).*[\\u00df\\u1e9e].*")) wrong.add(lang + ": " + key);
+            } catch (Exception e) {
+                return fail("cannot read " + lang + ": " + e);
+            }
+        }
+        return assertTrue("texts with a sharp s: " + wrong, wrong.isEmpty());
     }
 
     private TestResult timeFormats() {
