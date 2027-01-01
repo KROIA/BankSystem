@@ -36,7 +36,7 @@ public class UxTextTests extends TestSuite {
     public void registerTests() {
         addTest("audit_names_in_all_languages", this::auditNames);
         addTest("time_formats", this::timeFormats);
-        addTest("german_texts_use_ss", this::germanTextsUseSs);
+        addTest("german_texts_use_ss_and_firma", this::germanTextsWording);
     }
 
     private TestResult auditNames() {
@@ -58,19 +58,19 @@ public class UxTextTests extends TestSuite {
         return assertTrue("names missing: " + missing, missing.isEmpty());
     }
 
-    /** German texts are written with "ss", never with the sharp s. */
-    private TestResult germanTextsUseSs() {
+    /** German texts are written with "ss", never with the sharp s, and a company is a "Firma", never an "Unternehmen". */
+    private TestResult germanTextsWording() {
         List<String> wrong = new ArrayList<>();
         for (String lang : new String[]{"de_de", "de_ch"}) {
             try (InputStream in = UxTextTests.class.getResourceAsStream("/assets/banksystem/lang/" + lang + ".json")) {
                 JsonObject json = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
                 for (String key : json.keySet())
-                    if (json.get(key).getAsString().matches("(?s).*[\\u00df\\u1e9e].*")) wrong.add(lang + ": " + key);
+                    if (json.get(key).getAsString().matches("(?is).*([\\u00df\\u1e9e]|unternehme).*")) wrong.add(lang + ": " + key);
             } catch (Exception e) {
                 return fail("cannot read " + lang + ": " + e);
             }
         }
-        return assertTrue("texts with a sharp s: " + wrong, wrong.isEmpty());
+        return assertTrue("texts with a sharp s or \"Unternehmen\": " + wrong, wrong.isEmpty());
     }
 
     private TestResult timeFormats() {
