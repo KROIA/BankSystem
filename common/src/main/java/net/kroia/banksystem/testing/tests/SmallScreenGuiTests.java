@@ -57,6 +57,8 @@ public class SmallScreenGuiTests extends TestSuite {
         addTest("forms_stay_inside_the_window", this::formsInside);
         addTest("transfer_form_same_after_other_tab", this::transferFormAfterOtherTab);
         addTest("card_settings_have_padding_and_wide_lists", this::cardSettingsPadding);
+        addTest("payout_history_shows_an_entry", this::payoutHistory);
+        addTest("download_headers_cut_off_with_hover_text", this::downloadHeaders);
         addTest("icons_in_list_rows_have_free_space", this::rowIcons);
         addTest("long_names_in_the_history_are_whole_in_the_hover_text", this::historyHoverText);
     }
@@ -286,6 +288,88 @@ public class SmallScreenGuiTests extends TestSuite {
         } finally {
             Gui.onClient(() -> net.kroia.modutilities.gui.Gui.setFallbackGraphics(font));
         }
+    }
+
+    /** BS-403: at 427x240 a whole entry of the payout history is visible, and no two controls of the editor overlap. */
+    private TestResult payoutHistory() {
+        StringBuilder bad = new StringBuilder();
+        var player = Gui.onClient(() -> Minecraft.getInstance().player.getUUID());
+        inEveryLanguage(code -> Gui.onClient(() -> {
+            for (var mode : List.of(net.kroia.banksystem.banking.company.PayoutSchedule.Mode.FIXED_PAYOUT, net.kroia.banksystem.banking.company.PayoutSchedule.Mode.ONE_TIME))
+                for (long interval : new long[]{72_000L, 84_000L}) { // 84'000 ticks: the field for a custom interval is shown
+                    var screen = new net.kroia.banksystem.screen.custom.PayoutEditScreen(null, Integer.MAX_VALUE,
+                            new net.kroia.banksystem.banking.company.PayoutSchedule(1L, player, 150_000L, interval, 0L, false, 0L, player, 1, "Tester", "Tester",
+                                    mode, net.kroia.banksystem.banking.company.PayoutSchedule.MONEY_CURRENCY, 150_000L, 1), player, true, () -> {});
+                    net.kroia.modutilities.gui.client.ClientCompat.setScreen(screen);
+                    try {
+                        Inside.resize(screen, 427, 240);
+                        var field = screen.getClass().getDeclaredField("historyListView");
+                        field.setAccessible(true);
+                        GuiElement list = (GuiElement) field.get(screen);
+                        if (list.getHeight() < 15 + 4) bad.append(code).append(' ').append(mode).append(": history list ").append(list.getHeight()).append(" high\n");
+                        List<GuiElement> shown = screen.getGui().getElements().stream().filter(e -> e.isEnabled() && e.getHeight() > 0
+                                && !(e instanceof net.kroia.modutilities.gui.elements.Frame)).toList();
+                        for (int i = 0; i < shown.size(); i++)
+                            for (int j = i + 1; j < shown.size(); j++)
+                                if (area(shown.get(i)).intersects(area(shown.get(j))))
+                                    bad.append(code).append(' ').append(mode).append(' ').append(interval).append(": ").append(shown.get(i).getClass().getSimpleName()).append(area(shown.get(i)))
+                                            .append(" overlaps ").append(shown.get(j).getClass().getSimpleName()).append(area(shown.get(j))).append('\n');
+                    } catch (ReflectiveOperationException e) {
+                        throw new IllegalStateException(e);
+                    } finally {
+                        net.kroia.modutilities.gui.client.ClientCompat.setScreen(null);
+                    }
+                }
+        }));
+        return assertEquals("", bad.toString());
+    }
+
+    private static java.awt.Rectangle area(GuiElement e) {
+        return new java.awt.Rectangle(e.getLeft(), e.getTop(), e.getWidth(), e.getHeight());
+    }
+
+    /** BS-403: a column header of the Download block that is too long ends in "..." and its hover text has the whole word. */
+    private TestResult downloadHeaders() {
+        StringBuilder bad = new StringBuilder();
+        int[] cut = {0};
+        inEveryLanguage(code -> Gui.onClient(() -> {
+            var inv = Minecraft.getInstance().player.getInventory();
+            var screen = new BankDownloadScreen(new net.kroia.banksystem.minecraft.menu.custom.BankDownloadContainerMenu(9504, inv,
+                    new net.kroia.banksystem.minecraft.entity.custom.BankDownloadBlockEntity(net.minecraft.core.BlockPos.ZERO,
+                            net.kroia.banksystem.minecraft.block.BankSystemBlocks.BANK_DOWNLOAD_BLOCK.get().defaultBlockState())), inv, net.minecraft.network.chat.Component.empty());
+            net.kroia.modutilities.gui.client.ClientCompat.setScreen(screen);
+            try {
+                Inside.resize(screen, 427, 240);
+                Object menu = value(screen, "settingsMenu"), items = value(menu, "itemView");
+                for (String name : List.of("bankBalanceLabel", "targetAmountLabel", "conditionLabel", "conditionValueLabel")) {
+                    Label header = (Label) value(items, name);
+                    String shown = header.getDisplayedText();
+                    if (header.getTextWidth(shown) > header.getWidth()) bad.append(code).append(": ").append(header.getText()).append(" is wider than its column\n");
+                    if (shown.equals(header.getText())) continue;
+                    cut[0]++;
+                    String hover = header.getHoverTooltipSupplier().get();
+                    if (!hover.startsWith(header.getText() + "\n")) bad.append(code).append(": ").append(header.getText()).append(" is missing in ").append(hover).append('\n');
+                }
+            } finally {
+                net.kroia.modutilities.gui.client.ClientCompat.setScreen(null);
+            }
+        }));
+        if (cut[0] == 0) bad.append("no header was cut off: nothing tested");
+        return assertEquals("", bad.toString());
+    }
+
+    private static Object value(Object owner, String name) {
+        for (Class<?> c = owner.getClass(); c != null; c = c.getSuperclass())
+            try {
+                var field = c.getDeclaredField(name);
+                field.setAccessible(true);
+                return field.get(owner);
+            } catch (NoSuchFieldException e) {
+                // in a superclass
+            } catch (IllegalAccessException e) {
+                throw new IllegalStateException(e);
+            }
+        throw new IllegalStateException("no field " + name);
     }
 
     /** BS-401: 5 px in front of the icon in every kind of list row, and nothing leaves the row or covers the icon. */
