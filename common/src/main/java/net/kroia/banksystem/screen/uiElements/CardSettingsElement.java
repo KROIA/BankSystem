@@ -50,6 +50,9 @@ public class CardSettingsElement extends GuiElement {
         return Component.translatable(PREFIX + key).getString();
     }
 
+    /** Free space in front of the icon or name of a list row. */
+    private static final int ROW_PADDING = BankSystemGuiElement.padding;
+
     private final Screen host;
     private final Consumer<String> onError;
     private final Runnable relayout;
@@ -211,7 +214,7 @@ public class CardSettingsElement extends GuiElement {
         userBoxes.clear();
         userList.removeChilds();
         for (Map.Entry<UUID, String> m : members.entrySet()) {
-            CheckBox c = new CheckBox(m.getValue());
+            CheckBox c = new UserRow(m.getValue());
             c.setId("card_user_" + m.getKey());
             c.setHeight(15);
             c.setChecked(keepChecked ? keep.contains(m.getKey()) : m.getKey().equals(self));
@@ -288,6 +291,19 @@ public class CardSettingsElement extends GuiElement {
         if (onlyListedBox.isChecked() && limitRows.isEmpty()) limitList.addChild(emptyHint);
     }
 
+    private static class UserRow extends CheckBox {
+        UserRow(String name) {
+            super(name);
+        }
+
+        @Override
+        protected void layoutChanged() {
+            super.layoutChanged();
+            GuiElement name = getRenderedChilds().get(0);
+            name.setBounds(ROW_PADDING, name.getTop(), Math.max(0, name.getRight() - ROW_PADDING), name.getHeight());
+        }
+    }
+
     private class LimitRow extends GuiElement {
         final ItemID item;
         final ItemView icon;
@@ -328,8 +344,8 @@ public class CardSettingsElement extends GuiElement {
             int rw = getHeight();
             remove.setBounds(getWidth() - rw, 0, rw, getHeight());
             amountBox.setBounds(remove.getLeft() - 2 - 70, 0, 70, getHeight());
-            icon.setBounds(0, 2, 16, 16);
-            name.setBounds(18, 0, Math.max(0, amountBox.getLeft() - 20), getHeight());
+            icon.setBounds(ROW_PADDING, 2, 16, 16);
+            name.setBounds(icon.getRight() + 2, 0, Math.max(0, amountBox.getLeft() - icon.getRight() - 4), getHeight());
         }
     }
 
@@ -358,66 +374,66 @@ public class CardSettingsElement extends GuiElement {
     protected void layoutChanged() {
         if (limitList == null) return; // super constructor
         // BS-398: in a low window the rows get lower until one limit row (20 + frame) fits below them
-        for (int h = 20; layoutRows(h) + 24 > getHeight() && h > 14; ) h--;
+        for (int h = 20; layoutRows(h) + 24 > getHeight() && h > 12; ) h--;
     }
 
     /** Lays everything out with rows of this height; returns where the limits list starts. */
     private int layoutRows(int rowH) {
         int sp = Math.max(1, BankSystemGuiElement.spacing - (20 - rowH));
         int rw = getWidth();
-        int y = 0;
+        int left = BankSystemGuiElement.padding, right = rw - left; // the two lists use the full width instead
+        int y = Math.max(2, sp);
         // one label column, as wide as the longest of its labels
         int labelW = Math.max(getTextWidth(nameLabel.getText()),
                 Math.max(getTextWidth(tintLabel.getText()), getTextWidth(periodLabel.getText()))) + 4;
-        int fx = labelW + sp;
-        nameLabel.setBounds(0, y, labelW, rowH);
-        nameBox.setBounds(fx, y, Math.min(rw - fx, 220), rowH);
+        int fx = left + labelW + sp;
+        nameLabel.setBounds(left, y, labelW, rowH);
+        nameBox.setBounds(fx, y, Math.min(right - fx, 220), rowH);
         y += rowH + sp;
-        tintLabel.setBounds(0, y, labelW, rowH);
-        int sz = 14, perLine = swatches.length;
-        if (fx + swatches.length * (sz + 2) > rw) { // two lines of small ones in the same row height
-            sz = (rowH - 4) / 2;
-            perLine = Math.max(1, (rw - fx + 2) / (sz + 2));
-        }
+        tintLabel.setBounds(left, y, labelW, rowH);
+        // as big as one line allows, or two lines in the same row height when that gives bigger ones
+        int oneLine = (right - fx + 2) / swatches.length - 2;
+        int sz = Math.min(Math.min(14, rowH), Math.max(oneLine, (rowH - 4) / 2));
+        int perLine = sz <= oneLine ? swatches.length : Math.max(1, (right - fx + 2) / (sz + 2));
         for (int i = 0; i < swatches.length; i++)
-            swatches[i].setBounds(fx + i % perLine * (sz + 2), y + (sz == 14 ? (rowH - 14) / 2 : 1) + i / perLine * (sz + 2), sz, sz);
+            swatches[i].setBounds(fx + i % perLine * (sz + 2), y + (sz <= oneLine ? (rowH - sz) / 2 : 1) + i / perLine * (sz + 2), sz, sz);
         y += rowH + sp;
-        periodLabel.setBounds(0, y, labelW, rowH);
+        periodLabel.setBounds(left, y, labelW, rowH);
         // narrow: first tighter buttons, then their own line(s) under the label
         int textW = 0;
         for (Button b : periodButtons) textW += getTextWidth(b.getText());
         int n = periodButtons.length;
-        boolean wide = fx + textW + n * 12 + (n - 1) * sp <= rw;
+        boolean wide = fx + textW + n * 12 + (n - 1) * sp <= right;
         int pad = wide ? 12 : 4, gap = wide ? sp : 2;
         int px = fx;
-        if (fx + textW + n * pad + (n - 1) * gap > rw) {
-            px = 0;
+        if (fx + textW + n * pad + (n - 1) * gap > right) {
+            px = left;
             y += rowH + gap;
         }
         for (Button b : periodButtons) {
             int w = getTextWidth(b.getText()) + pad;
-            if (px > 0 && px + w > rw) {
-                px = 0;
+            if (px > left && px + w > right) {
+                px = left;
                 y += rowH + gap;
             }
             b.setBounds(px, y, w, rowH);
             px = b.getRight() + gap;
         }
         y += rowH + sp;
-        usersLabel.setBounds(0, y, rw, Label.DEFAULT_HEIGHT);
+        usersLabel.setBounds(left, y, right - left, Math.min(rowH, Label.DEFAULT_HEIGHT));
         int userH = Math.min(Math.max(1, userBoxes.size()) * 15 + 4, (getHeight() + rowH + sp - y) / 4 + 10);
         // at least two rows (2 * 15 + 4); the limits list below gives up the space (it takes the remainder)
         userList.setBounds(0, usersLabel.getBottom() + 2, rw, Math.max(2 * 15 + 4, userH));
         y = userList.getBottom() + sp;
         int limW = getTextWidth(limitsLabel.getText()) + 4;
-        limitsLabel.setBounds(0, y + (rowH - 12) / 2, limW, Label.DEFAULT_HEIGHT);
-        addItemButton.setBounds(limW + 4, y, bw(addItemButton) + 10, rowH);
+        limitsLabel.setBounds(left, y, limW, rowH);
+        addItemButton.setBounds(left + limW + 4, y, bw(addItemButton) + 10, rowH);
         int obx = addItemButton.getRight() + sp * 2;
-        if (obx + onlyListedBox.getTextWidth(onlyListedBox.getText()) + 24 > rw) {
-            obx = 0;
+        if (obx + onlyListedBox.getTextWidth(onlyListedBox.getText()) + 24 > right) {
+            obx = left;
             y += rowH + sp;
         }
-        onlyListedBox.setBounds(obx, y, Math.max(0, rw - obx), rowH);
+        onlyListedBox.setBounds(obx, y, Math.max(0, right - obx), rowH);
         y += rowH + sp;
         limitList.setBounds(0, y, rw, Math.max(0, getHeight() - y));
         return y;
