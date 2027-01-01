@@ -57,6 +57,7 @@ public class SmallScreenGuiTests extends TestSuite {
         addTest("forms_stay_inside_the_window", this::formsInside);
         addTest("transfer_form_same_after_other_tab", this::transferFormAfterOtherTab);
         addTest("card_settings_have_padding_and_wide_lists", this::cardSettingsPadding);
+        addTest("icons_in_list_rows_have_free_space", this::rowIcons);
         addTest("long_names_in_the_history_are_whole_in_the_hover_text", this::historyHoverText);
     }
 
@@ -285,6 +286,53 @@ public class SmallScreenGuiTests extends TestSuite {
         } finally {
             Gui.onClient(() -> net.kroia.modutilities.gui.Gui.setFallbackGraphics(font));
         }
+    }
+
+    /** BS-401: 5 px in front of the icon in every kind of list row, and nothing leaves the row or covers the icon. */
+    private TestResult rowIcons() {
+        StringBuilder bad = new StringBuilder();
+        Gui.onClient(() -> {
+            ItemID item = new ItemID((short) 1);
+            List<GuiElement> rows = new ArrayList<>();
+            var account = new net.kroia.banksystem.screen.custom.BankAccountSelectionScreen.AccountButton(
+                    new BankAccountData(1, LONG_NAMES.get(1), null, null, Map.of(), Map.of()));
+            rows.add(account);
+            rows.add(new net.kroia.banksystem.screen.custom.atm.MoneyElement(item.getStack(), row -> {}));
+            try {
+                var download = Class.forName(BankDownloadScreen.class.getName() + "$WithdrawOrderGuiElement")
+                        .getDeclaredConstructor(ItemID.class, java.util.function.Consumer.class);
+                download.setAccessible(true);
+                java.util.function.Consumer<GuiElement> nothing = row -> {};
+                rows.add((GuiElement) download.newInstance(item, nothing));
+                var wire = net.kroia.banksystem.banking.company.AsyncCompanyManager.HistoryRowWire.class;
+                var payout = Class.forName(net.kroia.banksystem.screen.custom.PayoutEditScreen.class.getName() + "$HistoryRowElement").getDeclaredConstructor(wire);
+                payout.setAccessible(true);
+                rows.add((GuiElement) payout.newInstance(new net.kroia.banksystem.banking.company.AsyncCompanyManager.HistoryRowWire(1, 1, 1, 1, null,
+                        150_000L, 1_798_000_000_000L, 0, "Tester", LONG_NAMES.get(0), net.kroia.banksystem.banking.company.PayoutSchedule.MONEY_CURRENCY, 0)));
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+            var screen = longHistory();
+            try {
+                for (GuiElement row : rows) {
+                    row.setRoot(screen.getGui()); // no layout without a window
+                    row.setBounds(0, 0, 200, row.getHeight());
+                }
+                rows.add(shownHistoryRows(screen).keySet().iterator().next().getParent());
+                for (GuiElement row : rows) {
+                    GuiElement icon = row.getRenderedChilds().stream()
+                            .filter(e -> e instanceof net.kroia.modutilities.gui.elements.ItemView).findFirst().orElseThrow();
+                    if (icon.getLeft() != 5) bad.append(row.getClass().getSimpleName()).append(": icon at ").append(icon.getLeft()).append('\n');
+                    for (GuiElement e : row.getRenderedChilds())
+                        if (e != icon && (e.getLeft() < icon.getRight() || e.getWidth() < 0 || e.getRight() > row.getWidth()))
+                            bad.append(row.getClass().getSimpleName()).append(": ").append(e.getClass().getSimpleName()).append(' ').append(e.getLeft())
+                                    .append("..").append(e.getRight()).append(" in ").append(row.getWidth()).append('\n');
+                }
+            } finally {
+                net.kroia.modutilities.gui.client.ClientCompat.setScreen(null);
+            }
+        });
+        return assertEquals("", bad.toString());
     }
 
     /** Other accounts with names of the greatest length, one with spaces and one without. */

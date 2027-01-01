@@ -164,9 +164,9 @@ public class BankDownloadScreen extends BankSystemGuiContainerScreen<BankDownloa
             int width = getWidth();
             int height = getHeight();
 
-            int elementWidth = (width-40)/5;
+            int elementWidth = (width-40-BankSystemGuiElement.padding)/5;
 
-            itemView.setBounds(0,0,20,height);
+            itemView.setBounds(BankSystemGuiElement.padding,0,20,height);
             bankBalanceLabel.setBounds(itemView.getRight(), 0, elementWidth, height);
             amountTextBox.setBounds(bankBalanceLabel.getRight(), 0, elementWidth, height);
             conditionSelectionDropDown.setBounds(amountTextBox.getRight(), 0, elementWidth*2, height);
@@ -377,8 +377,8 @@ public class BankDownloadScreen extends BankSystemGuiContainerScreen<BankDownloa
 
             itemSelectionView.setBounds(0,0,width,height/2);
 
-            int elementWidth = (width-40)/5;
-            bankBalanceLabel.setBounds(0, itemSelectionView.getBottom(), elementWidth+20, 20);
+            int elementWidth = (width-40-BankSystemGuiElement.padding)/5; // the columns of the rows below
+            bankBalanceLabel.setBounds(0, itemSelectionView.getBottom(), BankSystemGuiElement.padding+20+elementWidth, 20);
             targetAmountLabel.setBounds(bankBalanceLabel.getRight(), bankBalanceLabel.getTop(), elementWidth, bankBalanceLabel.getHeight());
             conditionLabel.setBounds(targetAmountLabel.getRight(), targetAmountLabel.getTop(), elementWidth*2, targetAmountLabel.getHeight());
             conditionValueLabel.setBounds(conditionLabel.getRight(), conditionLabel.getTop(), elementWidth, conditionLabel.getHeight());

@@ -8,6 +8,7 @@ import net.kroia.banksystem.screen.uiElements.PayoutRowWidget;
 import net.kroia.banksystem.screen.uiElements.WrappedLabel;
 import net.kroia.banksystem.screen.uiElements.SplitPlayerAccountPickerPopup;
 import net.kroia.banksystem.screen.util.PayoutCurrencyPrefs;
+import net.kroia.banksystem.util.BankSystemGuiElement;
 import net.kroia.banksystem.util.BankSystemGuiScreen;
 import net.kroia.banksystem.util.ItemID;
 import net.kroia.banksystem.util.ItemIDManager;
@@ -473,6 +474,8 @@ public class PayoutEditScreen extends BankSystemGuiScreen {
                     + (target.isEmpty() ? "" : "  " + target)
                     + "  " + statusText(row.statusOrdinal()) + catchUp);
             label.setTextColor(colorForStatus(row.statusOrdinal()));
+            label.setEllipsisEnabled(true);
+            label.setHoverTooltipSupplier(() -> label.getDisplayedText().equals(label.getText()) ? null : label.getText());
             addChild(icon);
             addChild(label);
         }
@@ -482,8 +485,8 @@ public class PayoutEditScreen extends BankSystemGuiScreen {
 
         @Override
         protected void layoutChanged() {
-            icon.setBounds(0, 0, 14, getHeight());
-            label.setBounds(16, 0, Math.max(0, getWidth() - 16), getHeight());
+            icon.setBounds(BankSystemGuiElement.padding, 0, 14, getHeight());
+            label.setBounds(icon.getRight() + 2, 0, Math.max(0, getWidth() - icon.getRight() - 2), getHeight());
         }
     }
 
