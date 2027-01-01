@@ -8,6 +8,7 @@ import net.kroia.banksystem.screen.uiElements.PayoutRowWidget;
 import net.kroia.banksystem.screen.uiElements.WrappedLabel;
 import net.kroia.banksystem.screen.uiElements.SplitPlayerAccountPickerPopup;
 import net.kroia.banksystem.screen.util.PayoutCurrencyPrefs;
+import net.kroia.banksystem.util.BankSystemGuiElement;
 import net.kroia.banksystem.util.BankSystemGuiScreen;
 import net.kroia.banksystem.util.ItemID;
 import net.kroia.banksystem.util.ItemIDManager;
@@ -473,6 +474,8 @@ public class PayoutEditScreen extends BankSystemGuiScreen {
                     + (target.isEmpty() ? "" : "  " + target)
                     + "  " + statusText(row.statusOrdinal()) + catchUp);
             label.setTextColor(colorForStatus(row.statusOrdinal()));
+            label.setEllipsisEnabled(true);
+            label.setHoverTooltipSupplier(() -> label.getDisplayedText().equals(label.getText()) ? null : label.getText());
             addChild(icon);
             addChild(label);
         }
@@ -482,8 +485,8 @@ public class PayoutEditScreen extends BankSystemGuiScreen {
 
         @Override
         protected void layoutChanged() {
-            icon.setBounds(0, 0, 14, getHeight());
-            label.setBounds(16, 0, Math.max(0, getWidth() - 16), getHeight());
+            icon.setBounds(BankSystemGuiElement.padding, 0, 14, getHeight());
+            label.setBounds(icon.getRight() + 2, 0, Math.max(0, getWidth() - icon.getRight() - 2), getHeight());
         }
     }
 
@@ -702,6 +705,9 @@ public class PayoutEditScreen extends BankSystemGuiScreen {
         int width = getWidth() - 2 * padding;
         if (titleLabel == null) return;
 
+        // A window too low for the history below the other rows: the rows move together so that one entry fits.
+        boolean compact = getHeight() < 300;
+        int rowStep = compact ? 21 : 25;
         int y = padding;
         int col = width / 2;
         // Title (1/4 width) shares the row with the amount label + textbox + currency button.
@@ -716,7 +722,7 @@ public class PayoutEditScreen extends BankSystemGuiScreen {
         amountBox.setBounds(boxX, y, amountRight - 24 - boxX, 20);
         currencyButton.setBounds(amountRight - 22, y, 22, 20);
         currencyIcon.setBounds(3, 2, 16, 16);
-        y += 25;
+        y += compact ? 24 : 25;
 
         int fp = 3; // frame inner padding
         int frameY = y - fp;
@@ -734,6 +740,7 @@ public class PayoutEditScreen extends BankSystemGuiScreen {
         float[] radioWeights = { 0.9f, 1.4f, 0.9f, 0.8f };
         int[] radioWs = new int[intervalButtons.length];
         int consumed = 0;
+        int rowAY = y;
         for (int i = 0; i < intervalButtons.length - 1; i++) {
             radioWs[i] = Math.round(buttonTotal * radioWeights[i] / 4.0f);
             consumed += radioWs[i];
@@ -742,7 +749,7 @@ public class PayoutEditScreen extends BankSystemGuiScreen {
         // A button too narrow for its text: all four get their own line across the frame.
         for (int i = 0; i < intervalButtons.length; i++) {
             if (radioWs[i] >= intervalButtons[i].getTextWidth(intervalButtons[i].getText()) + 4) continue;
-            y += 25;
+            y += rowStep;
             radioStart = padding + fp;
             buttonTotal = width - 2 * fp - gapTotal;
             consumed = 0;
@@ -758,19 +765,25 @@ public class PayoutEditScreen extends BankSystemGuiScreen {
             intervalButtons[i].setBounds(rx, y, radioWs[i], 20);
             rx += radioWs[i] + 2;
         }
-        y += 25;
+        boolean ownRadioRow = y > rowAY;
+        y += rowStep;
 
         // Row B: label (left half) and box (right half); the one-time pair and the custom pair overlap.
         customLabel.setBounds(padding + fp, y, col - spacing - fp, 20);
         executeInLabel.setBounds(padding + fp, y, col - spacing - fp, 20);
         customMinutesBox.setBounds(padding + col, y, col - spacing - fp, 20);
         executeInBox.setBounds(padding + col, y, col - spacing - fp, 20);
-        y += 25;
 
-        // Row C: pausedCheckBox (1/4 width inside frame)
-        pausedCheckBox.setBounds(padding + fp, y, (width - fp * 2) / 4, 20);
-        int rowCBottom = y + 20;  // actual pixel bottom of the checkbox
-        y += 25;
+        // Row C: pausedCheckBox (1/4 width inside frame); in a low window it takes the place the interval buttons left
+        int pausedW = (width - fp * 2) / 4;
+        if (compact && ownRadioRow) {
+            pausedCheckBox.setBounds(padding + width - fp - pausedW, rowAY, pausedW, 20);
+        } else {
+            y += rowStep;
+            pausedCheckBox.setBounds(padding + fp, y, pausedW, 20);
+        }
+        int rowCBottom = y + 20;  // actual pixel bottom of the last row
+        y += compact ? 20 : 25;
 
         // Frame covers rows A–C with equal fp padding top and bottom.
         timingFrame.setBounds(padding, frameY, width, rowCBottom - frameY + fp);
@@ -780,28 +793,28 @@ public class PayoutEditScreen extends BankSystemGuiScreen {
         int dividendCheckBoxY = y;
         int dividendW = Math.max(width / 2, dividendCheckBox.getTextWidth(dividendCheckBox.getText()) + 28);
         dividendCheckBox.setBounds(padding + fp, y, Math.min(width - 2 * fp, dividendW), 20);
-        y += 25;
+        y += rowStep;
 
         // BS-296: the button fits its text at the row's right end; the label gets the rest of the row.
         int pickW = Math.min(col - spacing, pickTargetButton.getTextWidth(pickTargetButton.getText()) + 20);
         int pickX = padding + width - spacing - pickW;
         pickTargetButton.setBounds(pickX, y, pickW, 20);
         targetLabel.setBounds(padding + fp, y, pickX - spacing - padding - fp, 20);
-        y += 25;
+        y += compact ? 20 : 25;
 
         targetFrame.setBounds(padding, dividendCheckBoxY - fp, width, y - (dividendCheckBoxY - fp) + fp);
 
         // Clear gap so history frame does not touch target frame.
-        y += spacing * 2;
+        y += compact ? 8 : spacing * 2;
 
         int historyY = y;
         historyLabel.setBounds(padding + fp, y, col - spacing - fp, 20);
         totalPaidLabel.setBounds(padding + col, y, col - spacing, 20);
-        y += 25;
+        y += compact ? 20 : 25;
 
         // History frame ends just above the button row (buttons at getHeight()-25).
         int btnAreaTop = getHeight() - 25 - 22; // status line above the buttons
-        int historyFrameBottom = btnAreaTop - spacing;
+        int historyFrameBottom = btnAreaTop - (compact ? 1 : spacing);
         int listHeight = Math.max(0, historyFrameBottom - y);
         historyListView.setBounds(padding, y, width, listHeight);
         historyFrame.setBounds(padding, historyY - fp, width, historyFrameBottom - (historyY - fp));
