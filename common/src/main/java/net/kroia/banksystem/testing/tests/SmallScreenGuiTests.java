@@ -1,12 +1,15 @@
 package net.kroia.banksystem.testing.tests;
 
 import net.kroia.banksystem.banking.BankPermission;
+import net.kroia.banksystem.banking.bankaccount.ServerBankAccount;
 import net.kroia.banksystem.banking.clientdata.BankAccountData;
 import net.kroia.banksystem.banking.clientdata.BankData;
 import net.kroia.banksystem.banking.clientdata.ItemInfoData;
+import net.kroia.banksystem.banking.payment.PaymentResult;
 import net.kroia.banksystem.minecraft.block.BankSystemBlocks;
 import net.kroia.banksystem.minecraft.entity.custom.BankTerminalBlockEntity;
 import net.kroia.banksystem.minecraft.menu.custom.BankTerminalContainerMenu;
+import net.kroia.banksystem.networking.general.PaymentRequest;
 import net.kroia.banksystem.screen.custom.BankDownloadScreen;
 import net.kroia.banksystem.screen.custom.BankTerminalScreen;
 import net.kroia.banksystem.screen.custom.ModSettingsScreen;
@@ -19,6 +22,7 @@ import net.kroia.testkit.TestResult;
 import net.kroia.testkit.TestSuite;
 import net.kroia.modutilities.gui.elements.CheckBox;
 import net.kroia.modutilities.gui.elements.Label;
+import net.kroia.modutilities.gui.elements.base.GuiElement;
 import net.kroia.testkit.gui.Gui;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -52,6 +56,8 @@ public class SmallScreenGuiTests extends TestSuite {
         addTest("transfer_form_stays_inside_the_window", this::transferFormInside);
         addTest("forms_stay_inside_the_window", this::formsInside);
         addTest("transfer_form_same_after_other_tab", this::transferFormAfterOtherTab);
+        addTest("card_settings_have_padding_and_wide_lists", this::cardSettingsPadding);
+        addTest("long_names_in_the_history_are_whole_in_the_hover_text", this::historyHoverText);
     }
 
     private TestResult downloadPermission() {
@@ -156,6 +162,7 @@ public class SmallScreenGuiTests extends TestSuite {
                 () -> new net.kroia.banksystem.screen.uiElements.PayMissedPopupScreen(null, Integer.MAX_VALUE, payout, player, () -> {}),
                 () -> new net.kroia.banksystem.screen.custom.PayoutEditScreen(null, Integer.MAX_VALUE, payout, player, true, () -> {}),
                 () -> new net.kroia.banksystem.screen.custom.CardStamperFormScreen(null),
+                SmallScreenGuiTests::cardSettings,
                 () -> new net.kroia.banksystem.screen.custom.CompanyManagementScreen(Integer.MAX_VALUE, "Test", true, true));
         StringBuilder bad = new StringBuilder();
         inEveryLanguage(code -> {
@@ -173,6 +180,45 @@ public class SmallScreenGuiTests extends TestSuite {
                     }
                 });
         });
+        return assertEquals("", bad.toString());
+    }
+
+    /** The card settings of the account management: two members and two limits. */
+    private static net.kroia.banksystem.screen.custom.CardSettingsScreen cardSettings() {
+        var member = new java.util.UUID(0, 1);
+        return new net.kroia.banksystem.screen.custom.CardSettingsScreen(null, new PaymentRequest.CardView(1, "Test", 1, "Test", 0xFFFFFF, true,
+                List.of(new PaymentRequest.CardUser(member, "Tester")),
+                List.of(new PaymentRequest.CardLimitView(new ItemID((short) 1), 50_000L, 0L, 0L), new PaymentRequest.CardLimitView(new ItemID((short) 2), 6_400L, 0L, 0L)),
+                net.kroia.banksystem.banking.card.CardSpec.PERIOD_DAY, -1L, 0L, true),
+                Map.of(member, "Tester", new java.util.UUID(0, 2), "Tester 2"), edit -> {});
+    }
+
+    /** In the card settings only the two lists touch the panel's edges, and a whole limit row fits, in both screens that have them. */
+    private TestResult cardSettingsPadding() {
+        StringBuilder bad = new StringBuilder();
+        List<java.util.function.Supplier<net.kroia.modutilities.gui.client.GuiScreen>> screens = List.of(
+                SmallScreenGuiTests::cardSettings, () -> new net.kroia.banksystem.screen.custom.CardStamperFormScreen(null));
+        inEveryLanguage(code -> Gui.onClient(() -> {
+            for (var make : screens) {
+                var screen = make.get();
+                net.kroia.modutilities.gui.client.ClientCompat.setScreen(screen);
+                try {
+                    Inside.resize(screen, 427, 240);
+                    GuiElement panel = screen.getGui().getElements().stream()
+                            .filter(e -> e instanceof net.kroia.banksystem.screen.uiElements.CardSettingsElement).findFirst().orElseThrow();
+                    for (GuiElement e : panel.getRenderedChilds()) {
+                        boolean list = e instanceof net.kroia.modutilities.gui.elements.VerticalListView;
+                        if (list ? e.getLeft() != 0 || e.getWidth() != panel.getWidth() || e.getHeight() < 24
+                                : e.getLeft() < 5 || e.getRight() > panel.getWidth() - 5 || e.getTop() < 1)
+                            bad.append(code).append(' ').append(screen.getClass().getSimpleName()).append(' ').append(e.getClass().getSimpleName())
+                                    .append(' ').append(e.getLeft()).append(',').append(e.getTop()).append(' ').append(e.getWidth()).append('x')
+                                    .append(e.getHeight()).append(" in ").append(panel.getWidth()).append('x').append(panel.getHeight()).append('\n');
+                    }
+                } finally {
+                    net.kroia.modutilities.gui.client.ClientCompat.setScreen(null);
+                }
+            }
+        }));
         return assertEquals("", bad.toString());
     }
 
@@ -238,6 +284,145 @@ public class SmallScreenGuiTests extends TestSuite {
             });
         } finally {
             Gui.onClient(() -> net.kroia.modutilities.gui.Gui.setFallbackGraphics(font));
+        }
+    }
+
+    /** Other accounts with names of the greatest length, one with spaces and one without. */
+    private static final List<String> LONG_NAMES = List.of(
+            "Savings of the Northern Harbour Trading Company 42", "W".repeat(ServerBankAccount.MAX_ACCOUNT_NAME_LENGTH));
+
+    /** The History tab at 427x240 with more rows than fit. Client thread. */
+    static TransfersScreen longHistory() {
+        var screen = new TransfersScreen(null, Integer.MAX_VALUE);
+        net.kroia.modutilities.gui.client.ClientCompat.setScreen(screen);
+        try {
+            ((net.kroia.modutilities.gui.elements.TabElement) TransferForm.field("tabs").get(screen)).selectTab(2);
+            TransferForm.field("historyGen").setInt(screen, -1); // drops the server's answer: these rows stay
+            List<PaymentRequest.HistoryRow> rows = new ArrayList<>();
+            for (int i = 0; i < 20; i++)
+                rows.add(new PaymentRequest.HistoryRow(1_798_000_000_000L, (short) 1, -1_234_567L, 1_000 + i, LONG_NAMES.get(i % 2), "Tester", ""));
+            var show = TransfersScreen.class.getDeclaredMethod("showHistoryPage", PaymentRequest.Output.class, int.class);
+            show.setAccessible(true);
+            ((GuiElement) TransferForm.field("historyList").get(screen)).removeChilds();
+            show.invoke(screen, new PaymentRequest.Output(PaymentResult.OK, 0, false, List.of(), List.of(), List.of(), List.of(), rows, false), 0);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+        Inside.resize(screen, 427, 240);
+        return screen;
+    }
+
+    /** The lowest visible point of each shown history row's text, by its label. Client thread. */
+    static Map<Label, java.awt.Point> shownHistoryRows(TransfersScreen screen) {
+        Map<Label, java.awt.Point> shown = new java.util.LinkedHashMap<>();
+        try {
+            for (GuiElement row : ((GuiElement) TransferForm.field("historyList").get(screen)).getChilds()) {
+                var field = row.getClass().getDeclaredField("label");
+                field.setAccessible(true);
+                Label label = (Label) field.get(row);
+                var at = label.getGlobalPosition();
+                for (int y = at.y + label.getHeight() - 1; y >= at.y && !shown.containsKey(label); y--)
+                    if (label.isOver(at.x + label.getWidth() / 2, y)) shown.put(label, new java.awt.Point(at.x, y));
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+        return shown;
+    }
+
+    /** A history row too long for the window ends in "...", its hover text is the whole text and is drawn inside the window. */
+    private TestResult historyHoverText() {
+        StringBuilder bad = new StringBuilder();
+        Gui.onClient(() -> {
+            var screen = longHistory();
+            var gui = screen.getGui();
+            var real = gui.getGraphics();
+            try {
+                var shown = shownHistoryRows(screen);
+                if (shown.size() < 4 || shown.size() >= 20) bad.append("rows shown: ").append(shown.size());
+                shown.forEach((label, at) -> {
+                    if (!label.getDisplayedText().endsWith("...")) bad.append("not shortened: ").append(label.getDisplayedText()).append('\n');
+                    label.setHoverTooltipDelay(-1); // at once
+                    for (int x : new int[]{at.x + 1, at.x + label.getWidth() / 2, at.x + label.getWidth() - 2}) {
+                        float scale = gui.getGuiScale();
+                        gui.storeMousePos((x + 0.5) * scale, (at.y + 0.5) * scale);
+                        gui.storeScreenSize(screen.width, screen.height);
+                        gui.setGraphicsBackend(new DrawnArea(real));
+                        gui.renderTooltip(); // starts the delay
+                        var drawn = new DrawnArea(real);
+                        gui.setGraphicsBackend(drawn);
+                        gui.renderTooltip();
+                        gui.setGraphicsBackend(real);
+                        String where = "mouse " + x + "," + at.y + ": ";
+                        if (!drawn.text.toString().equals(label.getText().replaceAll("\\s", "")))
+                            bad.append(where).append("hover text '").append(drawn.text).append("' instead of '").append(label.getText()).append("'\n");
+                        if (drawn.area == null || !new java.awt.geom.Rectangle2D.Double(0, 0, screen.width, screen.height).contains(drawn.area))
+                            bad.append(where).append("hover text drawn at ").append(drawn.area).append(" in ").append(screen.width).append('x').append(screen.height).append('\n');
+                    }
+                });
+            } finally {
+                gui.setGraphicsBackend(real);
+                net.kroia.modutilities.gui.client.ClientCompat.setScreen(null);
+            }
+        });
+        return assertEquals("", bad.toString());
+    }
+
+    /** Draws nothing; notes the texts (without spaces) and the area they and their backgrounds cover on the screen. */
+    private static final class DrawnArea implements net.kroia.modutilities.gui.IGraphics {
+        private final net.kroia.modutilities.gui.IGraphics font;
+        private final java.util.ArrayDeque<java.awt.geom.AffineTransform> poses = new java.util.ArrayDeque<>(List.of(new java.awt.geom.AffineTransform()));
+        private final StringBuilder text = new StringBuilder();
+        private java.awt.geom.Rectangle2D area;
+
+        DrawnArea(net.kroia.modutilities.gui.IGraphics font) {
+            this.font = font;
+        }
+
+        private void add(double x, double y, double width, double height) {
+            var r = poses.peek().createTransformedShape(new java.awt.geom.Rectangle2D.Double(x, y, width, height)).getBounds2D();
+            area = area == null ? r : area.createUnion(r);
+        }
+
+        @Override
+        public void drawString(Object f, String line, int x, int y, int color) {
+            text.append(line.replaceAll("\\s", ""));
+            add(x, y, getTextWidth(line), getFontLineHeight());
+        }
+
+        @Override
+        public void fill(int x1, int y1, int x2, int y2, int color) {
+            add(x1, y1, x2 - x1, y2 - y1);
+        }
+
+        @Override
+        public void translate(float x, float y, float z) {
+            poses.peek().translate(x, y);
+        }
+
+        @Override
+        public void scale(float x, float y, float z) {
+            poses.peek().scale(x, y);
+        }
+
+        @Override
+        public void pushPose() {
+            poses.push(new java.awt.geom.AffineTransform(poses.peek()));
+        }
+
+        @Override
+        public void popPose() {
+            poses.pop();
+        }
+
+        @Override
+        public int getFontLineHeight() {
+            return font.getFontLineHeight();
+        }
+
+        @Override
+        public int getTextWidth(String line) {
+            return font.getTextWidth(line);
         }
     }
 
