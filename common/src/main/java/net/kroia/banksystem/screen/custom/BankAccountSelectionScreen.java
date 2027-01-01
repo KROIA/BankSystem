@@ -3,6 +3,7 @@ package net.kroia.banksystem.screen.custom;
 import net.kroia.banksystem.BankSystemMod;
 import net.kroia.banksystem.banking.BankPermission;
 import net.kroia.banksystem.banking.clientdata.BankAccountData;
+import net.kroia.banksystem.util.BankSystemGuiElement;
 import net.kroia.banksystem.util.BankSystemGuiScreen;
 import net.kroia.modutilities.gui.Gui;
 import net.kroia.modutilities.gui.elements.Button;
@@ -48,6 +49,8 @@ public class BankAccountSelectionScreen extends BankSystemGuiScreen {
             iconView = new ItemView();
             accountNameLabel = new Label();
             accountNameLabel.setAlignment(GuiElement.Alignment.CENTER);
+            accountNameLabel.setEllipsisEnabled(true);
+            accountNameLabel.setHoverTooltipSupplier(() -> isClickable() ? cutOffName() : null);
 
             if(this.accountData != null)
             {
@@ -66,7 +69,7 @@ public class BankAccountSelectionScreen extends BankSystemGuiScreen {
         {
             int width = getWidth();
             int height = getHeight();
-            iconView.setBounds(0, 0, height, height);
+            iconView.setBounds(BankSystemGuiElement.padding, 0, height, height);
             accountNameLabel.setBounds(iconView.getRight(), 0, width - iconView.getRight(), height);
         }
 
@@ -82,6 +85,10 @@ public class BankAccountSelectionScreen extends BankSystemGuiScreen {
                 accountNameLabel.setText("");
             }
         }
+        /** The whole name if the row is too narrow for it, else null. */
+        private String cutOffName() {
+            return accountNameLabel.getDisplayedText().equals(accountNameLabel.getText()) ? null : accountNameLabel.getText();
+        }
         public BankAccountData getAccountData() {
             return accountData;
         }
@@ -96,7 +103,7 @@ public class BankAccountSelectionScreen extends BankSystemGuiScreen {
          */
         public void setDisabledWithReason(String reason) {
             setClickable(false);
-            setHoverTooltipSupplier(() -> reason);
+            setHoverTooltipSupplier(() -> cutOffName() == null ? reason : cutOffName() + "\n" + reason);
         }
     }
 
