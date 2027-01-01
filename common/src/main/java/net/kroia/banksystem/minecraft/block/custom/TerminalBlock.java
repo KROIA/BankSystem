@@ -37,7 +37,11 @@ public class TerminalBlock extends Block {
     /** Subclasses (also in other mods) pass the id they are registered under. */
     public TerminalBlock(ResourceLocation id) { // mc<=1.21.10
     //public TerminalBlock(Identifier id) { // mc>=1.21.11
-        super(RegistryCompat.blockProperties(Properties.ofFullCopy(Blocks.IRON_BLOCK), id));
+        this(RegistryCompat.blockProperties(Properties.ofFullCopy(Blocks.IRON_BLOCK), id));
+    }
+    /** For a terminal that is no full cube; {@code properties} already carry the id. */
+    protected TerminalBlock(Properties properties) {
+        super(properties);
         this.registerDefaultState(this.defaultBlockState().setValue(FACING, Direction.NORTH)); // Default facing
     }
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
