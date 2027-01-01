@@ -13,6 +13,7 @@ import net.kroia.banksystem.screen.uiElements.AccountBrowserPopup;
 import net.kroia.banksystem.screen.uiElements.BankAccountManagementItem;
 import net.kroia.banksystem.screen.uiElements.CompanyPickerPopup;
 import net.kroia.banksystem.screen.uiElements.PlayerPickerPopup;
+import net.kroia.banksystem.util.BankSystemGuiElement;
 import net.kroia.banksystem.util.BankSystemGuiScreen;
 import net.kroia.banksystem.util.BankSystemTextMessages;
 import net.kroia.banksystem.util.ItemDisplayName;
@@ -760,6 +761,7 @@ public class TransfersScreen extends BankSystemGuiScreen {
 
     /** One list row: item icon, a line of text (ellipsis, tooltip with all of it) and optional buttons on the right. */
     private static class Row extends GuiElement {
+        private static final int TEXT_X = BankSystemGuiElement.padding + 18; // after the icon
         private final ItemView icon;
         private final Label label;
         private final Label details; // after the label and never shortened for it; empty for a one-part row
@@ -794,7 +796,7 @@ public class TransfersScreen extends BankSystemGuiScreen {
 
         /** Height for this width: the buttons go below the text when they would leave it too little room. */
         void fit(int width) {
-            int room = width - 20;
+            int room = width - TEXT_X - 2;
             for (Button b : buttons) room -= b.getTextWidth(b.getText()) + 14;
             int text = label.getTextWidth(label.getText()) + details.getTextWidth(details.getText()) + 4;
             setHeight(buttons.length > 0 && room < Math.min(text, 220) ? 40 : 20);
@@ -814,14 +816,14 @@ public class TransfersScreen extends BankSystemGuiScreen {
                 buttons[i].setBounds(x, twoLines ? 20 : 0, bw, lineH);
                 x -= 2;
             }
-            icon.setBounds(0, 2, 16, 16);
-            int room = Math.max(0, (twoLines ? getWidth() : x) - 20);
+            icon.setBounds(BankSystemGuiElement.padding, 2, 16, 16);
+            int room = Math.max(0, (twoLines ? getWidth() : x) - TEXT_X - 2);
             int nameW = room;
             if (!details.getText().isEmpty()) // only the name is shortened
                 nameW = Math.min(label.getTextWidth(label.getText()) + 2,
                         Math.max(60, room - details.getTextWidth(details.getText()) - 2));
-            label.setBounds(18, 0, Math.min(nameW, room), lineH);
-            details.setBounds(label.getRight(), 0, Math.max(0, 18 + room - label.getRight()), lineH);
+            label.setBounds(TEXT_X, 0, Math.min(nameW, room), lineH);
+            details.setBounds(label.getRight(), 0, Math.max(0, TEXT_X + room - label.getRight()), lineH);
         }
     }
 }
